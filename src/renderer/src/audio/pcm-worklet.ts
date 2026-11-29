@@ -1,0 +1,39 @@
+/**
+ * AudioWorklet processor: mono downmix -> 16 kHz resample -> PCM16, posted to the page in
+ * 100 ms chunks (1600 samples) together with their RMS and peak level.
+ *
+ * Runs on the audio rendering thread. Bundled by Vite (`?worker&url`), so it can import
+ * the DSP module.
+ */
+import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE } from '@shared/audio'
+import { Chunker, downmixInto, Resampler } from './dsp'
+
+// AudioWorkletGlobalScope is not in TypeScript's DOM lib.
+declare const sampleRate: number
+declare class AudioWorkletProcessor {
+  readonly port: MessagePort
+  constructor()
+}
+declare function registerProcessor(name: string, ctor: new () => AudioWorkletProcessor): void
+
+export const PROCESSOR_NAME = 'callpilot-pcm16'
+
+class Pcm16Processor extends AudioWorkletProcessor {
+  private readonly mono = new Float32Array(128)
+  private readonly resampler = new Resampler(sampleRate, AUDIO_SAMPLE_RATE)
+  private readonly chunker = new Chunker(AUDIO_CHUNK_SAMPLES, (chunk) => {
+    this.port.postMessage(chunk, [chunk.pcm.buffer])
+  })
+  private readonly emit = (sample: number) => this.chunker.push(sample)
+
+  process(inputs: Float32Array[][]): boolean {
+    const channels = inputs[0]
+    const frames = channels?.[0]?.length ?? 128
+    if (frames > this.mono.length) return true // never happens (render quantum is 128)
+    downmixInto(channels ?? [], this.mono, frames)
+    this.resampler.process(this.mono, frames, this.emit)
+    return true // keep running until disconnected
+  }
+}
+
+registerProcessor(PROCESSOR_NAME, Pcm16Processor)

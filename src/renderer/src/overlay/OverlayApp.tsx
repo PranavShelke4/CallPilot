@@ -4,6 +4,7 @@ import { CloseIcon, HideIcon, SettingsIcon } from '../components/icons'
 import { bridge } from '../lib/bridge'
 import { useOverlayStore } from '../stores/overlay'
 import { AskBox } from './AskBox'
+import { LevelMeter } from './LevelMeter'
 import { ShortcutToast } from './ShortcutToast'
 import { StatusDot } from './StatusDot'
 import { StealthMarker } from './StealthMarker'
@@ -54,6 +55,7 @@ export function OverlayApp() {
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold tracking-wide">{APP_NAME}</span>
             <StatusDot status={status} />
+            {(status === 'listening' || status === 'error') && <LevelMeter />}
           </div>
           <div className="flex items-center gap-0.5">
             <BarButton label="Hide overlay" onClick={() => void bridge().invoke('overlay:hide')}>

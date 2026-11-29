@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { IpcInvokeChannel, IpcRequest } from '@shared/ipc'
+import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE } from '@shared/audio'
 import { KEY_PROVIDERS, MAX_KEY_LENGTH } from '@shared/keys'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 
@@ -10,6 +11,19 @@ import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
  * so a missing channel or a schema that doesn't match its type fails to compile.
  * Use `z.strictObject` for object payloads so unknown keys are rejected.
  */
+
+const level = z.number().min(0).max(1)
+
+const captureErrorCode = z.enum([
+  'no-audio',
+  'denied',
+  'device-busy',
+  'device-changed',
+  'ended',
+  'worklet-failed',
+  'worker-crashed',
+  'unknown'
+])
 
 const provider = z.strictObject({ provider: z.enum(KEY_PROVIDERS) })
 
@@ -22,6 +36,26 @@ const shortcutBindingsPatch = z.strictObject(
 ) satisfies z.ZodType<ShortcutBindingsPatch>
 
 export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>> } = {
+  'audio:chunk': z.strictObject({
+    source: z.literal('system'),
+    seq: z.number().int().nonnegative(),
+    sampleRate: z.literal(AUDIO_SAMPLE_RATE),
+    pcm: z.instanceof(Int16Array).refine((a) => a.length === AUDIO_CHUNK_SAMPLES, {
+      message: `Expected ${AUDIO_CHUNK_SAMPLES} samples`
+    }),
+    rms: level,
+    peak: level,
+    timestamp: z.number()
+  }),
+  'audio:status': z.discriminatedUnion('state', [
+    z.strictObject({ state: z.literal('capturing') }),
+    z.strictObject({ state: z.literal('stopped') }),
+    z.strictObject({
+      state: z.literal('failed'),
+      code: captureErrorCode,
+      detail: z.string().max(500).optional()
+    })
+  ]),
   'app:getVersion': z.undefined(),
   'app:getInfo': z.undefined(),
   'app:quit': z.undefined(),

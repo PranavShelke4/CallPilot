@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { IpcChannels } from '@shared/ipc'
 import type { OverlayStatus } from '@shared/types'
-import { pauseAllCapture, startCapture } from './audio'
+import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } from './audio'
 import { createLogger } from './logger'
 import { hideOverlay, sendToOverlay, setOverlayStatus } from './windows'
 
@@ -35,6 +35,17 @@ function notify(): void {
   for (const listener of listeners) listener(snapshot)
 }
 
+/** Failures in a row before the tray and overlay turn red (capture keeps retrying). */
+const FAILURES_BEFORE_ERROR = 3
+
+setCaptureEventListener((event) => {
+  if (!state.listening) return
+  if (event.type === 'capturing' && state.status === 'error') setAppStatus('listening')
+  if (event.type === 'failed' && event.failures >= FAILURES_BEFORE_ERROR) {
+    setAppStatus('error', `${event.message} Retrying…`)
+  }
+})
+
 export function getAppState(): Readonly<AppState> {
   return { ...state }
 }
@@ -57,7 +68,7 @@ export function setListening(listening: boolean): void {
   if (state.listening === listening) return
   state.listening = listening
   if (listening) startCapture()
-  else pauseAllCapture()
+  else stopCapture()
   log.info(listening ? 'Listening started' : 'Listening stopped')
   setAppStatus(listening ? 'listening' : 'idle')
 }

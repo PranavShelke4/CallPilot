@@ -1,5 +1,5 @@
 import { app, session, shell } from 'electron'
-import { isLiveViewPermission } from './stealth'
+import { isCapturePermissionAllowed } from './displayMedia'
 import { trustedOrigins } from './windows'
 
 /**
@@ -7,16 +7,16 @@ import { trustedOrigins } from './windows'
  * - no navigation away from the app's own pages
  * - no new windows from the renderer (https links open in the system browser)
  * - no <webview> tags
- * - every permission request (camera, mic, notifications, ...) denied, except screen
- *   video for the Stealth Test live view in the settings page (never audio)
+ * - every permission request (camera, mic, notifications, ...) denied, except screen/
+ *   system-audio capture for the audio worker and screen video for the settings page
  */
 export function applySecurityPolicies(): void {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
     const audio = 'mediaTypes' in details && (details.mediaTypes ?? []).includes('audio')
-    callback(!audio && isLiveViewPermission(permission, details.requestingUrl))
+    callback(isCapturePermissionAllowed(permission, details.requestingUrl, audio))
   })
   session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, details) =>
-    isLiveViewPermission(permission, details.requestingUrl)
+    isCapturePermissionAllowed(permission, details.requestingUrl, false)
   )
 
   app.on('web-contents-created', (_event, contents) => {

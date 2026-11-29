@@ -37,7 +37,16 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
  * Only then does `fn` run, with the parsed payload. Failures are logged and
  * rethrown, so the renderer's `invoke()` promise rejects.
  */
-export function registerHandler<C extends IpcInvokeChannel>(channel: C, fn: IpcHandler<C>): void {
+export interface RegisterOptions {
+  /** Skip the per-call debug log line (for high-frequency channels like audio chunks). */
+  quiet?: boolean
+}
+
+export function registerHandler<C extends IpcInvokeChannel>(
+  channel: C,
+  fn: IpcHandler<C>,
+  options: RegisterOptions = {}
+): void {
   if (registered.has(channel)) {
     throw new Error(`IPC handler already registered for "${channel}"`)
   }
@@ -61,7 +70,7 @@ export function registerHandler<C extends IpcInvokeChannel>(channel: C, fn: IpcH
     const started = performance.now()
     try {
       const result = await fn(parsed.data, event)
-      log.debug(`${channel} ok (${(performance.now() - started).toFixed(1)}ms)`)
+      if (!options.quiet) log.debug(`${channel} ok (${(performance.now() - started).toFixed(1)}ms)`)
       return result
     } catch (error) {
       log.error(`${channel} handler failed`, error)

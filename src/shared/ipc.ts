@@ -14,6 +14,7 @@
  *
  * Keep this file free of runtime dependencies. It is bundled into the sandboxed preload.
  */
+import type { AudioChunk, AudioLevel, CaptureStatus } from './audio'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -22,6 +23,8 @@ import type { AppInfo, AppSettings, AppSettingsPatch, OverlayStatus } from './ty
 /** Every channel name in the app. */
 export const IpcChannels = {
   invoke: {
+    AudioChunk: 'audio:chunk',
+    AudioStatus: 'audio:status',
     AppGetVersion: 'app:getVersion',
     AppGetInfo: 'app:getInfo',
     AppQuit: 'app:quit',
@@ -44,6 +47,8 @@ export const IpcChannels = {
     WindowCloseSelf: 'window:closeSelf'
   },
   events: {
+    AudioControl: 'audio:control',
+    AudioLevel: 'audio:level',
     SettingsChanged: 'settings:changed',
     OverlayStatusChanged: 'overlay:statusChanged',
     OverlayClickThroughChanged: 'overlay:clickThroughChanged',
@@ -61,6 +66,10 @@ export type IpcEventChannel = (typeof IpcChannels.events)[keyof typeof IpcChanne
 
 /** Request (renderer -> main) and response (main -> renderer) payloads per invoke channel. */
 export interface IpcInvokeMap {
+  /** Audio worker -> main: one 100 ms PCM16 chunk. Only accepted from the audio worker page. */
+  'audio:chunk': { request: AudioChunk; response: void }
+  /** Audio worker -> main: capture started, stopped or failed. Audio worker page only. */
+  'audio:status': { request: CaptureStatus; response: void }
   'app:getVersion': { request: void; response: { version: string } }
   'app:getInfo': { request: void; response: AppInfo }
   'app:quit': { request: void; response: void }
@@ -95,6 +104,10 @@ export interface IpcInvokeMap {
 
 /** Payloads for main -> renderer push events. */
 export interface IpcEventMap {
+  /** Main -> audio worker: start or stop capture. */
+  'audio:control': { command: 'start' | 'stop' }
+  /** Main -> overlay: audio level every 100 ms while capturing, for the level meter. */
+  'audio:level': AudioLevel
   /** Sent to every window after settings change. */
   'settings:changed': AppSettings
   /** Sent to the overlay when the assistant's status changes. */

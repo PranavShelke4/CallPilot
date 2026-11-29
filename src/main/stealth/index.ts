@@ -1,15 +1,15 @@
 /**
- * Stealth Test page support: system info, the automated capture test, and the screen
- * source for the page's live view.
+ * Stealth Test page support: system info and the automated capture test. The live view
+ * is served by displayMedia.ts.
  */
 import os from 'node:os'
-import { desktopCapturer, screen, session, type Display, type NativeImage } from 'electron'
+import { screen, type Display, type NativeImage } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { CaptureTestResult, StealthInfo } from '@shared/stealth'
 import { createLogger } from '../logger'
 import { captureExclusionSupport, parseWindowsBuild } from '../platform/windowsBuild'
 import { getSettings } from '../settings'
-import { trustedOrigins } from '../windows/common'
+import { screenSourceFor } from '../displayMedia'
 import { createOverlayWindow, getOverlayWindow, sendToOverlay } from '../windows'
 import {
   captureVerdict,
@@ -37,13 +37,6 @@ export function getStealthInfo(): StealthInfo {
     stealthMode: getSettings().stealthMode,
     overlayVisible: getOverlayWindow()?.isVisible() ?? false
   }
-}
-
-async function screenSourceFor(display: Display, thumbnail: { width: number; height: number }) {
-  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: thumbnail })
-  const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0]
-  if (!source) throw new Error('No screen available to capture')
-  return source
 }
 
 async function captureDisplay(display: Display): Promise<NativeImage> {
@@ -147,39 +140,4 @@ export async function runCaptureTest(): Promise<CaptureTestResult> {
     }
     running = false
   }
-}
-
-function isSettingsPage(url: string | undefined): boolean {
-  if (!url) return false
-  return trustedOrigins().some((o) => url.startsWith(o)) && /\/settings\.html(?:[?#]|$)/.test(url)
-}
-
-/**
- * Lets the settings page's live view call getDisplayMedia(). The request is answered
- * with the overlay's screen, without a picker, and only for the settings page;
- * every other page gets nothing.
- */
-export function installLiveViewHandler(): void {
-  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
-    if (!isSettingsPage(request.frame?.url)) {
-      log.warn(`Refused screen capture for ${request.frame?.url ?? 'unknown frame'}`)
-      callback(null)
-      return
-    }
-    const overlay = getOverlayWindow()
-    const display = overlay
-      ? screen.getDisplayMatching(overlay.getBounds())
-      : screen.getPrimaryDisplay()
-    screenSourceFor(display, { width: 1, height: 1 })
-      .then((source) => callback({ video: source }))
-      .catch((error: unknown) => {
-        log.error('Live view: no screen source', error)
-        callback(null)
-      })
-  })
-}
-
-/** Permission checks for the live view, used by security.ts. */
-export function isLiveViewPermission(permission: string, url: string | undefined): boolean {
-  return (permission === 'display-capture' || permission === 'media') && isSettingsPage(url)
 }

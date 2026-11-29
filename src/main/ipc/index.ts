@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { Platform } from '@shared/types'
 import { APP_NAME } from '@shared/constants'
+import { handleAudioChunk, handleAudioStatus } from '../audio'
 import { deleteKey, getKeyStatus, setKey, testKey } from '../keys'
 import { getSettings, updateSettings } from '../settings'
 import {
@@ -17,6 +18,7 @@ import {
   releaseOverlayFocus,
   requestOverlayFocus
 } from '../windows'
+import { pageOf } from '../windows/common'
 import { registerHandler } from './registry'
 
 const { invoke: ch } = IpcChannels
@@ -26,7 +28,28 @@ function currentPlatform(): Platform {
   return p === 'win32' || p === 'darwin' || p === 'linux' ? p : 'other'
 }
 
+/** Audio channels are only accepted from the hidden audio worker page. */
+function fromAudioWorker(event: Electron.IpcMainInvokeEvent): void {
+  if (pageOf(event.senderFrame?.url) !== 'audio') {
+    throw new Error('Audio data is only accepted from the audio worker')
+  }
+}
+
 export function registerIpcHandlers(): void {
+  registerHandler(
+    ch.AudioChunk,
+    (chunk, event) => {
+      fromAudioWorker(event)
+      handleAudioChunk(chunk)
+    },
+    { quiet: true } // 10 per second
+  )
+
+  registerHandler(ch.AudioStatus, (status, event) => {
+    fromAudioWorker(event)
+    handleAudioStatus(status)
+  })
+
   registerHandler(ch.AppGetVersion, () => ({ version: app.getVersion() }))
 
   registerHandler(ch.AppGetInfo, () => ({

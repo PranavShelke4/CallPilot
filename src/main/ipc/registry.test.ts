@@ -121,3 +121,18 @@ describe('registerHandler', () => {
     )
   })
 })
+
+describe('registerHandler options', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    mocks.handlers.clear()
+  })
+
+  it('skips the per-call debug log for quiet channels', async () => {
+    const { registerHandler } = await loadRegistry()
+    registerHandler('app:getVersion', () => ({ version: '1' }), { quiet: true })
+    await call('app:getVersion', TRUSTED)
+    expect(mocks.log.debug).not.toHaveBeenCalled()
+  })
+})

@@ -64,7 +64,7 @@ src/
       schemas.ts   zod request schema for every invoke channel
       events.ts    sendEvent(): typed main -> renderer push
       index.ts     All handler registrations
-    audio/       (empty) audio routing
+    audio/       System audio capture control, restart logic, chunk hub
     keys/        Encrypted API key storage and key tests
     providers/   (empty) external service providers
     db/          (empty) local persistence
@@ -163,6 +163,25 @@ current shortcut), New session, Stealth mode ✓, Launch at startup ✓, Setting
   turn it on in Settings → Personalization → Taskbar → Other system tray icons.
 - The tray icon is part of the taskbar, so a full-screen share shows it; stealth mode only hides
   the overlay window.
+
+## System audio capture
+
+While listening (Ctrl+Shift+L or the tray), CallPilot captures what plays through your speakers,
+i.e. the other people in the meeting.
+
+- A hidden **audio worker** window (`src/renderer/audio.html`) calls `getDisplayMedia`; main
+  answers with WASAPI loopback audio (`src/main/displayMedia.ts`). The video track is dropped
+  immediately, and Chromium's mic processing (echo cancellation, noise suppression, auto gain)
+  is turned off so the audio stays raw.
+- An AudioWorklet (`src/renderer/src/audio/pcm-worklet.ts`, DSP in `dsp.ts`) downmixes to mono,
+  resamples to 16 kHz with an anti-aliasing filter, converts to PCM16 and sends 100 ms chunks
+  (1600 samples) to main over `audio:chunk`, with RMS/peak levels for the overlay meter.
+  Subscribe to them in main with `onAudioChunk()` (`src/main/audio/index.ts`).
+- **Recovery** (`src/main/audio/capture.ts`): capture ending, device errors and worker crashes
+  restart automatically with backoff (1s, 2s, 4s ... 30s); switching output device restarts in
+  under a second. After 3 failures in a row the tray and status dot turn red, and it keeps
+  retrying. Panic destroys the worker immediately.
+- **Debug:** `CALLPILOT_AUDIO_DUMP=<folder> npm run dev` writes each capture to a .wav file.
 
 ## Global shortcuts
 

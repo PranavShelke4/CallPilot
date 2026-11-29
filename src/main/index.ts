@@ -8,7 +8,7 @@ import { getSettings, onSettingsChanged } from './settings'
 import { applyLaunchAtStartup, launchedAtStartup } from './startup'
 import { createTray } from './tray'
 import { initShortcuts } from './shortcuts'
-import { installLiveViewHandler } from './stealth'
+import { installDisplayMediaHandler } from './displayMedia'
 import { createOverlayWindow, showOverlay } from './windows'
 
 // All app data (settings, window state, shortcuts, logs) lives in %APPDATA%/CallPilot.
@@ -33,7 +33,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'win32') app.setAppUserModelId('com.callpilot.app')
 
     applySecurityPolicies()
-    installLiveViewHandler()
+    installDisplayMediaHandler()
     registerIpcHandlers()
     createOverlayWindow({ startHidden: launchedAtStartup() })
     initShortcuts()
