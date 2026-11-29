@@ -4,6 +4,7 @@ import { CloseIcon, HideIcon, SettingsIcon } from '../components/icons'
 import { bridge } from '../lib/bridge'
 import { useOverlayStore } from '../stores/overlay'
 import { AskBox } from './AskBox'
+import { AutoAnswerButton } from './AutoAnswerButton'
 import { LevelMeter } from './LevelMeter'
 import { MicButton } from './MicButton'
 import { ShortcutToast } from './ShortcutToast'
@@ -63,6 +64,7 @@ export function OverlayApp() {
             {capturing && mic.enabled && !mic.muted && <LevelMeter source="mic" />}
           </div>
           <div className="flex items-center gap-0.5">
+            <AutoAnswerButton />
             {mic.enabled && <MicButton muted={mic.muted} />}
             <BarButton label="Hide overlay" onClick={() => void bridge().invoke('overlay:hide')}>
               <HideIcon />

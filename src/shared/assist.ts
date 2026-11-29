@@ -5,7 +5,14 @@ import type { AnswerLength } from './answers'
 export type AnswerState = 'thinking' | 'streaming' | 'done' | 'cancelled' | 'error'
 
 /** How an answer was started. */
-export type AnswerSource = 'assist' | 'ask' | 'regenerate' | 'shorter' | 'longer'
+export type AnswerSource =
+  | 'assist' // Ctrl+Enter
+  | 'ask' // typed in the Ask box
+  | 'detected' // "Answer this" on a detected question
+  | 'auto' // Auto Answer
+  | 'regenerate'
+  | 'shorter'
+  | 'longer'
 
 export interface AnswerEntry {
   id: string
@@ -29,6 +36,14 @@ export type AssistEvent =
   | { type: 'reset' }
 
 export type LengthAdjust = 'shorter' | 'longer'
+
+/** `assist:questionDetected` payload: a question Them asked (see questionDetector.ts). */
+export interface DetectedQuestion {
+  question: string
+  /** heuristic: stage 1 rules · llm: confirmed and cleaned by the fast model. */
+  source: 'heuristic' | 'llm'
+  detectedAt: number
+}
 
 export const ANSWER_HISTORY_LIMIT = 50
 /** Seconds of transcript sent with each Assist. */

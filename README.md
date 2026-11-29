@@ -174,8 +174,8 @@ transcript can label speakers: **Them** (`system`, what plays through your speak
 
 - A hidden **audio worker** window (`src/renderer/audio.html`) owns both. System audio uses
   `getDisplayMedia` answered with WASAPI loopback (`src/main/displayMedia.ts`), video dropped, raw
-  (no echo cancellation / noise suppression / auto gain). The mic uses `getUserMedia` with all
-  three on.
+  (no echo cancellation / noise suppression / auto gain). The mic uses `getUserMedia` with echo
+  cancellation and auto gain on, and noise suppression off (it cut soft or distant speech).
 - Each stream runs the same AudioWorklet (`pcm-worklet.ts`, DSP in `dsp.ts`): mono, 16 kHz with an
   anti-aliasing filter, PCM16, 100 ms chunks (1600 samples) tagged with their source, plus RMS/peak
   for the overlay meters.
@@ -225,6 +225,8 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
   showing the last 6 lines, and search (Ctrl+F while the overlay is focused; Enter / Shift+Enter
   step through matches, Esc clears).
 - Dev only: `CALLPILOT_STT_URL=ws://...` points the selected provider at a local test server.
+- Dev only: `CALLPILOT_FAKE_AUDIO=<file.wav>` (PCM16 mono 16 kHz) replaces system audio with that
+  file, looped and fed straight into the pipeline, so tests run without playing sound.
 
 ## Answers (LLM)
 
@@ -273,6 +275,28 @@ Typing in the Ask box and pressing Enter does the same with your typed question.
   (history, regenerate, events), `index.ts` (wiring). Copying goes through main
   (`clipboard:writeText`), since renderers have no clipboard permission.
 - Dev only: `CALLPILOT_LLM_URL=http://...` points the selected LLM provider at a local server.
+
+## Question detection and Auto Answer
+
+`src/main/assist/questionDetector.ts` watches what **Them** says. Final segments are joined
+until Them has been silent for ~800 ms, so a multi-sentence question is judged whole.
+
+- **Stage 1 (instant, free):** heuristics (a "?", wh-words, "can you", "tell me", "walk me
+  through", "explain"...), for English and Hindi (Devanagari and Hinglish: "kya", "batao",
+  "samjhaiye", "explain kariye"). Each utterance is a question, a statement or uncertain.
+- **Stage 2 (only if uncertain):** the selected provider's fast model (Claude Haiku 5.5,
+  GPT-6 Luna or Gemini 3.5 Flash-Lite) returns `{"isQuestion", "cleanedQuestion"}` as JSON.
+  It never cancels an answer in progress.
+- Small talk ("How are you?", "Can you hear me?") is skipped (Settings → Answers → Ignore small
+  talk), and the same question within 3 minutes is reported once.
+- Detected questions go to the overlay as `assist:questionDetected`; Ctrl+Enter answers the
+  latest one if it's under 60 s old. `npm test` prints precision/recall on 60 labelled samples.
+
+**Auto Answer** (the "Auto" button in the overlay header, or Settings → Answers):
+
+- **On:** every detected question starts an answer right away (cancelling one still
+  streaming), at most one every 5 seconds. A question inside that window stays as a chip.
+- **Off:** detected questions show as a chip, "Answer this →".
 
 ## Global shortcuts
 

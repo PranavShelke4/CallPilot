@@ -189,4 +189,26 @@ describe('AssistController', () => {
     expect(t.events.at(-1)).toEqual({ type: 'reset' })
     expect(() => t.controller.regenerate(id)).toThrow('no longer in the history')
   })
+
+  it('prefers the question detector’s question when there is one', async () => {
+    const t = setup(() => chunks('ok'))
+    t.deps.detectedQuestion = () => 'What is your caching strategy?'
+    t.controller.run()
+    await settle()
+    expect(t.controller.history()[0]).toMatchObject({
+      question: 'What is your caching strategy?',
+      source: 'assist'
+    })
+    expect(t.requests[0]!.messages[0]!.content).toContain(
+      '<question>\nWhat is your caching strategy?\n</question>'
+    )
+  })
+
+  it('records where a given question came from', async () => {
+    const t = setup(() => chunks('ok'))
+    t.controller.run({ question: 'Why Go?', source: 'auto' })
+    t.controller.run({ question: 'Why Rust?', source: 'detected' })
+    await settle()
+    expect(t.controller.history().map((e) => e.source)).toEqual(['auto', 'detected'])
+  })
 })

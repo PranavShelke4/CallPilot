@@ -20,7 +20,7 @@ import { getSettings } from '../settings'
 import { AnthropicProvider } from './providers/anthropic'
 import { GeminiProvider } from './providers/gemini'
 import { OpenAiProvider } from './providers/openai'
-import { LlmService, type AssistRequest } from './service'
+import { LlmService, type AssistRequest, type CompleteRequest } from './service'
 import { LlmError, type LlmProvider } from './types'
 
 export type { AssistRequest } from './service'
@@ -68,6 +68,11 @@ const service = new LlmService({
 /** Streams an answer; cancels any answer still running. */
 export function assist(req: AssistRequest): AsyncIterable<string> {
   return service.assist(req)
+}
+
+/** One short call with the provider's fast model; doesn't affect a running answer. */
+export function completeLlm(req: CompleteRequest): Promise<string> {
+  return service.complete(req)
 }
 
 export function cancelAssist(): void {

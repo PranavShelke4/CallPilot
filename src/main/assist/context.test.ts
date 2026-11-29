@@ -78,7 +78,7 @@ describe('detectQuestion', () => {
       'Tell me about a project you led.'
     )
     expect(detectQuestion([seg('them', 'walk me through your resume', 1)])).toBe(
-      'walk me through your resume'
+      'Walk me through your resume' // cleaned: capitalised
     )
   })
 
@@ -89,5 +89,13 @@ describe('detectQuestion', () => {
   it('returns null when nothing looks like a question', () => {
     expect(detectQuestion([seg('them', 'That makes sense. Thanks.', 1)])).toBeNull()
     expect(detectQuestion([])).toBeNull()
+  })
+})
+
+describe('detectQuestion (Hindi)', () => {
+  it('uses the session language', () => {
+    expect(detectQuestion([seg('them', 'Apne baare mein thoda batao.', 1)], 'hi')).toBe(
+      'Apne baare mein thoda batao.'
+    )
   })
 })

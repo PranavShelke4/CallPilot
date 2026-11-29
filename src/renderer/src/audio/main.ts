@@ -3,7 +3,8 @@
  *
  * Two independent pipelines, one per source:
  *   - system: getDisplayMedia (main answers with WASAPI loopback), video dropped, raw audio
- *   - mic: getUserMedia with echo cancellation, noise suppression and auto gain
+ *   - mic: getUserMedia with echo cancellation and auto gain (noise suppression off: it
+ *     cut soft or distant speech, so the user's voice wasn't always detected)
  * Each runs its own AudioContext + PCM16 worklet and sends 100 ms chunks to main with
  * `audio:chunk`, tagged with its source so the transcript can tell "Them" from "Me".
  * Main sends `audio:control` start/stop per source and decides when to restart.
@@ -143,8 +144,11 @@ const pipelines: Record<AudioSource, Pipeline> = {
       audio: {
         // "ideal": if the chosen mic is unplugged, fall back to the default instead of failing.
         ...(pipeline.deviceId ? { deviceId: { ideal: pipeline.deviceId } } : {}),
+        // Echo cancellation stops the other side's voice (from speakers) being transcribed
+        // as "Me"; auto gain keeps quiet mics above the voice gate. Noise suppression is off:
+        // it removed soft or distant speech along with the noise.
         echoCancellation: true,
-        noiseSuppression: true,
+        noiseSuppression: false,
         autoGainControl: true
       }
     })

@@ -231,6 +231,41 @@ export function AnswersSection({
         </div>
       ))}
 
+      <label className="mt-4 flex items-start justify-between gap-6 text-sm">
+        <span>
+          <span className="font-medium">Auto Answer</span>
+          <span className="mt-0.5 block text-xs text-neutral-500">
+            Answer each detected question automatically (at most one every 5 seconds). When off,
+            detected questions show in the overlay with &ldquo;Answer this&rdquo;. Also in the
+            overlay header (&ldquo;Auto&rdquo;).
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          checked={settings?.autoAnswer ?? false}
+          disabled={!settings}
+          onChange={(e) => void update({ autoAnswer: e.target.checked })}
+          className="mt-1 h-4 w-4 accent-neutral-900"
+        />
+      </label>
+
+      <label className="mt-4 flex items-start justify-between gap-6 text-sm">
+        <span>
+          <span className="font-medium">Ignore small talk</span>
+          <span className="mt-0.5 block text-xs text-neutral-500">
+            Don&apos;t treat greetings and call checks (&ldquo;How are you?&rdquo;, &ldquo;Can you
+            hear me?&rdquo;) as questions to answer.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          checked={settings?.ignoreSmallTalk ?? true}
+          disabled={!settings}
+          onChange={(e) => void update({ ignoreSmallTalk: e.target.checked })}
+          className="mt-1 h-4 w-4 accent-neutral-900"
+        />
+      </label>
+
       <SessionUsage />
     </section>
   )

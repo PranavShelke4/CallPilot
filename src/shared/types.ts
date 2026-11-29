@@ -42,6 +42,10 @@ export interface AppSettings {
   answerFormat: AnswerFormat
   answerLength: AnswerLength
   answerTone: AnswerTone
+  /** Don't report greetings and call logistics ("How are you?") as questions. */
+  ignoreSmallTalk: boolean
+  /** Answer every detected question automatically (max one per 5 s). */
+  autoAnswer: boolean
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -61,5 +65,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sessionMode: 'general',
   answerFormat: 'bullets',
   answerLength: 'medium',
-  answerTone: 'professional'
+  answerTone: 'professional',
+  ignoreSmallTalk: true,
+  autoAnswer: false
 }

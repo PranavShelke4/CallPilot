@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AnswerEntry } from '@shared/assist'
-import { applyAssistEvent, currentIndex } from './answers'
+import { applyAssistEvent, currentIndex, pendingQuestion } from './answers'
 
 const entry = (id: string): AnswerEntry => ({
   id,
@@ -38,5 +38,31 @@ describe('applyAssistEvent', () => {
       type: 'reset'
     })
     expect(s.entries).toEqual([])
+  })
+})
+
+describe('pendingQuestion (the "Answer this" chip)', () => {
+  const answer = (createdAt: number): AnswerEntry => ({ ...entry(`a${createdAt}`), createdAt })
+  const detected = (detectedAt: number) => ({
+    question: 'Why did you leave?',
+    source: 'heuristic' as const,
+    detectedAt
+  })
+
+  it('shows a detected question until an answer newer than it starts', () => {
+    expect(pendingQuestion({ entries: [], detected: detected(100) })).toMatchObject({
+      question: 'Why did you leave?'
+    })
+    // Auto Answer answered it: the answer starts right after detection.
+    expect(pendingQuestion({ entries: [answer(100)], detected: detected(100) })).toBeNull()
+  })
+
+  it('keeps the chip for a question skipped by the rate limit', () => {
+    // Auto answer at t=7.8 s; the next question at t=9.8 s was rate-limited.
+    expect(pendingQuestion({ entries: [answer(7800)], detected: detected(9800) })).not.toBeNull()
+  })
+
+  it('shows nothing without a detected question', () => {
+    expect(pendingQuestion({ entries: [answer(1)], detected: null })).toBeNull()
   })
 })

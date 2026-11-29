@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AnswerEntry, AnswerState } from '@shared/assist'
 import type { ShortcutsState } from '@shared/shortcuts'
 import { bridge } from '../../lib/bridge'
-import { currentIndex, useAnswersStore } from '../../stores/answers'
+import { currentIndex, pendingQuestion, useAnswersStore } from '../../stores/answers'
 import { AnswerMarkdown, CopyButton } from './Markdown'
 
 const STATE_UI: Record<AnswerState, { label: string; dot: string }> = {
@@ -86,6 +86,31 @@ function useStickToBottom(id: string | undefined, length: number) {
   return [ref, onScroll] as const
 }
 
+/**
+ * The latest detected question as a chip, until an answer newer than it exists. With Auto
+ * Answer on it's answered right away, so the chip only shows when Auto Answer is off (or a
+ * question arrived within 5 s of the last auto answer).
+ */
+function DetectedChip() {
+  const detected = useAnswersStore(pendingQuestion)
+  if (!detected) return null
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void bridge().invoke('assist:run', { question: detected.question, source: 'detected' })
+      }
+      title={detected.question}
+      className="no-drag group flex items-start gap-2 rounded-md border border-sky-400/25 bg-sky-400/10 px-2 py-1.5 text-left text-[11px] leading-snug hover:bg-sky-400/20"
+    >
+      <span className="line-clamp-2 flex-1 text-sky-100">{detected.question}</span>
+      <span className="shrink-0 font-medium text-sky-300 group-hover:text-sky-200">
+        Answer this →
+      </span>
+    </button>
+  )
+}
+
 export function AnswerTab() {
   const entries = useAnswersStore((s) => s.entries)
   const index = useAnswersStore(currentIndex)
@@ -109,10 +134,13 @@ export function AnswerTab() {
 
   if (!entry) {
     return (
-      <div className="flex flex-1 items-center justify-center px-6 text-center text-xs leading-relaxed text-neutral-500">
-        Press {shortcut} to answer what&apos;s being asked,
-        <br />
-        or type a question below.
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
+        <DetectedChip />
+        <div className="flex flex-1 items-center justify-center px-6 text-center text-xs leading-relaxed text-neutral-500">
+          Press {shortcut} to answer what&apos;s being asked,
+          <br />
+          or type a question below.
+        </div>
       </div>
     )
   }
@@ -123,10 +151,14 @@ export function AnswerTab() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+      <DetectedChip />
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-[11px] text-neutral-400" role="status">
           <span className={`h-2 w-2 rounded-full ${ui.dot}`} aria-hidden />
           {ui.label}
+          {entry.source === 'auto' && (
+            <span className="rounded bg-white/10 px-1 text-[10px] text-neutral-300">auto</span>
+          )}
         </span>
         {entries.length > 1 && (
           <span className="flex items-center gap-0.5 text-[11px] text-neutral-500">

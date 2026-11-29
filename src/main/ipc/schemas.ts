@@ -103,7 +103,9 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     sessionMode: z.enum(SESSION_MODES).optional(),
     answerFormat: z.enum(ANSWER_FORMATS).optional(),
     answerLength: z.enum(ANSWER_LENGTHS).optional(),
-    answerTone: z.enum(ANSWER_TONES).optional()
+    answerTone: z.enum(ANSWER_TONES).optional(),
+    ignoreSmallTalk: z.boolean().optional(),
+    autoAnswer: z.boolean().optional()
   }),
   'shortcuts:get': z.undefined(),
   'shortcuts:update': shortcutBindingsPatch,
@@ -114,7 +116,10 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'stt:runTest': z.undefined(),
   'llm:listModels': z.strictObject({ provider: z.enum(LLM_PROVIDERS) }),
   'llm:getUsage': z.undefined(),
-  'assist:run': z.strictObject({ question: z.string().max(2000).optional() }),
+  'assist:run': z.strictObject({
+    question: z.string().max(2000).optional(),
+    source: z.enum(['ask', 'detected']).optional()
+  }),
   'assist:stop': z.undefined(),
   'assist:regenerate': z.strictObject({
     id: z.uuid(),

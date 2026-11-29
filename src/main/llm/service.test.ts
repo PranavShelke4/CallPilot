@@ -227,4 +227,72 @@ describe('LlmService', () => {
     svc.resetUsage()
     expect(svc.getUsage()).toEqual([])
   })
+
+  describe('complete (quick checks)', () => {
+    it('uses the fast model, collects the text and logs it as a classify request', async () => {
+      const { provider, calls } = fakeProvider(async function* (req) {
+        yield '{"isQuestion":'
+        yield ' true}'
+        req.onUsage?.({ inputTokens: 80, outputTokens: 6 })
+      })
+      const svc = service(provider)
+      const text = await svc.complete({
+        system: 'Classify.',
+        messages: REQ.messages,
+        maxTokens: 50
+      })
+      expect(text).toBe('{"isQuestion": true}')
+      expect(calls[0]).toMatchObject({
+        model: LLM_CONFIG.anthropic.fastModel,
+        temperature: 0,
+        maxTokens: 50
+      })
+      expect(svc.getUsage()[0]).toMatchObject({
+        purpose: 'classify',
+        inputTokens: 80,
+        outputTokens: 6,
+        status: 'ok'
+      })
+    })
+
+    it('does not cancel a running answer', async () => {
+      const { provider, calls } = fakeProvider(async function* (_req, attempt) {
+        if (attempt === 0) {
+          yield 'answer '
+          yield 'continues'
+        } else {
+          yield 'check'
+        }
+      })
+      const svc = service(provider)
+      const answer = svc.assist(REQ)[Symbol.asyncIterator]()
+      expect((await answer.next()).value).toBe('answer ')
+      expect(await svc.complete({ system: '', messages: REQ.messages, maxTokens: 10 })).toBe(
+        'check'
+      )
+      expect(calls[0]!.signal.aborted).toBe(false)
+      expect((await answer.next()).value).toBe('continues')
+    })
+
+    it('times out', async () => {
+      vi.useFakeTimers()
+      // eslint-disable-next-line require-yield -- never produces anything
+      const { provider } = fakeProvider(async function* (req) {
+        await new Promise<void>((r) => req.signal.addEventListener('abort', () => r()))
+        throw new LlmError('aborted', 'aborted')
+      })
+      const svc = service(provider)
+      const result = svc.complete({
+        system: '',
+        messages: REQ.messages,
+        maxTokens: 10,
+        timeoutMs: 2000
+      })
+      const assertion = expect(result).rejects.toMatchObject({ kind: 'timeout' })
+      await vi.advanceTimersByTimeAsync(2000)
+      await assertion
+      expect(svc.getUsage()[0]).toMatchObject({ purpose: 'classify', status: 'error' })
+      vi.useRealTimers()
+    })
+  })
 })

@@ -30,6 +30,7 @@ import { createLogger, logDirectory } from '../logger'
 import { getSettings, onSettingsChanged } from '../settings'
 import { sendToOverlay } from '../windows'
 import { destroyAudioWorker, ensureAudioWorker, getAudioWorker } from '../windows/audioWorkerWindow'
+import { FakeAudioSource } from './fakeSource'
 import { AudioCapture, type CaptureEvent } from './capture'
 import { PcmRingBuffer } from './ring'
 import { VoiceActivityGate, type VadEvent } from './vad'
@@ -65,7 +66,27 @@ function ensureWorker(): Promise<void> {
   }).ready
 }
 
+// Dev only: CALLPILOT_FAKE_AUDIO=<file.wav> replaces system audio with that file (silent tests).
+let fakeSystem: FakeAudioSource | null | undefined
+function fakeSystemAudio(): FakeAudioSource | null {
+  if (fakeSystem !== undefined) return fakeSystem
+  const path = app.isPackaged ? undefined : process.env['CALLPILOT_FAKE_AUDIO']
+  fakeSystem = path
+    ? FakeAudioSource.fromFile(path, handleAudioChunk, (state) =>
+        handleAudioStatus({ source: 'system', ...state })
+      )
+    : null
+  if (fakeSystem) log.warn(`System audio replaced by ${path} (CALLPILOT_FAKE_AUDIO)`)
+  return fakeSystem
+}
+
 function sendControl(source: AudioSource, command: 'start' | 'stop'): void {
+  const fake = source === 'system' ? fakeSystemAudio() : null
+  if (fake) {
+    if (command === 'start') fake.start()
+    else fake.stop()
+    return
+  }
   const worker = getAudioWorker()
   if (!worker) return
   sendEvent(

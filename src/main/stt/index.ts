@@ -12,7 +12,12 @@ import { app, type WebContents } from 'electron'
 import type { AudioSource } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
 import { STT_PROVIDER_INFO, type SttProviderId, type SttTestResult } from '@shared/stt'
-import type { Speaker, TranscriptSegment, TranscriptionStatus } from '@shared/transcript'
+import type {
+  Speaker,
+  TranscriptSegment,
+  TranscriptUpdate,
+  TranscriptionStatus
+} from '@shared/transcript'
 import {
   onAudioChunk,
   onSpeechChunk,
@@ -36,9 +41,18 @@ const log = createLogger('stt')
 
 const SPEAKER: Record<AudioSource, Speaker> = { system: 'them', mic: 'me' }
 
-const manager = new TranscriptManager((update) =>
+const updateListeners = new Set<(update: TranscriptUpdate) => void>()
+
+const manager = new TranscriptManager((update) => {
   sendToOverlay(IpcChannels.events.TranscriptUpdate, update)
-)
+  for (const listener of updateListeners) listener(update)
+})
+
+/** Runs `listener` for every transcript update (both speakers, partial and final). */
+export function onTranscriptUpdate(listener: (update: TranscriptUpdate) => void): () => void {
+  updateListeners.add(listener)
+  return () => updateListeners.delete(listener)
+}
 
 const providers = new Map<AudioSource, SttProvider>()
 const providerStatus = new Map<AudioSource, SttStatus['state']>()

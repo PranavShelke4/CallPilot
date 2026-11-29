@@ -25,7 +25,7 @@ import type {
 import type { TranscriptSegment, TranscriptUpdate, TranscriptionStatus } from './transcript'
 import type { SttTestProgress, SttTestResult } from './stt'
 import type { LlmModelList, LlmProviderId, LlmUsageEntry } from './llmModels'
-import type { AnswerEntry, AssistEvent, LengthAdjust } from './assist'
+import type { AnswerEntry, AssistEvent, DetectedQuestion, LengthAdjust } from './assist'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -84,6 +84,7 @@ export const IpcChannels = {
     TranscriptStatus: 'transcript:status',
     SttTestProgress: 'stt:testProgress',
     AssistEvent: 'assist:event',
+    AssistQuestionDetected: 'assist:questionDetected',
     ShortcutAction: 'shortcut:action',
     ShortcutsChanged: 'shortcuts:changed'
   }
@@ -136,8 +137,14 @@ export interface IpcInvokeMap {
   'llm:listModels': { request: { provider: LlmProviderId }; response: LlmModelList }
   /** Tokens in/out per LLM request in this session, oldest first. */
   'llm:getUsage': { request: void; response: LlmUsageEntry[] }
-  /** Answers the conversation (last ~60 s); `question` is a typed question. Returns the new id. */
-  'assist:run': { request: { question?: string | undefined }; response: { id: string } }
+  /**
+   * Answers the conversation (last ~60 s). `question`: typed in the Ask box ('ask', default)
+   * or a detected question the user clicked ('detected'). Returns the new answer's id.
+   */
+  'assist:run': {
+    request: { question?: string | undefined; source?: 'ask' | 'detected' | undefined }
+    response: { id: string }
+  }
   /** Cancels the answer in progress. */
   'assist:stop': { request: void; response: void }
   /** Re-answers from the same transcript snapshot; id null if the length can't step further. */
@@ -187,6 +194,8 @@ export interface IpcEventMap {
   'stt:testProgress': SttTestProgress
   /** Main -> overlay: answer started / streamed text / state change / history reset. */
   'assist:event': AssistEvent
+  /** Main -> overlay: Them asked a question (cleaned text). */
+  'assist:questionDetected': DetectedQuestion
   /** Sent to the overlay each time a global shortcut fires. */
   'shortcut:action': ShortcutActionEvent
   /** Sent to every window when bindings or registration status change. */

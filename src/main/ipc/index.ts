@@ -122,7 +122,7 @@ export function registerIpcHandlers(): void {
 
   registerHandler(ch.LlmGetUsage, () => getLlmUsage())
 
-  registerHandler(ch.AssistRun, ({ question }) => ({ id: runAssist(question) }))
+  registerHandler(ch.AssistRun, ({ question, source }) => ({ id: runAssist(question, source) }))
 
   registerHandler(ch.AssistStop, () => stopAnswer())
 

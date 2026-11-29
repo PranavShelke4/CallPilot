@@ -36,6 +36,8 @@ export interface LlmProviderConfig {
   defaultModel: string
   /** Used automatically when the selected model can't take an image that is attached. */
   visionModel: string
+  /** Small, fast model for quick checks (e.g. "is this a question?"). */
+  fastModel: string
   models: LlmModelInfo[]
 }
 
@@ -44,6 +46,7 @@ export const LLM_CONFIG: Record<LlmProviderId, LlmProviderConfig> = {
     label: 'Anthropic',
     defaultModel: 'claude-opus-5-5',
     visionModel: 'claude-opus-5-5',
+    fastModel: 'claude-haiku-5-5',
     models: [
       {
         id: 'claude-opus-5-5',
@@ -86,6 +89,7 @@ export const LLM_CONFIG: Record<LlmProviderId, LlmProviderConfig> = {
     label: 'OpenAI',
     defaultModel: 'gpt-6.2-sol',
     visionModel: 'gpt-6.2-sol',
+    fastModel: 'gpt-6-luna',
     models: [
       {
         id: 'gpt-6.2-sol',
@@ -125,6 +129,7 @@ export const LLM_CONFIG: Record<LlmProviderId, LlmProviderConfig> = {
     label: 'Google Gemini',
     defaultModel: 'gemini-3.8-flash',
     visionModel: 'gemini-3.8-flash',
+    fastModel: 'gemini-3.5-flash-lite',
     models: [
       {
         id: 'gemini-3.8-flash',
@@ -190,6 +195,8 @@ export interface LlmUsageEntry {
   /** True when the provider reported no usage and the counts are estimates. */
   estimated: boolean
   status: 'ok' | 'error' | 'cancelled'
+  /** answer: Assist · classify: a quick check such as question detection. */
+  purpose: 'answer' | 'classify'
   /** Set when the vision fallback model was used instead of the selected one. */
   visionFallbackFrom?: string | undefined
   retries: number

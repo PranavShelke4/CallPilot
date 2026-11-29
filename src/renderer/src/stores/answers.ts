@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AnswerEntry, AssistEvent } from '@shared/assist'
+import type { AnswerEntry, AssistEvent, DetectedQuestion } from '@shared/assist'
 import { bridge } from '../lib/bridge'
 
 interface AnswersState {
@@ -8,11 +8,29 @@ interface AnswersState {
   viewIndex: number | null
   /** Bumped when a new answer starts, so the overlay can switch to the Answer tab. */
   startedCount: number
+  /** The latest question Them asked (question detector), or null. */
+  detected: DetectedQuestion | null
+  /** Auto Answer setting (mirrors main's settings). */
+  autoAnswer: boolean
+  setAutoAnswer: (on: boolean) => void
   apply: (event: AssistEvent) => void
   view: (index: number | null) => void
   step: (delta: -1 | 1) => void
   /** Loads the history from main and follows assist events. Returns an unsubscribe function. */
   subscribe: () => () => void
+}
+
+/**
+ * The detected question still waiting for an answer (shown as "Answer this"), or null once an
+ * answer newer than it exists (e.g. Auto Answer already answered it).
+ */
+export function pendingQuestion(
+  state: Pick<AnswersState, 'entries' | 'detected'>
+): DetectedQuestion | null {
+  const { detected } = state
+  const newest = state.entries[state.entries.length - 1]
+  if (!detected || (newest && newest.createdAt >= detected.detectedAt)) return null
+  return detected
 }
 
 /** The answer on screen. */
@@ -55,7 +73,19 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
   entries: [],
   viewIndex: null,
   startedCount: 0,
-  apply: (event) => set((state) => applyAssistEvent(state, event)),
+  detected: null,
+  autoAnswer: false,
+  apply: (event) =>
+    set((state) => ({
+      ...applyAssistEvent(state, event),
+      ...(event.type === 'reset' ? { detected: null } : {})
+    })),
+  setAutoAnswer: (on) => {
+    set({ autoAnswer: on })
+    void bridge()
+      .invoke('settings:update', { autoAnswer: on })
+      .catch(() => set({ autoAnswer: !on }))
+  },
   view: (index) => set({ viewIndex: index }),
   step: (delta) => {
     const { entries } = get()
@@ -64,11 +94,19 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
     set({ viewIndex: next === entries.length - 1 ? null : next })
   },
   subscribe: () => {
-    const off = bridge().on('assist:event', (event) => get().apply(event))
+    const offs = [
+      bridge().on('assist:event', (event) => get().apply(event)),
+      bridge().on('assist:questionDetected', (detected) => set({ detected })),
+      bridge().on('settings:changed', (settings) => set({ autoAnswer: settings.autoAnswer }))
+    ]
+    void bridge()
+      .invoke('settings:get')
+      .then((settings) => set({ autoAnswer: settings.autoAnswer }))
+      .catch(() => {})
     void bridge()
       .invoke('assist:getHistory')
       .then((entries) => set({ entries, viewIndex: null }))
       .catch(() => {})
-    return off
+    return () => offs.forEach((off) => off())
   }
 }))

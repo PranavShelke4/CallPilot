@@ -22,6 +22,18 @@ export interface AssistRequest {
   temperature?: number
 }
 
+/** A short one-off call: the text is collected, not streamed to the UI. */
+export interface CompleteRequest {
+  system: string
+  messages: ChatMsg[]
+  maxTokens: number
+  /** Default: the selected provider's fast model. */
+  model?: string | undefined
+  /** Default 10 s. */
+  timeoutMs?: number | undefined
+  signal?: AbortSignal | undefined
+}
+
 export interface Selection {
   provider: LlmProviderId
   model: string
@@ -96,6 +108,78 @@ export class LlmService {
     this.usage = []
   }
 
+  /**
+   * One short call with the selected provider's fast model (unless `model` is given),
+   * returning the whole text. Independent of assist(): it doesn't cancel a running answer
+   * and isn't cancelled by one. No retries: callers use it for optional checks.
+   */
+  async complete(req: CompleteRequest): Promise<string> {
+    const selection = this.deps.selection()
+    const provider = this.deps.providerFor(selection.provider)
+    if (!provider) {
+      throw new LlmError('auth', `No ${LLM_CONFIG[selection.provider].label} API key saved.`)
+    }
+    const model = req.model ?? LLM_CONFIG[selection.provider].fastModel
+    const abort = new AbortController()
+    const onAbort = () => abort.abort()
+    req.signal?.addEventListener('abort', onAbort, { once: true })
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      abort.abort()
+    }, req.timeoutMs ?? 10_000)
+
+    const startedAt = Date.now()
+    let output = ''
+    let reported: LlmUsage | null = null
+    const record = (status: LlmUsageEntry['status'], error?: string) => {
+      const inputText = req.system + req.messages.map((m) => m.content).join('\n')
+      this.usage.push({
+        id: randomUUID(),
+        provider: selection.provider,
+        model,
+        startedAt,
+        durationMs: Date.now() - startedAt,
+        inputTokens: reported?.inputTokens ?? estimateTokens(inputText),
+        outputTokens: reported?.outputTokens ?? estimateTokens(output),
+        estimated: !reported,
+        status,
+        purpose: 'classify',
+        retries: 0,
+        error
+      })
+    }
+
+    try {
+      for await (const chunk of provider.stream({
+        system: req.system,
+        messages: req.messages,
+        model,
+        temperature: 0,
+        maxTokens: req.maxTokens,
+        signal: abort.signal,
+        onUsage: (u) => {
+          reported = u
+        }
+      })) {
+        output += chunk
+      }
+      record('ok')
+      return output
+    } catch (raw) {
+      const error = timedOut
+        ? new LlmError('timeout', 'The quick check timed out')
+        : raw instanceof LlmError
+          ? raw
+          : new LlmError('network', String(raw))
+      record(error.kind === 'aborted' ? 'cancelled' : 'error', error.message)
+      throw error
+    } finally {
+      clearTimeout(timer)
+      req.signal?.removeEventListener('abort', onAbort)
+    }
+  }
+
   /** Model to use: the selected one, or the vision model when images need it. */
   resolveModel(
     provider: LlmProvider,
@@ -143,6 +227,7 @@ export class LlmService {
       outputTokens: 0,
       estimated: true,
       status: 'ok',
+      purpose: 'answer',
       visionFallbackFrom: fallbackFrom,
       retries: 0
     }

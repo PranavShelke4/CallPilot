@@ -35,6 +35,8 @@ export interface AssistDeps {
   transcript(): readonly TranscriptSegment[]
   settings(): PromptSettings
   emit(event: AssistEvent): void
+  /** The question detector's latest question, if recent enough to answer. */
+  detectedQuestion?(): string | null
   /** Called when an answer starts or the last running one ends. */
   onBusyChange?(busy: boolean): void
   now?(): number
@@ -65,16 +67,28 @@ export class AssistController {
     return this.entries.map((e) => ({ ...e }))
   }
 
-  /** Answers the current conversation. `question` is a typed question (Ask box). */
-  run(options: { question?: string | undefined } = {}): string {
+  /**
+   * Answers the current conversation. With `question` (typed, clicked or auto-answered),
+   * that question is answered; otherwise the detected one or the transcript's latest.
+   */
+  run(
+    options: {
+      question?: string | undefined
+      source?: 'ask' | 'detected' | 'auto' | undefined
+    } = {}
+  ): string {
     const now = this.deps.now?.() ?? Date.now()
     const segments = recentSegments(this.deps.transcript(), now, ASSIST_WINDOW_SECONDS * 1000)
     const typed = options.question?.trim()
     const snapshot: Snapshot = {
       transcript: formatTranscript(segments),
-      question: typed || detectQuestion(segments)
+      question:
+        typed ||
+        this.deps.detectedQuestion?.() ||
+        detectQuestion(segments, this.deps.settings().language)
     }
-    return this.start(snapshot, this.deps.settings().answer.length, typed ? 'ask' : 'assist')
+    const source: AnswerSource = typed ? (options.source ?? 'ask') : 'assist'
+    return this.start(snapshot, this.deps.settings().answer.length, source)
   }
 
   /** Re-answers entry `id` from the same transcript; null if the length can't step further. */
