@@ -13,6 +13,7 @@ import {
   type LlmModelList,
   type LlmProviderId
 } from '@shared/llmModels'
+import { app } from 'electron'
 import { getApiKey } from '../keys'
 import { createLogger } from '../logger'
 import { getSettings } from '../settings'
@@ -27,10 +28,16 @@ export { LlmError } from './types'
 
 const log = createLogger('llm')
 
+/** Dev only: CALLPILOT_LLM_URL=http://... points the selected provider's SDK at a local server. */
+function devOptions(): { baseURL?: string } {
+  const url = app.isPackaged ? undefined : process.env['CALLPILOT_LLM_URL']
+  return url ? { baseURL: url } : {}
+}
+
 const FACTORIES: Record<LlmProviderId, (key: string) => LlmProvider> = {
-  anthropic: (key) => new AnthropicProvider(key),
-  openai: (key) => new OpenAiProvider(key),
-  gemini: (key) => new GeminiProvider(key)
+  anthropic: (key) => new AnthropicProvider(key, devOptions()),
+  openai: (key) => new OpenAiProvider(key, devOptions()),
+  gemini: (key) => new GeminiProvider(key, devOptions())
 }
 
 // One client per provider, rebuilt when the saved key changes.

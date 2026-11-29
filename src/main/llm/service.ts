@@ -121,7 +121,7 @@ export class LlmService {
     if (!provider) {
       throw new LlmError(
         'auth',
-        `Add a ${LLM_CONFIG[selection.provider].label} API key in Settings > API keys.`
+        `Add your ${LLM_CONFIG[selection.provider].label} API key in Settings > API keys.`
       )
     }
     const { model, fallbackFrom } = this.resolveModel(

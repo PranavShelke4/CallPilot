@@ -214,7 +214,7 @@ describe('LlmService', () => {
 
   it('explains a missing key', async () => {
     await expect(collect(service(null).assist(REQ))).rejects.toThrow(
-      /Add a Anthropic API key|Add an? Anthropic/
+      'Add your Anthropic API key in Settings > API keys.'
     )
   })
 

@@ -1,4 +1,5 @@
 /** Shared, serialisable types used across main, preload and renderer. */
+import type { AnswerFormat, AnswerLength, AnswerTone, SessionMode } from './answers'
 import type { LlmProviderId } from './llmModels'
 import type { SttProviderId } from './stt'
 
@@ -36,6 +37,11 @@ export interface AppSettings {
   llmProvider: LlmProviderId
   /** Model id for that provider; '' = the provider's default from llmModels.ts. */
   llmModel: string
+  /** What kind of conversation answers are for (shapes the prompt). */
+  sessionMode: SessionMode
+  answerFormat: AnswerFormat
+  answerLength: AnswerLength
+  answerTone: AnswerTone
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -51,5 +57,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   transcriptionLanguage: 'en',
   vocabulary: [],
   llmProvider: 'anthropic',
-  llmModel: ''
+  llmModel: '',
+  sessionMode: 'general',
+  answerFormat: 'bullets',
+  answerLength: 'medium',
+  answerTone: 'professional'
 }

@@ -6,10 +6,44 @@ import {
   type LlmProviderId,
   type LlmUsageEntry
 } from '@shared/llmModels'
+import {
+  ANSWER_FORMAT_LABELS,
+  ANSWER_FORMATS,
+  ANSWER_LENGTHS,
+  ANSWER_TONES,
+  SESSION_MODE_LABELS,
+  SESSION_MODES
+} from '@shared/answers'
 import type { AppSettings, AppSettingsPatch } from '@shared/types'
 import { bridge } from '../lib/bridge'
 
 const fmt = (n: number) => n.toLocaleString()
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+type ChoiceKey = 'sessionMode' | 'answerFormat' | 'answerLength' | 'answerTone'
+
+const CHOICES: { key: ChoiceKey; label: string; options: { value: string; label: string }[] }[] = [
+  {
+    key: 'sessionMode',
+    label: 'Session mode',
+    options: SESSION_MODES.map((v) => ({ value: v, label: SESSION_MODE_LABELS[v] }))
+  },
+  {
+    key: 'answerFormat',
+    label: 'Format',
+    options: ANSWER_FORMATS.map((v) => ({ value: v, label: ANSWER_FORMAT_LABELS[v] }))
+  },
+  {
+    key: 'answerLength',
+    label: 'Length',
+    options: ANSWER_LENGTHS.map((v) => ({ value: v, label: capitalize(v) }))
+  },
+  {
+    key: 'answerTone',
+    label: 'Tone',
+    options: ANSWER_TONES.map((v) => ({ value: v, label: capitalize(v) }))
+  }
+]
 
 /** Tokens used by answers in this session (refreshes when opened or on demand). */
 function SessionUsage() {
@@ -175,6 +209,27 @@ export function AnswersSection({
           {model} isn&apos;t in CallPilot&apos;s model list, so it&apos;s treated as text-only.
         </p>
       )}
+
+      {CHOICES.map((choice) => (
+        <div key={choice.key} className="mt-3 flex items-center justify-between gap-6 text-sm">
+          <label htmlFor={`answer-${choice.key}`} className="font-medium">
+            {choice.label}
+          </label>
+          <select
+            id={`answer-${choice.key}`}
+            value={settings?.[choice.key] ?? ''}
+            disabled={!settings}
+            onChange={(e) => void update({ [choice.key]: e.target.value } as AppSettingsPatch)}
+            className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm disabled:opacity-50"
+          >
+            {choice.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
 
       <SessionUsage />
     </section>

@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, clipboard } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { Platform } from '@shared/types'
 import { APP_NAME } from '@shared/constants'
@@ -11,6 +11,7 @@ import {
 } from '../audio'
 import { deleteKey, getKeyStatus, setKey, testKey } from '../keys'
 import { getLlmUsage, listLlmModels } from '../llm'
+import { getAnswerHistory, regenerateAnswer, runAssist, stopAnswer } from '../assist'
 import { getSettings, updateSettings } from '../settings'
 import {
   getShortcutsState,
@@ -120,6 +121,16 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.LlmListModels, ({ provider }) => listLlmModels(provider))
 
   registerHandler(ch.LlmGetUsage, () => getLlmUsage())
+
+  registerHandler(ch.AssistRun, ({ question }) => ({ id: runAssist(question) }))
+
+  registerHandler(ch.AssistStop, () => stopAnswer())
+
+  registerHandler(ch.AssistRegenerate, ({ id, adjust }) => ({ id: regenerateAnswer(id, adjust) }))
+
+  registerHandler(ch.AssistGetHistory, () => getAnswerHistory())
+
+  registerHandler(ch.ClipboardWriteText, ({ text }) => clipboard.writeText(text))
 
   registerHandler(ch.WindowOpenSettings, () => {
     openSettingsWindow()

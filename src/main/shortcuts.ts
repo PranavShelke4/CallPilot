@@ -26,6 +26,7 @@ import {
   type ShortcutsState
 } from '@shared/shortcuts'
 import { panic, toggleListening } from './appState'
+import { runAssist } from './assist'
 import { getShortcutsStore } from './db/stores'
 import { sendEvent } from './ipc/events'
 import { createLogger } from './logger'
@@ -50,11 +51,13 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
 
 /**
  * Main-process effect of each action. The return value is shown in the toast.
- * Actions without a main-side effect yet (assist, screenshot, clear) are
- * handled by the overlay renderer when those features exist.
+ * Actions without a main-side effect (screenshot, clear, copy answer) are handled
+ * by the overlay renderer, which also gets every action as `shortcut:action`.
  */
 const handlers: Record<ShortcutAction, () => string | void> = {
-  assist: () => {},
+  assist: () => {
+    runAssist()
+  },
   toggleOverlay: () => (toggleOverlayVisibility() ? 'Shown' : 'Hidden'),
   screenshot: () => {},
   toggleClickThrough: () => (toggleClickThrough() ? 'On' : 'Off'),
@@ -68,6 +71,7 @@ const handlers: Record<ShortcutAction, () => string | void> = {
   opacityUp: () => percent(adjustOverlayOpacity(OVERLAY_WINDOW.opacityStep)),
   opacityDown: () => percent(adjustOverlayOpacity(-OVERLAY_WINDOW.opacityStep)),
   clearAnswer: () => {},
+  copyAnswer: () => {},
   panic: () => panic()
 }
 

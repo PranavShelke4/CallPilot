@@ -4,6 +4,7 @@ import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE, AUDIO_SOURCES } from '@shared/a
 import { KEY_PROVIDERS, MAX_KEY_LENGTH } from '@shared/keys'
 import { STT_PROVIDERS } from '@shared/stt'
 import { LLM_PROVIDERS } from '@shared/llmModels'
+import { ANSWER_FORMATS, ANSWER_LENGTHS, ANSWER_TONES, SESSION_MODES } from '@shared/answers'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 
 /**
@@ -98,7 +99,11 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
       .string()
       .max(100)
       .regex(/^$|^[\w.:/-]+$/)
-      .optional()
+      .optional(),
+    sessionMode: z.enum(SESSION_MODES).optional(),
+    answerFormat: z.enum(ANSWER_FORMATS).optional(),
+    answerLength: z.enum(ANSWER_LENGTHS).optional(),
+    answerTone: z.enum(ANSWER_TONES).optional()
   }),
   'shortcuts:get': z.undefined(),
   'shortcuts:update': shortcutBindingsPatch,
@@ -109,6 +114,14 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'stt:runTest': z.undefined(),
   'llm:listModels': z.strictObject({ provider: z.enum(LLM_PROVIDERS) }),
   'llm:getUsage': z.undefined(),
+  'assist:run': z.strictObject({ question: z.string().max(2000).optional() }),
+  'assist:stop': z.undefined(),
+  'assist:regenerate': z.strictObject({
+    id: z.uuid(),
+    adjust: z.enum(['shorter', 'longer']).optional()
+  }),
+  'assist:getHistory': z.undefined(),
+  'clipboard:writeText': z.strictObject({ text: z.string().max(200_000) }),
   'stealth:runCaptureTest': z.undefined(),
   'window:openSettings': z.undefined(),
   'window:closeSelf': z.undefined()

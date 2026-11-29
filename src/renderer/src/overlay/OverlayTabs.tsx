@@ -1,33 +1,63 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { bridge } from '../lib/bridge'
+import { currentIndex, useAnswersStore } from '../stores/answers'
+import { AnswerTab } from './answer/AnswerTab'
 import { TranscriptTab } from './TranscriptTab'
 
-type Tab = 'assist' | 'transcript'
+type Tab = 'answer' | 'transcript'
 const TAB_KEY = 'callpilot.overlayTab'
 
 function loadTab(): Tab {
   try {
-    return localStorage.getItem(TAB_KEY) === 'assist' ? 'assist' : 'transcript'
+    return localStorage.getItem(TAB_KEY) === 'transcript' ? 'transcript' : 'answer'
   } catch {
-    return 'transcript'
+    return 'answer'
+  }
+}
+
+function saveTab(tab: Tab): void {
+  try {
+    localStorage.setItem(TAB_KEY, tab)
+  } catch {
+    // Storage unavailable: the tab just isn't remembered.
   }
 }
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'assist', label: 'Assist' },
+  { id: 'answer', label: 'Answer' },
   { id: 'transcript', label: 'Transcript' }
 ]
 
-/** The overlay's content area: Assist (answers) and Transcript. */
+/** The overlay's content area: Answer (main) and Transcript. */
 export function OverlayTabs() {
   const [tab, setTab] = useState<Tab>(loadTab)
+  const subscribe = useAnswersStore((s) => s.subscribe)
+  const startedCount = useAnswersStore((s) => s.startedCount)
+
+  useEffect(() => subscribe(), [subscribe])
+
+  // A new answer started (Assist, Ask box, Regenerate): show it.
+  const [seenStarted, setSeenStarted] = useState(startedCount)
+  if (startedCount !== seenStarted) {
+    setSeenStarted(startedCount)
+    setTab('answer')
+  }
+
+  // Copy-answer shortcut (Ctrl+Shift+C): copies the answer on screen, from either tab.
+  useEffect(
+    () =>
+      bridge().on('shortcut:action', ({ action }) => {
+        if (action !== 'copyAnswer') return
+        const state = useAnswersStore.getState()
+        const text = state.entries[currentIndex(state)]?.text
+        if (text) void bridge().invoke('clipboard:writeText', { text })
+      }),
+    []
+  )
 
   const select = (next: Tab) => {
     setTab(next)
-    try {
-      localStorage.setItem(TAB_KEY, next)
-    } catch {
-      // Storage unavailable: the tab just isn't remembered.
-    }
+    saveTab(next)
   }
 
   return (
@@ -50,13 +80,7 @@ export function OverlayTabs() {
           </button>
         ))}
       </div>
-      {tab === 'transcript' ? (
-        <TranscriptTab />
-      ) : (
-        <div className="flex flex-1 items-center justify-center px-6 text-center text-xs text-neutral-500">
-          Answers will appear here. Type a question below.
-        </div>
-      )}
+      {tab === 'transcript' ? <TranscriptTab /> : <AnswerTab />}
     </div>
   )
 }

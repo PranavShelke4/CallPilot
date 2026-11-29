@@ -21,6 +21,7 @@ export const SHORTCUT_ACTIONS = [
   'opacityUp',
   'opacityDown',
   'clearAnswer',
+  'copyAnswer',
   'panic'
 ] as const
 
@@ -45,6 +46,7 @@ export const DEFAULT_SHORTCUTS: ShortcutBindings = {
   opacityUp: 'CommandOrControl+Shift+Up',
   opacityDown: 'CommandOrControl+Shift+Down',
   clearAnswer: 'CommandOrControl+Shift+K',
+  copyAnswer: 'CommandOrControl+Shift+C',
   panic: 'CommandOrControl+Shift+Q'
 }
 
@@ -63,6 +65,7 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   opacityUp: 'Increase opacity',
   opacityDown: 'Decrease opacity',
   clearAnswer: 'Clear answer',
+  copyAnswer: 'Copy answer',
   panic: 'Panic'
 }
 

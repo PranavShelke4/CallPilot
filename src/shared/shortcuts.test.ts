@@ -70,6 +70,7 @@ describe('defaults', () => {
       opacityUp: 'Ctrl+Shift+Up',
       opacityDown: 'Ctrl+Shift+Down',
       clearAnswer: 'Ctrl+Shift+K',
+      copyAnswer: 'Ctrl+Shift+C',
       panic: 'Ctrl+Shift+Q'
     })
   })

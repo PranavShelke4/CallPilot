@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { IpcChannels } from '@shared/ipc'
 import type { OverlayStatus } from '@shared/types'
+import { resetAnswers, setAssistBusyListener } from './assist'
 import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } from './audio'
 import { resetLlmSession } from './llm'
 import { createLogger } from './logger'
@@ -67,6 +68,13 @@ setTranscriptionFatalListener((message) => {
   if (state.listening) setAppStatus('error', message)
 })
 
+// "Thinking" while an answer is being written; an error status is left alone.
+setAssistBusyListener((busy) => {
+  if (busy && state.status !== 'error') setAppStatus('thinking')
+  else if (!busy && state.status === 'thinking')
+    setAppStatus(state.listening ? 'listening' : 'idle')
+})
+
 export function getAppState(): Readonly<AppState> {
   return { ...state }
 }
@@ -110,6 +118,7 @@ export function startNewSession(): void {
   setListening(false)
   state.sessionId = randomUUID()
   resetTranscript(state.sessionId)
+  resetAnswers()
   resetLlmSession()
   setAppStatus('idle')
   sendToOverlay(IpcChannels.events.SessionStarted, {

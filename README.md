@@ -250,6 +250,30 @@ process only.
   sampling parameters), and the server-side refusal fallback (`fallbacks: "default"`) where
   supported.
 
+## Answer tab
+
+**Ctrl+Enter** (Assist) takes the last ~60 seconds of transcript (at least the last few lines,
+even after a pause), spots the latest question from **Them**, builds the prompt
+(`src/main/llm/promptBuilder.ts`) and streams the answer into the overlay's **Answer** tab.
+Typing in the Ask box and pressing Enter does the same with your typed question.
+
+- Markdown (react-markdown + remark-gfm; raw HTML is not rendered) with highlighted code blocks
+  (prism-react-renderer, plus Java, C#, Bash, Ruby, PHP and Scala from prismjs). Each code block
+  has a Copy button; **Ctrl+Shift+C** copies the whole answer on screen.
+- The detected question sits on top in a small grey line. Status: thinking (pulsing amber),
+  answering (green), done. The header dot shows "Thinking" too.
+- **Stop** cancels the stream (the text so far is kept). **Regenerate**, **Shorter** and
+  **Longer** answer again from the same transcript snapshot; Shorter/Longer step the length
+  setting.
+- Every answer is kept for the session: ‹ › (or ← / → while the overlay has focus) browse them.
+  New session clears them.
+- Settings → Answers: session mode (interview, sales, client meeting, general), format, length
+  and tone.
+- `src/main/assist/`: `context.ts` (transcript window, question detection), `controller.ts`
+  (history, regenerate, events), `index.ts` (wiring). Copying goes through main
+  (`clipboard:writeText`), since renderers have no clipboard permission.
+- Dev only: `CALLPILOT_LLM_URL=http://...` points the selected LLM provider at a local server.
+
 ## Global shortcuts
 
 Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. They work system-wide.
@@ -265,6 +289,7 @@ Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. The
 | Ctrl+Arrow keys       | Move the overlay 40px                                 |
 | Ctrl+Shift+Up / Down  | Opacity up / down (30% to 100%)                       |
 | Ctrl+Shift+K          | Clear the answer                                      |
+| Ctrl+Shift+C          | Copy the answer on screen                             |
 | Ctrl+Shift+Q          | Panic: hide the overlay and pause all audio capture   |
 
 - **Configurable:** rebind or turn off any shortcut in Settings. Changes are saved to
@@ -274,7 +299,7 @@ Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. The
   default with Alt added (Ctrl+Enter -> Ctrl+Alt+Enter). Settings shows which one is active, and
   the log records every fallback or failure.
 - Each press runs its window effect in main and sends `shortcut:action` to the overlay, which
-  shows a toast. Assist, screenshot, listening and clear have no feature behind them yet.
+  shows a toast. Screenshot and clear have no feature behind them yet.
 - All shortcuts are unregistered on quit, and while Settings is recording a new combination.
 
 ## API keys
