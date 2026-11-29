@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { IpcChannels } from '@shared/ipc'
 import type { OverlayStatus } from '@shared/types'
 import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } from './audio'
+import { resetLlmSession } from './llm'
 import { createLogger } from './logger'
 import {
   resetTranscript,
@@ -109,6 +110,7 @@ export function startNewSession(): void {
   setListening(false)
   state.sessionId = randomUUID()
   resetTranscript(state.sessionId)
+  resetLlmSession()
   setAppStatus('idle')
   sendToOverlay(IpcChannels.events.SessionStarted, {
     id: state.sessionId,

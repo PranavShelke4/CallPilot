@@ -1,0 +1,99 @@
+/**
+ * LLM access for the main process. Keys are read from the encrypted keystore here and
+ * never leave main; the renderer only gets model lists and the usage log.
+ *
+ *   assist(req)     streams an answer with the provider/model chosen in Settings
+ *                   (a new assist cancels the previous one)
+ *   cancelAssist()  stops the running answer
+ *   getLlmUsage()   tokens in/out per request for this session
+ */
+import {
+  effectiveModel,
+  LLM_CONFIG,
+  type LlmModelList,
+  type LlmProviderId
+} from '@shared/llmModels'
+import { getApiKey } from '../keys'
+import { createLogger } from '../logger'
+import { getSettings } from '../settings'
+import { AnthropicProvider } from './providers/anthropic'
+import { GeminiProvider } from './providers/gemini'
+import { OpenAiProvider } from './providers/openai'
+import { LlmService, type AssistRequest } from './service'
+import { LlmError, type LlmProvider } from './types'
+
+export type { AssistRequest } from './service'
+export { LlmError } from './types'
+
+const log = createLogger('llm')
+
+const FACTORIES: Record<LlmProviderId, (key: string) => LlmProvider> = {
+  anthropic: (key) => new AnthropicProvider(key),
+  openai: (key) => new OpenAiProvider(key),
+  gemini: (key) => new GeminiProvider(key)
+}
+
+// One client per provider, rebuilt when the saved key changes.
+const clients = new Map<LlmProviderId, { key: string; provider: LlmProvider }>()
+
+function providerFor(id: LlmProviderId): LlmProvider | null {
+  const key = getApiKey(id)
+  if (!key) {
+    clients.delete(id)
+    return null
+  }
+  const cached = clients.get(id)
+  if (cached?.key === key) return cached.provider
+  const provider = FACTORIES[id](key)
+  clients.set(id, { key, provider })
+  return provider
+}
+
+const service = new LlmService({
+  providerFor,
+  selection: () => {
+    const { llmProvider, llmModel } = getSettings()
+    return { provider: llmProvider, model: effectiveModel(llmProvider, llmModel) }
+  },
+  log
+})
+
+/** Streams an answer; cancels any answer still running. */
+export function assist(req: AssistRequest): AsyncIterable<string> {
+  return service.assist(req)
+}
+
+export function cancelAssist(): void {
+  service.cancel()
+}
+
+export function getLlmUsage() {
+  return service.getUsage()
+}
+
+/** A new session starts an empty usage log (and stops any answer in progress). */
+export function resetLlmSession(): void {
+  service.cancel()
+  service.resetUsage()
+}
+
+/** Model ids the provider's API offers to the saved key. */
+export async function listLlmModels(provider: LlmProviderId): Promise<LlmModelList> {
+  let client: LlmProvider | null
+  try {
+    client = providerFor(provider)
+  } catch (error) {
+    return { ok: false, error: (error as Error).message }
+  }
+  if (!client) {
+    return { ok: false, error: `No ${LLM_CONFIG[provider].label} key saved.` }
+  }
+  try {
+    const models = await client.listModels()
+    return { ok: true, models: models.sort() }
+  } catch (error) {
+    const message = error instanceof LlmError ? error.message : String(error)
+    log.warn(`Listing ${provider} models failed: ${message}`)
+    return { ok: false, error: message }
+  }
+}

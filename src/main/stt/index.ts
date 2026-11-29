@@ -3,19 +3,30 @@
  * one speech-to-text connection per source, and the results are merged into a single
  * transcript ("Them" = system audio, "Me" = mic) that streams to the overlay.
  *
- * A source's connection opens on its first speech, so a muted or disabled mic never
- * opens one. Needs a Deepgram API key (Settings > API keys).
+ * The provider (Deepgram, AssemblyAI, Speechmatics or OpenAI) is chosen in Settings and
+ * can change while listening: the old connections close and new ones open on the next
+ * speech. A source's connection opens on its first speech, so a muted or disabled mic
+ * never opens one.
  */
-import { app } from 'electron'
+import { app, type WebContents } from 'electron'
 import type { AudioSource } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
+import { STT_PROVIDER_INFO, type SttProviderId, type SttTestResult } from '@shared/stt'
 import type { Speaker, TranscriptSegment, TranscriptionStatus } from '@shared/transcript'
-import { onSpeechChunk, onVoiceActivity } from '../audio'
+import {
+  onAudioChunk,
+  onSpeechChunk,
+  onVoiceActivity,
+  startTestCapture,
+  stopTestCapture
+} from '../audio'
+import { sendEvent } from '../ipc/events'
 import { getApiKey } from '../keys'
 import { createLogger } from '../logger'
 import { getSettings, onSettingsChanged } from '../settings'
 import { sendToOverlay } from '../windows'
-import { DeepgramProvider } from './deepgram/provider'
+import { createSttProvider } from './providers'
+import type { StreamingDeps } from './streaming'
 import { TranscriptManager } from './transcript'
 import type { SttProvider, SttStatus } from './types'
 
@@ -31,6 +42,9 @@ const manager = new TranscriptManager((update) =>
 
 const providers = new Map<AudioSource, SttProvider>()
 const providerStatus = new Map<AudioSource, SttStatus['state']>()
+// Read when transcription starts (not at import: settings must not load before the data
+// folder is pinned).
+let providerId: SttProviderId = 'deepgram'
 let apiKey: string | null = null
 let active = false
 let status: TranscriptionStatus = { state: 'off', reason: 'not-listening' }
@@ -39,6 +53,11 @@ let fatalListener: (message: string) => void = () => {}
 function setStatus(next: TranscriptionStatus): void {
   status = next
   sendToOverlay(IpcChannels.events.TranscriptStatus, next)
+}
+
+/** Listening is on (transcribing, or stopped by an error / missing key while listening). */
+function listening(): boolean {
+  return !(status.state === 'off' && status.reason === 'not-listening')
 }
 
 /** Combined status of the open connections. */
@@ -55,8 +74,18 @@ export function setTranscriptionFatalListener(listener: (message: string) => voi
   fatalListener = listener
 }
 
-function devDeepgramUrl(): string | undefined {
-  return app.isPackaged ? undefined : process.env['CALLPILOT_DEEPGRAM_URL']
+/** Dev only: CALLPILOT_STT_URL=ws://... points the selected provider at a local server. */
+function devDeps(): StreamingDeps {
+  const url = app.isPackaged ? undefined : process.env['CALLPILOT_STT_URL']
+  return {
+    ...(url ? { baseUrl: url } : {}),
+    log: { info: (m) => log.info(m), warn: (m) => log.warn(m) }
+  }
+}
+
+/** Reads the selected provider's key. Throws a readable error if it can't be decrypted. */
+function keyFor(id: SttProviderId): string | null {
+  return getApiKey(STT_PROVIDER_INFO[id].key)
 }
 
 function providerFor(source: AudioSource): SttProvider | null {
@@ -64,11 +93,7 @@ function providerFor(source: AudioSource): SttProvider | null {
   if (existing) return existing
   if (!apiKey) return null
 
-  const provider = new DeepgramProvider(apiKey, {
-    // Dev only: point at a local fake server for testing (CALLPILOT_DEEPGRAM_URL=ws://...).
-    ...(devDeepgramUrl() ? { baseUrl: devDeepgramUrl()! } : {}),
-    log: { info: (m) => log.info(m), warn: (m) => log.warn(m) }
-  })
+  const provider = createSttProvider(providerId, apiKey, devDeps())
   const speaker = SPEAKER[source]
   provider.on('partial', (p) => manager.handlePartial(speaker, p))
   provider.on('final', (f) => manager.handleFinal(speaker, f))
@@ -77,7 +102,7 @@ function providerFor(source: AudioSource): SttProvider | null {
     refreshStatus()
   })
   provider.on('error', (e) => {
-    if (!e.fatal) return // the provider logs and retries on its own
+    if (!e.fatal) return // the engine logs and retries on its own
     if (!active) return // already halted by the other source
     // Halt until listening restarts: otherwise the next speech chunk would open a new
     // connection and hit the same error again.
@@ -93,7 +118,8 @@ function providerFor(source: AudioSource): SttProvider | null {
   const { transcriptionLanguage, vocabulary } = getSettings()
   void provider.start({ language: transcriptionLanguage, keywords: vocabulary, source })
   log.info(
-    `Transcribing ${source} (${transcriptionLanguage}, ${vocabulary.length} vocabulary terms)`
+    `Transcribing ${source} with ${STT_PROVIDER_INFO[providerId].label} ` +
+      `(${transcriptionLanguage}, ${vocabulary.length} vocabulary terms)`
   )
   return provider
 }
@@ -120,8 +146,10 @@ async function stopProviders(): Promise<void> {
 /** Start transcribing (called when listening starts). */
 export function startTranscription(): void {
   if (active) return
+  providerId = getSettings().sttProvider
+  const label = STT_PROVIDER_INFO[providerId].label
   try {
-    apiKey = getApiKey('deepgram')
+    apiKey = keyFor(providerId)
   } catch (error) {
     apiKey = null
     const message = (error as Error).message
@@ -130,8 +158,8 @@ export function startTranscription(): void {
     return
   }
   if (!apiKey) {
-    log.info('No Deepgram API key: transcription is off')
-    setStatus({ state: 'off', reason: 'no-key' })
+    log.info(`No ${label} API key: transcription is off`)
+    setStatus({ state: 'off', reason: 'no-key', provider: label })
     return
   }
   active = true
@@ -140,12 +168,34 @@ export function startTranscription(): void {
 
 /** Stop transcribing; pending results are flushed into the transcript first. */
 export async function stopTranscription(): Promise<void> {
-  const wasActive = active
   active = false
   apiKey = null
   await stopProviders()
-  if (wasActive || status.state !== 'off') setStatus({ state: 'off', reason: 'not-listening' })
+  if (listening()) setStatus({ state: 'off', reason: 'not-listening' })
 }
+
+/** Provider/language/vocabulary changed: reconnect with the new settings, no restart needed. */
+async function restartTranscription(reason: string): Promise<void> {
+  if (!listening()) return
+  log.info(`${reason}; reconnecting`)
+  active = false
+  apiKey = null
+  await stopProviders()
+  startTranscription()
+}
+
+onSettingsChanged((next, previous) => {
+  if (next.sttProvider !== previous.sttProvider) {
+    void restartTranscription(
+      `Speech-to-text switched to ${STT_PROVIDER_INFO[next.sttProvider].label}`
+    )
+  } else if (
+    next.transcriptionLanguage !== previous.transcriptionLanguage ||
+    next.vocabulary.join('\n') !== previous.vocabulary.join('\n')
+  ) {
+    void restartTranscription('Transcription settings changed')
+  }
+})
 
 /** New session: clear the transcript. */
 export function resetTranscript(sessionId: string): void {
@@ -169,14 +219,114 @@ export function getSessionTranscript(): { startedAt: number; segments: Transcrip
   return manager.getSessionRecord()
 }
 
-// Language or vocabulary changed mid-session: reconnect with the new settings (the
-// connections reopen on the next speech).
-onSettingsChanged((next, previous) => {
-  const changed =
-    next.transcriptionLanguage !== previous.transcriptionLanguage ||
-    next.vocabulary.join('\n') !== previous.vocabulary.join('\n')
-  if (changed && active) {
-    log.info('Transcription settings changed; reconnecting')
-    void stopProviders()
+// --- Settings > Test transcription -------------------------------------------------------
+
+export const TEST_SECONDS = 10
+let testRunning = false
+
+/**
+ * Records 10 s from the microphone, streams all of it (no voice gate) to the selected
+ * provider and reports the transcript and latency: for every result, the delay between
+ * the end of the audio it covers and its arrival.
+ */
+export async function runTranscriptionTest(progressTo?: WebContents): Promise<SttTestResult> {
+  if (testRunning) throw new Error('A transcription test is already running.')
+  if (listening()) throw new Error('Stop listening before running the test.')
+  const id = getSettings().sttProvider
+  const label = STT_PROVIDER_INFO[id].label
+  const key = keyFor(id)
+  if (!key) throw new Error(`Add a ${label} API key under API keys first.`)
+
+  testRunning = true
+  const startedAt = Date.now()
+  const result: SttTestResult = {
+    provider: id,
+    seconds: 0,
+    transcript: '',
+    partials: 0,
+    finals: 0,
+    partialLatencyMs: null,
+    finalLatencyMs: null,
+    connectMs: null
   }
-})
+  const finals: string[] = []
+  let partial = ''
+  const partialDelays: number[] = []
+  const finalDelays: number[] = []
+  let fatal: string | null = null
+  const provider = createSttProvider(id, key, devDeps())
+  const average = (xs: number[]) =>
+    xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null
+  const liveText = () => [...finals, partial].filter(Boolean).join(' ')
+
+  provider.on('status', (s) => {
+    if (s.state === 'open' && result.connectMs === null) result.connectMs = Date.now() - startedAt
+  })
+  provider.on('partial', (p) => {
+    result.partials++
+    partialDelays.push(Math.max(0, Date.now() - p.end))
+    partial = p.text
+  })
+  provider.on('final', (f) => {
+    if (!f.text) return
+    result.finals++
+    finalDelays.push(Math.max(0, Date.now() - f.end))
+    finals.push(f.text)
+    partial = ''
+  })
+  provider.on('error', (e) => {
+    if (e.fatal) fatal = e.message
+    log.warn(`Transcription test: ${e.message}`)
+  })
+
+  let sentSamples = 0
+  const unsubscribe = onAudioChunk((chunk) => {
+    if (chunk.source !== 'mic') return
+    provider.pushAudio(chunk.pcm, chunk.timestamp - 100)
+    sentSamples += chunk.pcm.length
+  })
+  const progress = setInterval(() => {
+    if (progressTo && !progressTo.isDestroyed()) {
+      sendEvent(progressTo, IpcChannels.events.SttTestProgress, {
+        elapsedMs: Math.min(Date.now() - startedAt, TEST_SECONDS * 1000),
+        totalMs: TEST_SECONDS * 1000,
+        text: liveText()
+      })
+    }
+  }, 250)
+
+  try {
+    log.info(`Transcription test with ${label}`)
+    await provider.start({
+      language: getSettings().transcriptionLanguage,
+      keywords: getSettings().vocabulary,
+      source: 'mic'
+    })
+    startTestCapture('mic')
+    const deadline = startedAt + TEST_SECONDS * 1000
+    while (Date.now() < deadline && !fatal) {
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    stopTestCapture('mic')
+    provider.flush?.()
+    await provider.stop() // waits for the final results
+  } catch (error) {
+    fatal ??= (error as Error).message
+  } finally {
+    clearInterval(progress)
+    unsubscribe()
+    stopTestCapture('mic')
+    testRunning = false
+  }
+
+  result.seconds = Math.round((sentSamples / 16_000) * 10) / 10
+  result.transcript = liveText()
+  result.partialLatencyMs = average(partialDelays)
+  result.finalLatencyMs = average(finalDelays)
+  if (fatal) result.error = fatal
+  log.info(
+    `Transcription test (${label}): ${result.finals} finals, partial ${result.partialLatencyMs ?? '-'} ms, ` +
+      `final ${result.finalLatencyMs ?? '-'} ms${fatal ? `, error: ${fatal}` : ''}`
+  )
+  return result
+}

@@ -9,7 +9,7 @@
  * Main sends `audio:control` start/stop per source and decides when to restart.
  */
 import type { AudioControl, AudioSource, CaptureErrorCode, CaptureState } from '@shared/audio'
-import type { PcmChunk } from './dsp'
+import type { PcmChunk } from '@shared/dsp'
 import workletUrl from './pcm-worklet?worker&url'
 
 const PROCESSOR_NAME = 'callpilot-pcm16' // must match pcm-worklet.ts

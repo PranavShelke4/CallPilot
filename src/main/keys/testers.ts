@@ -49,12 +49,14 @@ async function testWithFetch(
   url: string,
   headers: Record<string, string>,
   mapStatus: (status: number, response: Response) => Promise<TestOutcome> = async (s) =>
-    fromStatus(label, s)
+    fromStatus(label, s),
+  request: { method: string; body?: string } = { method: 'GET' }
 ): Promise<TestOutcome> {
   let response: Response
   try {
     response = await fetchImpl(url, {
-      method: 'GET',
+      method: request.method,
+      ...(request.body ? { body: request.body } : {}),
       headers,
       signal: AbortSignal.timeout(TIMEOUT_MS)
     })
@@ -120,5 +122,25 @@ export async function testApiKey(
       return testWithFetch('Deepgram', deps.fetch, 'https://api.deepgram.com/v1/projects', {
         Authorization: `Token ${key}`
       })
+    case 'assemblyai':
+      // Minting a 60 s streaming token is free and needs a valid key.
+      return testWithFetch(
+        'AssemblyAI',
+        deps.fetch,
+        'https://token.assemblyai.com/v1/token',
+        { Authorization: key, 'Content-Type': 'application/json' },
+        undefined,
+        { method: 'POST', body: JSON.stringify({ product: 'streaming', expires_in_seconds: 60 }) }
+      )
+    case 'speechmatics':
+      // Minting a 60 s real-time temporary key is free and needs a valid key.
+      return testWithFetch(
+        'Speechmatics',
+        deps.fetch,
+        'https://mp.speechmatics.com/v1/jwts?type=rt',
+        { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        undefined,
+        { method: 'POST', body: JSON.stringify({ ttl: 60 }) }
+      )
   }
 }

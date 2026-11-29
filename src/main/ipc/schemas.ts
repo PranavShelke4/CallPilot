@@ -2,6 +2,8 @@ import { z } from 'zod'
 import type { IpcInvokeChannel, IpcRequest } from '@shared/ipc'
 import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE, AUDIO_SOURCES } from '@shared/audio'
 import { KEY_PROVIDERS, MAX_KEY_LENGTH } from '@shared/keys'
+import { STT_PROVIDERS } from '@shared/stt'
+import { LLM_PROVIDERS } from '@shared/llmModels'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 
 /**
@@ -84,11 +86,19 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     captureMic: z.boolean().optional(),
     micDeviceId: z.string().max(512).nullable().optional(),
     audioDebugBuffer: z.boolean().optional(),
+    sttProvider: z.enum(STT_PROVIDERS).optional(),
     transcriptionLanguage: z
       .string()
       .regex(/^(multi|[a-z]{2,3}(-[A-Za-z]{2,4})?)$/)
       .optional(),
-    vocabulary: z.array(z.string().trim().min(1).max(100)).max(200).optional()
+    vocabulary: z.array(z.string().trim().min(1).max(100)).max(200).optional(),
+    llmProvider: z.enum(LLM_PROVIDERS).optional(),
+    // '' = provider default; otherwise a model id as the provider's API lists it
+    llmModel: z
+      .string()
+      .max(100)
+      .regex(/^$|^[\w.:/-]+$/)
+      .optional()
   }),
   'shortcuts:get': z.undefined(),
   'shortcuts:update': shortcutBindingsPatch,
@@ -96,6 +106,9 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'shortcuts:setRecording': z.strictObject({ recording: z.boolean() }),
   'stealth:getInfo': z.undefined(),
   'transcript:get': z.undefined(),
+  'stt:runTest': z.undefined(),
+  'llm:listModels': z.strictObject({ provider: z.enum(LLM_PROVIDERS) }),
+  'llm:getUsage': z.undefined(),
   'stealth:runCaptureTest': z.undefined(),
   'window:openSettings': z.undefined(),
   'window:closeSelf': z.undefined()

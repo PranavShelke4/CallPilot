@@ -23,6 +23,8 @@ import type {
   MicState
 } from './audio'
 import type { TranscriptSegment, TranscriptUpdate, TranscriptionStatus } from './transcript'
+import type { SttTestProgress, SttTestResult } from './stt'
+import type { LlmModelList, LlmProviderId, LlmUsageEntry } from './llmModels'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -54,6 +56,9 @@ export const IpcChannels = {
     ShortcutsSetRecording: 'shortcuts:setRecording',
     StealthGetInfo: 'stealth:getInfo',
     TranscriptGet: 'transcript:get',
+    SttRunTest: 'stt:runTest',
+    LlmListModels: 'llm:listModels',
+    LlmGetUsage: 'llm:getUsage',
     StealthRunCaptureTest: 'stealth:runCaptureTest',
     WindowOpenSettings: 'window:openSettings',
     WindowCloseSelf: 'window:closeSelf'
@@ -71,6 +76,7 @@ export const IpcChannels = {
     SessionStarted: 'session:started',
     TranscriptUpdate: 'transcript:update',
     TranscriptStatus: 'transcript:status',
+    SttTestProgress: 'stt:testProgress',
     ShortcutAction: 'shortcut:action',
     ShortcutsChanged: 'shortcuts:changed'
   }
@@ -117,6 +123,12 @@ export interface IpcInvokeMap {
   'shortcuts:setRecording': { request: { recording: boolean }; response: void }
   'stealth:getInfo': { request: void; response: StealthInfo }
   /** The current session's transcript and status (e.g. after the overlay reloads). */
+  /** Records 10 s from the mic with the selected provider; returns transcript and latency. */
+  'stt:runTest': { request: void; response: SttTestResult }
+  /** Model ids the provider's API lists for the saved key (live call, main process). */
+  'llm:listModels': { request: { provider: LlmProviderId }; response: LlmModelList }
+  /** Tokens in/out per LLM request in this session, oldest first. */
+  'llm:getUsage': { request: void; response: LlmUsageEntry[] }
   'transcript:get': {
     request: void
     response: { segments: TranscriptSegment[]; status: TranscriptionStatus }
@@ -151,6 +163,8 @@ export interface IpcEventMap {
   /** A transcript segment was added/changed/removed, or the transcript was reset. */
   'transcript:update': TranscriptUpdate
   'transcript:status': TranscriptionStatus
+  /** Main -> settings: live progress of the transcription test. */
+  'stt:testProgress': SttTestProgress
   /** Sent to the overlay each time a global shortcut fires. */
   'shortcut:action': ShortcutActionEvent
   /** Sent to every window when bindings or registration status change. */

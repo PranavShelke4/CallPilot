@@ -1,7 +1,8 @@
-import { join } from 'node:path'
+// Must be the first import: pins the data folder before any store is created.
+import './userData'
 import { app, BrowserWindow } from 'electron'
-import { APP_NAME } from '@shared/constants'
 import { registerIpcHandlers } from './ipc'
+import { checkStoreLocations } from './db/stores'
 import { initLogger, logger } from './logger'
 import { applySecurityPolicies } from './security'
 import { getSettings, onSettingsChanged } from './settings'
@@ -11,12 +12,10 @@ import { initShortcuts } from './shortcuts'
 import { installDisplayMediaHandler } from './displayMedia'
 import { createOverlayWindow, showOverlay } from './windows'
 
-// All app data (settings, window state, shortcuts, logs) lives in %APPDATA%/CallPilot.
-// Development builds can redirect it, e.g. so automated checks don't touch real state.
-const userDataOverride = app.isPackaged ? undefined : process.env['CALLPILOT_USER_DATA']
-app.setPath('userData', userDataOverride || join(app.getPath('appData'), APP_NAME))
-
 initLogger()
+
+const misplaced = checkStoreLocations()
+if (misplaced.length) logger.error(`Stores opened outside the data folder: ${misplaced.join(', ')}`)
 
 // Allow only one running instance.
 if (!app.requestSingleInstanceLock()) {

@@ -66,7 +66,8 @@ src/
       index.ts     All handler registrations
     audio/       System audio capture control, restart logic, chunk hub
     keys/        Encrypted API key storage and key tests
-    stt/         Speech-to-text providers (Deepgram) and the transcript manager
+    stt/         Speech-to-text providers and the transcript manager
+    llm/         LLM providers (Anthropic, OpenAI, Gemini) and the assist service
     providers/   (empty) external service providers
     db/          (empty) local persistence
   preload/     contextBridge only. Exposes window.callpilot = { invoke, on, off }
@@ -199,24 +200,55 @@ transcript can label speakers: **Them** (`system`, what plays through your speak
 ## Live transcript
 
 While listening, speech (silence already removed by the voice gate) is transcribed live and shown
-in the overlay as **Them** / **Me**. Needs a Deepgram key (Settings → API keys).
+in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the selected provider
+(Settings → API keys).
 
-- `src/main/stt/types.ts` defines the `SttProvider` interface (`start`, `pushAudio`, `stop`,
-  `on('partial'|'final'|'error'|'status')`); `deepgram/provider.ts` implements it over Deepgram's
-  streaming WebSocket (`v1/listen`, model `nova-3`, `interim_results`, `smart_format`,
-  `endpointing=300`, `utterance_end_ms=1000`, vocabulary as repeated `keyterm` parameters).
+- **Providers** (Settings → Transcription, switchable while listening, no restart): Deepgram
+  (`nova-3`), AssemblyAI (Universal streaming v3), Speechmatics (realtime) and OpenAI realtime
+  transcription. Each one is an `SttAdapter` in `src/main/stt/providers/` that only translates
+  the provider's protocol; `streaming.ts` (`StreamingSttProvider`) does the rest for all of them
+  and implements the `SttProvider` interface (`start`, `pushAudio`, `stop`,
+  `on('partial'|'final'|'error'|'status')`).
 - **One connection per source**, opened on that source's first speech (a muted mic opens none).
   Reconnects with backoff (1s ... 30s), buffers up to 30 s of audio while offline and replays it,
-  sends `KeepAlive` during silence, `Finalize` when the voice gate closes and `CloseStream` on
-  stop. An invalid key (HTTP 401/403) stops transcription with a clear message, without retrying.
-- Deepgram's timestamps restart at 0 per connection and skip the silence the voice gate removed;
+  keeps the connection alive during silence, and flushes when the voice gate closes. An invalid
+  key stops transcription with a clear message, without retrying.
+- Provider timestamps restart at 0 per connection and skip the silence the voice gate removed;
   `audioClock.ts` maps them back to wall-clock time so both speakers can be ordered together.
-- `TranscriptManager` (`transcript.ts`) merges partial/final results into ordered segments
-  `{ id, speaker, text, start, end, isFinal }`, streams them to the overlay (`transcript:update`),
-  keeps the full session transcript (`getSessionTranscript()`) and a rolling window of the latest
-  ~4,000 tokens for LLM context (`getTranscriptContext()`, estimated at ~4 characters per token).
-- Settings → Transcription: language (or multilingual auto-detect) and a vocabulary list.
-- Dev only: `CALLPILOT_DEEPGRAM_URL=ws://...` points the provider at a local test server.
+- `TranscriptManager` (`transcript.ts`) merges partial/final results into ordered segments,
+  streams them to the overlay (`transcript:update`), keeps the full session transcript and a
+  rolling window of the latest ~4,000 tokens for LLM context (`getTranscriptContext()`).
+- **Test transcription** (Settings → Transcription) records 10 s from the mic with the selected
+  provider and shows the text, connect time and partial/final latency.
+- **Transcript tab:** rolling lines (Them in blue, Me in grey, partial text in italics until
+  final), auto-scroll that pauses when you scroll up (with a "Jump to live" pill), a compact mode
+  showing the last 6 lines, and search (Ctrl+F while the overlay is focused; Enter / Shift+Enter
+  step through matches, Esc clears).
+- Dev only: `CALLPILOT_STT_URL=ws://...` points the selected provider at a local test server.
+
+## Answers (LLM)
+
+`src/main/llm/` streams answers from Anthropic, OpenAI or Google Gemini through their official
+SDKs (`@anthropic-ai/sdk`, `openai` Responses API, `@google/genai`). Keys are read in the main
+process only.
+
+- **Models live in one file:** `src/shared/llmModels.ts` (default, vision fallback, and which
+  models accept temperature / images). Checked against each provider's docs; update it when
+  providers release or retire models. Settings → Answers picks the provider and model, and can
+  list every model the provider's API offers to your key.
+- Every provider implements `LlmProvider` (`stream`, `listModels`, `supportsVision`).
+  `service.ts` (`LlmService`) adds, uniformly:
+  - **cancellation:** a new assist aborts the previous one (`AbortController`)
+  - **retries** on 429 / 5xx / network errors with backoff, honouring `Retry-After`, only before
+    the first token (retrying later would duplicate text already shown); SDK retries are off
+  - **timeouts:** 30 s to the first token, 30 s between chunks, 3 min in total
+  - **vision fallback:** with an image attached and a text-only model selected, the provider's
+    configured vision model answers instead
+  - **usage log:** tokens in/out per request for the session (`llm:getUsage`), provider-reported
+    or estimated at ~4 characters per token; cleared on New session
+- Claude models: `output_config.effort: low` for speed, no temperature (current models reject
+  sampling parameters), and the server-side refusal fallback (`fallbacks: "default"`) where
+  supported.
 
 ## Global shortcuts
 

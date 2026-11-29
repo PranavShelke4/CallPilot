@@ -6,7 +6,7 @@
  * the DSP module.
  */
 import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE } from '@shared/audio'
-import { Chunker, downmixInto, Resampler } from './dsp'
+import { Chunker, downmixInto, Resampler } from '@shared/dsp'
 
 // AudioWorkletGlobalScope is not in TypeScript's DOM lib.
 declare const sampleRate: number

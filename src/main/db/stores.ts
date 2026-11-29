@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import Store from 'electron-store'
 import type { ShortcutBindingsPatch } from '@shared/shortcuts'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types'
@@ -33,6 +34,18 @@ export function getShortcutsStore(): Store<ShortcutsSchema> {
     clearInvalidConfig: true
   })
   return shortcutsStore
+}
+
+/**
+ * Logs an error if a store was created outside the pinned data folder (it was opened
+ * before userData.ts ran). Called once at startup.
+ */
+export function checkStoreLocations(): string[] {
+  const userData = app.getPath('userData')
+  return [settingsStore, windowStateStore, shortcutsStore]
+    .filter((s): s is NonNullable<typeof s> => s !== null)
+    .map((s) => s.path)
+    .filter((path) => !path.startsWith(userData))
 }
 
 /** settings.json: user preferences. */

@@ -1,0 +1,242 @@
+/**
+ * Runs LLM requests on top of an LlmProvider:
+ *   - cancellation: a new assist() aborts the previous one (AbortController)
+ *   - retries: 429 / 5xx / network / timeout errors are retried with exponential
+ *     backoff (honouring Retry-After), but only before the first token arrives: retrying
+ *     after text has streamed would duplicate it
+ *   - timeouts: first token, idle gap between chunks, and total
+ *   - vision fallback: if images are attached and the selected model can't take them,
+ *     the configured vision model is used instead
+ *   - usage log: tokens in/out per request for the session (provider-reported when
+ *     available, otherwise estimated at ~4 characters per token)
+ */
+import { randomUUID } from 'node:crypto'
+import { LLM_CONFIG, type LlmProviderId, type LlmUsageEntry } from '@shared/llmModels'
+import { LlmError, type ChatMsg, type LlmProvider, type LlmUsage } from './types'
+
+export interface AssistRequest {
+  system: string
+  messages: ChatMsg[]
+  images?: Buffer[]
+  maxTokens?: number
+  temperature?: number
+}
+
+export interface Selection {
+  provider: LlmProviderId
+  model: string
+}
+
+export interface LlmServiceDeps {
+  /** The provider for this id, or null if no API key is saved. */
+  providerFor(id: LlmProviderId): LlmProvider | null
+  selection(): Selection
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>
+  random?: () => number
+  timeouts?: Partial<Timeouts>
+  log?: { info(m: string): void; warn(m: string): void }
+}
+
+export interface Timeouts {
+  firstTokenMs: number
+  idleMs: number
+  totalMs: number
+}
+
+export const DEFAULT_TIMEOUTS: Timeouts = { firstTokenMs: 30_000, idleMs: 30_000, totalMs: 180_000 }
+export const MAX_RETRIES = 3
+export const DEFAULT_MAX_TOKENS = 1024
+const IMAGE_TOKEN_ESTIMATE = 1000
+
+/** Rough token estimate (~4 characters per token). */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4)
+}
+
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new LlmError('aborted', 'Request cancelled'))
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new LlmError('aborted', 'Request cancelled'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+export class LlmService {
+  private current: AbortController | null = null
+  private usage: LlmUsageEntry[] = []
+  private readonly timeouts: Timeouts
+  private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>
+  private readonly random: () => number
+
+  constructor(private readonly deps: LlmServiceDeps) {
+    this.timeouts = { ...DEFAULT_TIMEOUTS, ...deps.timeouts }
+    this.sleep = deps.sleep ?? abortableSleep
+    this.random = deps.random ?? Math.random
+  }
+
+  /** Cancels the running request, if any. */
+  cancel(): void {
+    this.current?.abort()
+    this.current = null
+  }
+
+  /** The session's usage log, oldest first. */
+  getUsage(): LlmUsageEntry[] {
+    return this.usage.map((u) => ({ ...u }))
+  }
+
+  resetUsage(): void {
+    this.usage = []
+  }
+
+  /** Model to use: the selected one, or the vision model when images need it. */
+  resolveModel(
+    provider: LlmProvider,
+    selection: Selection,
+    hasImages: boolean
+  ): { model: string; fallbackFrom?: string } {
+    if (!hasImages || provider.supportsVision(selection.model)) return { model: selection.model }
+    const visionModel = LLM_CONFIG[selection.provider].visionModel
+    return { model: visionModel, fallbackFrom: selection.model }
+  }
+
+  /**
+   * Streams an answer. Starting a new assist cancels the previous one, whose stream then
+   * ends with an LlmError of kind 'aborted'.
+   */
+  async *assist(req: AssistRequest): AsyncIterable<string> {
+    this.cancel()
+    const outer = new AbortController()
+    this.current = outer
+
+    const selection = this.deps.selection()
+    const provider = this.deps.providerFor(selection.provider)
+    if (!provider) {
+      throw new LlmError(
+        'auth',
+        `Add a ${LLM_CONFIG[selection.provider].label} API key in Settings > API keys.`
+      )
+    }
+    const { model, fallbackFrom } = this.resolveModel(
+      provider,
+      selection,
+      (req.images?.length ?? 0) > 0
+    )
+    if (fallbackFrom) {
+      this.deps.log?.info(`${fallbackFrom} can't read images; using ${model} for this request`)
+    }
+
+    const entry: LlmUsageEntry = {
+      id: randomUUID(),
+      provider: selection.provider,
+      model,
+      startedAt: Date.now(),
+      durationMs: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      estimated: true,
+      status: 'ok',
+      visionFallbackFrom: fallbackFrom,
+      retries: 0
+    }
+    let output = ''
+    let reported: LlmUsage | null = null
+
+    const finish = (status: LlmUsageEntry['status'], error?: string) => {
+      entry.durationMs = Date.now() - entry.startedAt
+      entry.status = status
+      entry.error = error
+      if (reported) {
+        entry.inputTokens = reported.inputTokens
+        entry.outputTokens = reported.outputTokens
+        entry.estimated = false
+      } else {
+        const inputText = req.system + req.messages.map((m) => m.content).join('\n')
+        entry.inputTokens =
+          estimateTokens(inputText) + (req.images?.length ?? 0) * IMAGE_TOKEN_ESTIMATE
+        entry.outputTokens = estimateTokens(output)
+      }
+      this.usage.push(entry)
+      if (this.current === outer) this.current = null
+    }
+
+    for (let attempt = 0; ; attempt++) {
+      const attemptAbort = new AbortController()
+      const onOuterAbort = () => attemptAbort.abort()
+      outer.signal.addEventListener('abort', onOuterAbort, { once: true })
+      let timedOut: string | null = null
+      let gotFirstToken = false
+      const timeout = (what: string) => () => {
+        timedOut = what
+        attemptAbort.abort()
+      }
+      let idleTimer = setTimeout(
+        timeout('No response from the model in time'),
+        this.timeouts.firstTokenMs
+      )
+      const totalTimer = setTimeout(timeout('The answer took too long'), this.timeouts.totalMs)
+      const clearTimers = () => {
+        clearTimeout(idleTimer)
+        clearTimeout(totalTimer)
+        outer.signal.removeEventListener('abort', onOuterAbort)
+      }
+
+      try {
+        for await (const chunk of provider.stream({
+          system: req.system,
+          messages: req.messages,
+          ...(req.images?.length ? { images: req.images } : {}),
+          model,
+          temperature: req.temperature ?? 0.3,
+          maxTokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
+          signal: attemptAbort.signal,
+          onUsage: (u) => {
+            reported = u
+          }
+        })) {
+          gotFirstToken = true
+          clearTimeout(idleTimer)
+          idleTimer = setTimeout(timeout('The model stopped responding'), this.timeouts.idleMs)
+          output += chunk
+          yield chunk
+        }
+        clearTimers()
+        finish('ok')
+        return
+      } catch (raw) {
+        clearTimers()
+        let error = raw instanceof LlmError ? raw : new LlmError('network', String(raw))
+        if (outer.signal.aborted) {
+          finish('cancelled')
+          throw new LlmError('aborted', 'Request cancelled')
+        }
+        if (timedOut) error = new LlmError('timeout', timedOut)
+
+        if (!gotFirstToken && error.retryable && attempt < MAX_RETRIES) {
+          const backoff = 500 * 2 ** attempt * (0.8 + this.random() * 0.4)
+          const delay = Math.min(error.retryAfterMs ?? backoff, 20_000)
+          entry.retries = attempt + 1
+          this.deps.log?.warn(
+            `${error.message}; retrying in ${Math.round(delay)} ms (${attempt + 1}/${MAX_RETRIES})`
+          )
+          try {
+            await this.sleep(delay, outer.signal)
+          } catch {
+            finish('cancelled')
+            throw new LlmError('aborted', 'Request cancelled')
+          }
+          continue
+        }
+        finish('error', error.message)
+        throw error
+      }
+    }
+  }
+}

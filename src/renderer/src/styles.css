@@ -27,3 +27,9 @@
 @utility no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* Thin, translucent scrollbars that suit the dark overlay (Chromium). */
+@utility overlay-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+}

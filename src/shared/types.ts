@@ -1,4 +1,6 @@
 /** Shared, serialisable types used across main, preload and renderer. */
+import type { LlmProviderId } from './llmModels'
+import type { SttProviderId } from './stt'
 
 export type Platform = 'win32' | 'darwin' | 'linux' | 'other'
 
@@ -24,10 +26,16 @@ export interface AppSettings {
   micDeviceId: string | null
   /** Keep the last 30 s of each audio stream in memory so it can be saved for debugging. */
   audioDebugBuffer: boolean
-  /** Speech-to-text language code (Deepgram), or 'multi' for auto-detect. */
+  /** Which speech-to-text service transcribes (switchable while listening). */
+  sttProvider: SttProviderId
+  /** Speech-to-text language code, or 'multi' for multilingual. */
   transcriptionLanguage: string
   /** Names and terms to boost in transcription (keyterms), one per entry. */
   vocabulary: string[]
+  /** Which LLM answers (Assist). */
+  llmProvider: LlmProviderId
+  /** Model id for that provider; '' = the provider's default from llmModels.ts. */
+  llmModel: string
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -39,6 +47,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   captureMic: true,
   micDeviceId: null,
   audioDebugBuffer: false,
+  sttProvider: 'deepgram',
   transcriptionLanguage: 'en',
-  vocabulary: []
+  vocabulary: [],
+  llmProvider: 'anthropic',
+  llmModel: ''
 }

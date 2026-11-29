@@ -150,7 +150,13 @@ function applyDebugBuffer(enabled: boolean): void {
     streams[source].ring = enabled ? new PcmRingBuffer(DEBUG_SECONDS * AUDIO_SAMPLE_RATE) : null
   }
 }
-applyDebugBuffer(getSettings().audioDebugBuffer)
+// Applied lazily on first capture: settings must not load at import time.
+let debugBufferApplied = false
+function ensureDebugBuffer(): void {
+  if (debugBufferApplied) return
+  debugBufferApplied = true
+  applyDebugBuffer(getSettings().audioDebugBuffer)
+}
 
 // --- public API -----------------------------------------------------------------------
 
@@ -220,6 +226,7 @@ function micWanted(): boolean {
 
 /** Start listening: system audio, plus the mic if enabled and not muted. */
 export function startCapture(): void {
+  ensureDebugBuffer()
   listening = true
   log.info(`Starting capture (mic ${micWanted() ? 'on' : micMuted ? 'muted' : 'off'})`)
   streams.system.capture.start()
@@ -234,6 +241,21 @@ function stopStream(source: AudioSource): void {
   closeDump(stream)
   stream.vad.reset()
   zeroLevel(source)
+}
+
+/**
+ * Capture one source on its own, outside of listening (Settings > Test transcription).
+ * Chunks arrive through onAudioChunk as usual.
+ */
+export function startTestCapture(source: AudioSource): void {
+  ensureDebugBuffer()
+  if (listening) throw new Error('Stop listening first.')
+  streams[source].capture.start()
+}
+
+export function stopTestCapture(source: AudioSource): void {
+  if (listening) return
+  stopStream(source)
 }
 
 /** Stop listening gracefully. */
@@ -299,6 +321,7 @@ onSettingsChanged((next, previous) => {
     syncMic()
   }
   if (next.audioDebugBuffer !== previous.audioDebugBuffer) {
+    debugBufferApplied = true
     applyDebugBuffer(next.audioDebugBuffer)
     log.info(`Audio debug buffer ${next.audioDebugBuffer ? 'on' : 'off'}`)
   }

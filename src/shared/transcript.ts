@@ -23,7 +23,9 @@ export type TranscriptUpdate =
 
 /** Transcription status for the UI. */
 export type TranscriptionStatus =
-  | { state: 'off'; reason: 'not-listening' | 'no-key' }
+  | { state: 'off'; reason: 'not-listening' }
+  /** `provider` = display name of the selected speech-to-text service. */
+  | { state: 'off'; reason: 'no-key'; provider: string }
   | { state: 'connecting' | 'live' | 'reconnecting' }
   | { state: 'error'; message: string }
 

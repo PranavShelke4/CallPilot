@@ -3,7 +3,14 @@
  * The keys themselves never leave the main process.
  */
 
-export const KEY_PROVIDERS = ['openai', 'anthropic', 'gemini', 'deepgram'] as const
+export const KEY_PROVIDERS = [
+  'openai',
+  'anthropic',
+  'gemini',
+  'deepgram',
+  'assemblyai',
+  'speechmatics'
+] as const
 export type KeyProvider = (typeof KEY_PROVIDERS)[number]
 
 export const PROVIDER_INFO: Record<
@@ -33,6 +40,18 @@ export const PROVIDER_INFO: Record<
     purpose: 'Speech-to-text while listening',
     placeholder: '40-character key',
     consoleUrl: 'https://console.deepgram.com'
+  },
+  assemblyai: {
+    label: 'AssemblyAI',
+    purpose: 'Speech-to-text (alternative)',
+    placeholder: '32-character key',
+    consoleUrl: 'https://www.assemblyai.com/dashboard/api-keys'
+  },
+  speechmatics: {
+    label: 'Speechmatics',
+    purpose: 'Speech-to-text (alternative)',
+    placeholder: 'API key',
+    consoleUrl: 'https://portal.speechmatics.com/settings/api-keys'
   }
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { bridge } from '../lib/bridge'
 import { useAppInfoStore } from '../stores/appInfo'
 import { useSettingsStore } from '../stores/settings'
+import { AnswersSection } from './AnswersSection'
 import { ApiKeysSection } from './ApiKeysSection'
 import { AudioSection } from './AudioSection'
 import { ShortcutsSection } from './ShortcutsSection'
@@ -120,6 +121,8 @@ export function SettingsApp() {
             <AudioSection settings={settings} update={updateSettings} Toggle={Toggle} />
 
             <TranscriptionSection settings={settings} update={updateSettings} />
+
+            <AnswersSection settings={settings} update={updateSettings} />
 
             <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
               <h2 className="text-sm font-semibold text-neutral-700">Startup</h2>

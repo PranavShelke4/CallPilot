@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TranscriptUpdate } from '@shared/transcript'
 import { AudioClock } from './audioClock'
-import { buildListenUrl, parseDeepgramMessage, toKeyterms } from './deepgram/protocol'
+import { buildListenUrl, parseDeepgramMessage, toKeyterms } from './providers/deepgramProtocol'
 import { estimateTokens, TranscriptManager } from './transcript'
 
 describe('AudioClock', () => {

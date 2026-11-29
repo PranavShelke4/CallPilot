@@ -10,6 +10,7 @@ import {
   setMicMuted
 } from '../audio'
 import { deleteKey, getKeyStatus, setKey, testKey } from '../keys'
+import { getLlmUsage, listLlmModels } from '../llm'
 import { getSettings, updateSettings } from '../settings'
 import {
   getShortcutsState,
@@ -18,7 +19,7 @@ import {
   updateShortcutBindings
 } from '../shortcuts'
 import { getStealthInfo, runCaptureTest } from '../stealth'
-import { getTranscriptSnapshot } from '../stt'
+import { getTranscriptSnapshot, runTranscriptionTest } from '../stt'
 import {
   hideOverlay,
   openSettingsWindow,
@@ -113,6 +114,12 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.StealthRunCaptureTest, () => runCaptureTest())
 
   registerHandler(ch.TranscriptGet, () => getTranscriptSnapshot())
+
+  registerHandler(ch.SttRunTest, (_payload, event) => runTranscriptionTest(event.sender))
+
+  registerHandler(ch.LlmListModels, ({ provider }) => listLlmModels(provider))
+
+  registerHandler(ch.LlmGetUsage, () => getLlmUsage())
 
   registerHandler(ch.WindowOpenSettings, () => {
     openSettingsWindow()
