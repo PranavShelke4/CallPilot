@@ -1,0 +1,109 @@
+import { useEffect } from 'react'
+import { bridge } from '../lib/bridge'
+import { useAppInfoStore } from '../stores/appInfo'
+import { useSettingsStore } from '../stores/settings'
+import { ShortcutsSection } from './ShortcutsSection'
+
+function Toggle({
+  id,
+  checked,
+  disabled,
+  onChange
+}: {
+  id: string
+  checked: boolean
+  disabled: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+        checked ? 'bg-emerald-500' : 'bg-neutral-300'
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+          checked ? 'translate-x-5' : ''
+        }`}
+      />
+    </button>
+  )
+}
+
+export function SettingsApp() {
+  const info = useAppInfoStore((s) => s.info)
+  const version = useAppInfoStore((s) => s.version)
+  const loadInfo = useAppInfoStore((s) => s.load)
+
+  const settings = useSettingsStore((s) => s.settings)
+  const error = useSettingsStore((s) => s.error)
+  const loadSettings = useSettingsStore((s) => s.load)
+  const updateSettings = useSettingsStore((s) => s.update)
+  const subscribeSettings = useSettingsStore((s) => s.subscribe)
+
+  useEffect(() => {
+    void loadInfo()
+    void loadSettings()
+    return subscribeSettings()
+  }, [loadInfo, loadSettings, subscribeSettings])
+
+  return (
+    <div className="flex h-full flex-col bg-neutral-50 text-neutral-900">
+      <header className="border-b border-neutral-200 px-8 py-5">
+        <h1 className="text-xl font-semibold">Settings</h1>
+      </header>
+
+      <main className="flex-1 space-y-4 overflow-y-auto px-8 py-6">
+        <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-neutral-700">Privacy</h2>
+          <div className="mt-3 flex items-start justify-between gap-6">
+            <label htmlFor="stealth-mode" className="text-sm">
+              <span className="font-medium">Stealth mode</span>
+              <span className="mt-0.5 block text-neutral-500">
+                Hide the overlay from screen sharing, recordings and screenshots. You still see it
+                on your own screen.
+              </span>
+            </label>
+            <Toggle
+              id="stealth-mode"
+              checked={settings?.stealthMode ?? false}
+              disabled={!settings}
+              onChange={(stealthMode) => void updateSettings({ stealthMode })}
+            />
+          </div>
+          {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        </section>
+
+        <ShortcutsSection platform={info?.platform ?? 'win32'} />
+
+        <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-neutral-700">About</h2>
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+            <dt className="text-neutral-500">App</dt>
+            <dd>{info?.name ?? '-'}</dd>
+            <dt className="text-neutral-500">Version</dt>
+            <dd>{version ?? '-'}</dd>
+            <dt className="text-neutral-500">Platform</dt>
+            <dd>{info?.platform ?? '-'}</dd>
+          </dl>
+        </section>
+      </main>
+
+      <footer className="flex justify-end border-t border-neutral-200 px-8 py-4">
+        <button
+          type="button"
+          onClick={() => void bridge().invoke('window:closeSelf')}
+          className="rounded-lg bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-neutral-700"
+        >
+          Close
+        </button>
+      </footer>
+    </div>
+  )
+}

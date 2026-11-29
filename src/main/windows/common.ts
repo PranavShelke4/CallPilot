@@ -1,0 +1,39 @@
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { BrowserWindow, WebPreferences } from 'electron'
+
+export type PageName = 'overlay' | 'settings'
+
+const RENDERER_DIR = join(__dirname, '../renderer')
+const PRELOAD_PATH = join(__dirname, '../preload/index.js')
+
+/** Locked-down webPreferences shared by every window. Do not loosen these. */
+export function secureWebPreferences(): WebPreferences {
+  return {
+    preload: PRELOAD_PATH,
+    contextIsolation: true,
+    nodeIntegration: false,
+    sandbox: true,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    spellcheck: false
+  }
+}
+
+/** The URL a page loads from: the Vite dev server in dev, the built files in production. */
+function pageUrl(page: PageName): string {
+  const devServer = process.env['ELECTRON_RENDERER_URL']
+  if (devServer) return `${devServer}/${page}.html`
+  return pathToFileURL(join(RENDERER_DIR, `${page}.html`)).toString()
+}
+
+/** URL prefixes the app's own pages load from. Used to check IPC senders and navigation. */
+export function trustedOrigins(): string[] {
+  const devServer = process.env['ELECTRON_RENDERER_URL']
+  const fileRoot = pathToFileURL(RENDERER_DIR).toString()
+  return devServer ? [devServer, fileRoot] : [fileRoot]
+}
+
+export function loadPage(win: BrowserWindow, page: PageName): void {
+  void win.loadURL(pageUrl(page))
+}

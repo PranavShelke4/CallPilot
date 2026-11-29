@@ -1,0 +1,196 @@
+# CallPilot
+
+Desktop app built with Electron, electron-vite, React, TypeScript, Tailwind CSS and Zustand.
+
+This is the skeleton only. No features yet.
+
+## Requirements
+
+- Node.js 22 or newer (developed on Node 24)
+- npm 10 or newer
+
+## Setup
+
+```bash
+npm install
+npm run dev
+```
+
+`npm run dev` starts the Vite dev server with hot reload and opens the overlay window.
+Click **Settings** in the overlay to open the settings window.
+
+If `npm install` finishes but `node_modules/electron/dist` is missing, Electron's binary
+download did not run. Fix it with:
+
+```bash
+node node_modules/electron/install.js
+```
+
+### Windows: Smart App Control
+
+If Windows **Smart App Control** is on, it blocks unsigned native binaries. That includes
+`electron.exe` and recently published native modules such as Rolldown (used by Vite and
+Vitest). Symptoms:
+
+- `An Application Control policy has blocked this file`
+- `Cannot find module './rolldown-binding.wasi.cjs'`
+
+Check with **Windows Security > App & browser control > Smart App Control**. To develop
+locally, either turn Smart App Control off or develop inside WSL2.
+
+## Scripts
+
+| Script              | What it does                                                       |
+| ------------------- | ------------------------------------------------------------------ |
+| `npm run dev`       | Run the app in development with hot reload                         |
+| `npm run build`     | Typecheck, then build main, preload and renderer to `out/`         |
+| `npm run preview`   | Run the production build locally                                   |
+| `npm run lint`      | ESLint                                                             |
+| `npm run format`    | Prettier (write)                                                   |
+| `npm run test`      | Vitest (single run). `npm run test:watch` to watch                 |
+| `npm run typecheck` | `tsc` for the Node side (main/preload) and the web side (renderer) |
+
+## Project structure
+
+```
+src/
+  main/        Electron main process
+    index.ts     App lifecycle
+    logger.ts    electron-log setup (file + console, levels)
+    security.ts  Navigation, window-open, webview and permission lockdown
+    windows/     Overlay and settings BrowserWindows
+    ipc/
+      registry.ts  registerHandler(): sender check + zod validation + logging
+      schemas.ts   zod request schema for every invoke channel
+      events.ts    sendEvent(): typed main -> renderer push
+      index.ts     All handler registrations
+    shortcuts/   (empty) global shortcuts
+    tray/        (empty) system tray
+    audio/       (empty) audio routing
+    providers/   (empty) external service providers. API keys live here only
+    db/          (empty) local persistence
+  preload/     contextBridge only. Exposes window.callpilot = { invoke, on, off }
+  renderer/    React UI
+    overlay.html, settings.html   Two entry pages
+    src/overlay/, src/settings/   One React root per page
+    src/stores/                   Zustand stores
+    src/lib/bridge.ts             Typed access to window.callpilot
+  shared/      Types, IPC contract and constants used by every process
+    ipc.ts       Channel names (IpcChannels) plus request/response types
+```
+
+## IPC
+
+All renderer-to-main traffic goes through the contract in `src/shared/ipc.ts`.
+
+```ts
+// renderer: channel names and payloads autocomplete, responses are typed
+const { version } = await window.callpilot.invoke('app:getVersion')
+
+const unsubscribe = window.callpilot.on('some:event', (payload) => {})
+```
+
+To add a channel:
+
+1. Add its name to `IpcChannels.invoke` (or `IpcChannels.events` for main-to-renderer pushes).
+2. Add its `request`/`response` types to `IpcInvokeMap` (or the payload to `IpcEventMap`).
+3. Add a zod schema for the request in `src/main/ipc/schemas.ts`. Use `z.strictObject` for
+   objects so unknown keys are rejected.
+4. Register the handler in `src/main/ipc/index.ts`:
+   `registerHandler('scope:action', (payload, event) => ...)`.
+
+Steps 2 to 4 are enforced by the compiler: a missing type, schema or mismatched schema fails
+`npm run typecheck`. Event channels have no example yet; send them from main with `sendEvent()`.
+
+Each call is checked twice: the preload rejects channels that aren't in `IpcChannels`, and
+`registerHandler` rejects senders outside the app's own pages and payloads that fail the zod
+schema. Failures reject the renderer's `invoke()` promise and are logged.
+
+## Logging
+
+The main process logs with [electron-log](https://github.com/megahertz/electron-log):
+
+- File: `%APPDATA%\CallPilot\logs\main.log` on Windows
+  (`~/Library/Application Support/CallPilot/logs` on macOS). It rotates to `main.old.log`
+  at 5 MB.
+- Levels: `error`, `warn`, `info`, `verbose`, `debug`, `silly`. The default is `debug` in
+  development and `info` in packaged builds. Override with `CALLPILOT_LOG_LEVEL=verbose`.
+- Use a scoped logger per module: `const log = createLogger('audio')`.
+- Uncaught exceptions and unhandled rejections are logged automatically.
+
+## Overlay window
+
+`src/main/windows/overlayWindow.ts` creates a frameless, transparent, always-on-top panel
+(`screen-saver` level, so it stays above full-screen Zoom/Teams). It has no taskbar entry and,
+on Windows, no Alt+Tab entry (`type: "toolbar"`). It opens with `showInactive()`, so it never
+takes focus from the meeting app.
+
+- **Stealth mode** (setting, default on) calls `setContentProtection(true)`. On Windows 10 2004+
+  (build 19041) the overlay is excluded from screen share, recordings and screenshots. Older
+  builds show it as a black box; CallPilot logs a warning at startup.
+- **Position:** first launch places it top-center of the primary display, 40px from the top.
+  After that, position and size are remembered per monitor in `window-state.json`
+  (userData folder) and clamped back on-screen if the layout changed.
+- **Hidden overlay:** the hide button has no taskbar entry to restore from yet. Launch CallPilot
+  again to bring it back.
+- **Focus:** the overlay is non-focusable, so clicking it never takes focus from the meeting
+  app. Clicking the Ask box makes it focusable while you type; Escape or clicking away makes it
+  non-focusable again, and Escape hands focus back to the app you were in (via user32 through
+  [koffi](https://koffi.dev), since Electron can't activate other apps' windows).
+- **Click-through** (Ctrl+Shift+M): clicks pass through to the app below and the panel gets a
+  faint dashed outline. The drag bar stays usable: main checks the cursor every 50ms and
+  captures the mouse while it is over the bar.
+- **Always on top** is re-applied every 2 seconds and whenever the overlay loses focus, because
+  some full-screen apps push topmost windows behind them.
+- **Multiple monitors:** Ctrl+Alt+Left/Right moves the overlay to the previous/next display,
+  keeping its relative position. If its monitor is unplugged it moves to the primary display;
+  after resolution or taskbar changes it is pulled back inside the work area.
+- **Status dot:** call `setOverlayStatus("idle" | "listening" | "thinking")` from main.
+
+## Global shortcuts
+
+Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. They work system-wide.
+
+| Shortcut              | Action                                                |
+| --------------------- | ----------------------------------------------------- |
+| Ctrl+Enter            | Assist                                                |
+| Ctrl+\                | Show / hide the overlay                               |
+| Ctrl+Shift+S          | Screenshot and ask                                    |
+| Ctrl+Shift+M          | Click-through mode (mouse passes through the overlay) |
+| Ctrl+Shift+L          | Start / stop listening                                |
+| Ctrl+Alt+Left / Right | Move the overlay to the previous / next display       |
+| Ctrl+Arrow keys       | Move the overlay 40px                                 |
+| Ctrl+Shift+Up / Down  | Opacity up / down (30% to 100%)                       |
+| Ctrl+Shift+K          | Clear the answer                                      |
+| Ctrl+Shift+Q          | Panic: hide the overlay and pause all audio capture   |
+
+- **Configurable:** rebind or turn off any shortcut in Settings. Changes are saved to
+  `shortcuts.json` in the userData folder (only your changes; untouched actions follow the defaults).
+- **Conflicts:** two actions can't share a shortcut; the settings page rejects it with a message.
+- **Fallback:** if another app already owns a shortcut, CallPilot tries the default, then the
+  default with Alt added (Ctrl+Enter -> Ctrl+Alt+Enter). Settings shows which one is active, and
+  the log records every fallback or failure.
+- Each press runs its window effect in main and sends `shortcut:action` to the overlay, which
+  shows a toast. Assist, screenshot, listening and clear have no feature behind them yet.
+- All shortcuts are unregistered on quit, and while Settings is recording a new combination.
+
+## Display scaling check (Windows)
+
+`npm run check:dpi` builds the app, then launches it at 100%, 125%, 150% and 200% scale
+(`--force-device-scale-factor`, with a throwaway data folder) and checks the overlay's real pixel
+size, its top-center placement, and that the size doesn't drift after moves, while idle, or
+across a relaunch. Close CallPilot first: its shortcuts would take the move keys. Other scales:
+`powershell -ExecutionPolicy Bypass -File scripts/windows/dpi-check.ps1 -Scales 1.25,1.75`.
+
+## Security model
+
+- Every window uses `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
+- The renderer has no Node or Electron access. ESLint blocks `electron` and `node:*`
+  imports under `src/renderer`.
+- The preload exposes only `invoke`, `on` and `off`, limited to declared channels. It never
+  exposes `ipcRenderer`, and listeners get only the payload, never the raw IPC event.
+- Main validates every IPC sender and payload (see [IPC](#ipc)).
+- API keys and provider credentials stay in the main process. Never add an IPC channel
+  that returns them.
+- The pages set a strict Content-Security-Policy. Navigation, new windows, `<webview>` and
+  all permission requests are denied by default.
