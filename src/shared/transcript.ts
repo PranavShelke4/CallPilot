@@ -1,0 +1,42 @@
+/** Live transcript types shared by main and the overlay. */
+
+/** 'them' = the meeting audio (system), 'me' = your microphone. */
+export type Speaker = 'them' | 'me'
+
+export interface TranscriptSegment {
+  id: string
+  speaker: Speaker
+  text: string
+  /** Wall-clock times (ms since epoch), comparable across both speakers. */
+  start: number
+  end: number
+  /** False while the speaker is still mid-utterance (text may still change). */
+  isFinal: boolean
+}
+
+/** `transcript:update` payload (main -> overlay). */
+export type TranscriptUpdate =
+  | { type: 'upsert'; segment: TranscriptSegment }
+  /** A segment that never produced final text (only partials) was dropped. */
+  | { type: 'remove'; id: string }
+  | { type: 'reset'; sessionId: string }
+
+/** Transcription status for the UI. */
+export type TranscriptionStatus =
+  | { state: 'off'; reason: 'not-listening' | 'no-key' }
+  | { state: 'connecting' | 'live' | 'reconnecting' }
+  | { state: 'error'; message: string }
+
+/** Languages offered in Settings (Deepgram Nova-3 codes). 'multi' = auto-detect, mixed. */
+export const TRANSCRIPTION_LANGUAGES: { code: string; label: string }[] = [
+  { code: 'en', label: 'English' },
+  { code: 'multi', label: 'Multilingual (auto-detect)' },
+  { code: 'es', label: 'Spanish' },
+  { code: 'fr', label: 'French' },
+  { code: 'de', label: 'German' },
+  { code: 'hi', label: 'Hindi' },
+  { code: 'pt', label: 'Portuguese' },
+  { code: 'it', label: 'Italian' },
+  { code: 'nl', label: 'Dutch' },
+  { code: 'ja', label: 'Japanese' }
+]

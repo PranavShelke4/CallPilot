@@ -9,6 +9,7 @@ import { MicButton } from './MicButton'
 import { ShortcutToast } from './ShortcutToast'
 import { StatusDot } from './StatusDot'
 import { StealthMarker } from './StealthMarker'
+import { TranscriptView } from './TranscriptView'
 
 function BarButton({
   label,
@@ -79,10 +80,8 @@ export function OverlayApp() {
           </div>
         </header>
 
-        <main className="relative flex flex-1 flex-col gap-3 p-4">
-          <div className="flex flex-1 items-center justify-center">
-            <p className="text-xs text-neutral-500">Nothing here yet.</p>
-          </div>
+        <main className="relative flex min-h-0 flex-1 flex-col gap-3 p-4">
+          <TranscriptView />
           <AskBox />
           <ShortcutToast />
         </main>

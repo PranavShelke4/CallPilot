@@ -83,13 +83,19 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     launchAtStartup: z.boolean().optional(),
     captureMic: z.boolean().optional(),
     micDeviceId: z.string().max(512).nullable().optional(),
-    audioDebugBuffer: z.boolean().optional()
+    audioDebugBuffer: z.boolean().optional(),
+    transcriptionLanguage: z
+      .string()
+      .regex(/^(multi|[a-z]{2,3}(-[A-Za-z]{2,4})?)$/)
+      .optional(),
+    vocabulary: z.array(z.string().trim().min(1).max(100)).max(200).optional()
   }),
   'shortcuts:get': z.undefined(),
   'shortcuts:update': shortcutBindingsPatch,
   'shortcuts:reset': z.undefined(),
   'shortcuts:setRecording': z.strictObject({ recording: z.boolean() }),
   'stealth:getInfo': z.undefined(),
+  'transcript:get': z.undefined(),
   'stealth:runCaptureTest': z.undefined(),
   'window:openSettings': z.undefined(),
   'window:closeSelf': z.undefined()

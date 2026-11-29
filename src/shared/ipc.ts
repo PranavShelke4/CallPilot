@@ -22,6 +22,7 @@ import type {
   DebugRecordingResult,
   MicState
 } from './audio'
+import type { TranscriptSegment, TranscriptUpdate, TranscriptionStatus } from './transcript'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -52,6 +53,7 @@ export const IpcChannels = {
     ShortcutsReset: 'shortcuts:reset',
     ShortcutsSetRecording: 'shortcuts:setRecording',
     StealthGetInfo: 'stealth:getInfo',
+    TranscriptGet: 'transcript:get',
     StealthRunCaptureTest: 'stealth:runCaptureTest',
     WindowOpenSettings: 'window:openSettings',
     WindowCloseSelf: 'window:closeSelf'
@@ -67,6 +69,8 @@ export const IpcChannels = {
     OverlayStealthMarker: 'overlay:stealthMarker',
     OverlayToast: 'overlay:toast',
     SessionStarted: 'session:started',
+    TranscriptUpdate: 'transcript:update',
+    TranscriptStatus: 'transcript:status',
     ShortcutAction: 'shortcut:action',
     ShortcutsChanged: 'shortcuts:changed'
   }
@@ -112,6 +116,11 @@ export interface IpcInvokeMap {
   /** Pauses all global shortcuts while the settings page records a new key combination. */
   'shortcuts:setRecording': { request: { recording: boolean }; response: void }
   'stealth:getInfo': { request: void; response: StealthInfo }
+  /** The current session's transcript and status (e.g. after the overlay reloads). */
+  'transcript:get': {
+    request: void
+    response: { segments: TranscriptSegment[]; status: TranscriptionStatus }
+  }
   /** Captures the screen with and without the overlay and checks it is invisible. */
   'stealth:runCaptureTest': { request: void; response: CaptureTestResult }
   'window:openSettings': { request: void; response: void }
@@ -139,6 +148,9 @@ export interface IpcEventMap {
   'overlay:toast': { text: string }
   /** A new session began: the overlay should clear the previous one. */
   'session:started': { id: string; startedAt: string }
+  /** A transcript segment was added/changed/removed, or the transcript was reset. */
+  'transcript:update': TranscriptUpdate
+  'transcript:status': TranscriptionStatus
   /** Sent to the overlay each time a global shortcut fires. */
   'shortcut:action': ShortcutActionEvent
   /** Sent to every window when bindings or registration status change. */

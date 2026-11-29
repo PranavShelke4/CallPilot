@@ -24,6 +24,10 @@ export interface AppSettings {
   micDeviceId: string | null
   /** Keep the last 30 s of each audio stream in memory so it can be saved for debugging. */
   audioDebugBuffer: boolean
+  /** Speech-to-text language code (Deepgram), or 'multi' for auto-detect. */
+  transcriptionLanguage: string
+  /** Names and terms to boost in transcription (keyterms), one per entry. */
+  vocabulary: string[]
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -34,5 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   launchAtStartup: false,
   captureMic: true,
   micDeviceId: null,
-  audioDebugBuffer: false
+  audioDebugBuffer: false,
+  transcriptionLanguage: 'en',
+  vocabulary: []
 }

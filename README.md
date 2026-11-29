@@ -66,6 +66,7 @@ src/
       index.ts     All handler registrations
     audio/       System audio capture control, restart logic, chunk hub
     keys/        Encrypted API key storage and key tests
+    stt/         Speech-to-text providers (Deepgram) and the transcript manager
     providers/   (empty) external service providers
     db/          (empty) local persistence
   preload/     contextBridge only. Exposes window.callpilot = { invoke, on, off }
@@ -194,6 +195,28 @@ transcript can label speakers: **Them** (`system`, what plays through your speak
   `mic-*.wav`. `CALLPILOT_AUDIO_DUMP=<folder> npm run dev` writes whole captures.
 - Use headphones if you can: with speakers, the mic can pick up the meeting audio, so the other
   person's words may also show up as "Me".
+
+## Live transcript
+
+While listening, speech (silence already removed by the voice gate) is transcribed live and shown
+in the overlay as **Them** / **Me**. Needs a Deepgram key (Settings → API keys).
+
+- `src/main/stt/types.ts` defines the `SttProvider` interface (`start`, `pushAudio`, `stop`,
+  `on('partial'|'final'|'error'|'status')`); `deepgram/provider.ts` implements it over Deepgram's
+  streaming WebSocket (`v1/listen`, model `nova-3`, `interim_results`, `smart_format`,
+  `endpointing=300`, `utterance_end_ms=1000`, vocabulary as repeated `keyterm` parameters).
+- **One connection per source**, opened on that source's first speech (a muted mic opens none).
+  Reconnects with backoff (1s ... 30s), buffers up to 30 s of audio while offline and replays it,
+  sends `KeepAlive` during silence, `Finalize` when the voice gate closes and `CloseStream` on
+  stop. An invalid key (HTTP 401/403) stops transcription with a clear message, without retrying.
+- Deepgram's timestamps restart at 0 per connection and skip the silence the voice gate removed;
+  `audioClock.ts` maps them back to wall-clock time so both speakers can be ordered together.
+- `TranscriptManager` (`transcript.ts`) merges partial/final results into ordered segments
+  `{ id, speaker, text, start, end, isFinal }`, streams them to the overlay (`transcript:update`),
+  keeps the full session transcript (`getSessionTranscript()`) and a rolling window of the latest
+  ~4,000 tokens for LLM context (`getTranscriptContext()`, estimated at ~4 characters per token).
+- Settings → Transcription: language (or multilingual auto-detect) and a vocabulary list.
+- Dev only: `CALLPILOT_DEEPGRAM_URL=ws://...` points the provider at a local test server.
 
 ## Global shortcuts
 

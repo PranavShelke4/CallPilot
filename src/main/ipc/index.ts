@@ -18,6 +18,7 @@ import {
   updateShortcutBindings
 } from '../shortcuts'
 import { getStealthInfo, runCaptureTest } from '../stealth'
+import { getTranscriptSnapshot } from '../stt'
 import {
   hideOverlay,
   openSettingsWindow,
@@ -110,6 +111,8 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.StealthGetInfo, () => getStealthInfo())
 
   registerHandler(ch.StealthRunCaptureTest, () => runCaptureTest())
+
+  registerHandler(ch.TranscriptGet, () => getTranscriptSnapshot())
 
   registerHandler(ch.WindowOpenSettings, () => {
     openSettingsWindow()

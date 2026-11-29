@@ -8,6 +8,12 @@ import { IpcChannels } from '@shared/ipc'
 import type { OverlayStatus } from '@shared/types'
 import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } from './audio'
 import { createLogger } from './logger'
+import {
+  resetTranscript,
+  setTranscriptionFatalListener,
+  startTranscription,
+  stopTranscription
+} from './stt'
 import { hideOverlay, sendToOverlay, setOverlayStatus } from './windows'
 
 const log = createLogger('state')
@@ -56,6 +62,10 @@ setCaptureEventListener((source, event) => {
   }
 })
 
+setTranscriptionFatalListener((message) => {
+  if (state.listening) setAppStatus('error', message)
+})
+
 export function getAppState(): Readonly<AppState> {
   return { ...state }
 }
@@ -77,8 +87,13 @@ export function setAppStatus(status: OverlayStatus, errorMessage?: string): void
 export function setListening(listening: boolean): void {
   if (state.listening === listening) return
   state.listening = listening
-  if (listening) startCapture()
-  else stopCapture()
+  if (listening) {
+    startCapture()
+    startTranscription()
+  } else {
+    stopCapture()
+    void stopTranscription()
+  }
   log.info(listening ? 'Listening started' : 'Listening stopped')
   setAppStatus(listening ? 'listening' : 'idle')
 }
@@ -93,6 +108,7 @@ export function toggleListening(): boolean {
 export function startNewSession(): void {
   setListening(false)
   state.sessionId = randomUUID()
+  resetTranscript(state.sessionId)
   setAppStatus('idle')
   sendToOverlay(IpcChannels.events.SessionStarted, {
     id: state.sessionId,
@@ -106,6 +122,7 @@ export function startNewSession(): void {
 export function panic(): void {
   hideOverlay()
   pauseAllCapture()
+  void stopTranscription()
   if (state.listening) {
     state.listening = false
     log.info('Listening stopped (panic)')

@@ -6,6 +6,7 @@ import { ApiKeysSection } from './ApiKeysSection'
 import { AudioSection } from './AudioSection'
 import { ShortcutsSection } from './ShortcutsSection'
 import { StealthTestPage } from './StealthTestPage'
+import { TranscriptionSection } from './TranscriptionSection'
 
 type Tab = 'general' | 'keys' | 'stealth'
 
@@ -117,6 +118,8 @@ export function SettingsApp() {
             </section>
 
             <AudioSection settings={settings} update={updateSettings} Toggle={Toggle} />
+
+            <TranscriptionSection settings={settings} update={updateSettings} />
 
             <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
               <h2 className="text-sm font-semibold text-neutral-700">Startup</h2>
