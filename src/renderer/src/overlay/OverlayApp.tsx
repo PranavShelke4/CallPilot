@@ -6,6 +6,7 @@ import { useOverlayStore } from '../stores/overlay'
 import { AskBox } from './AskBox'
 import { ShortcutToast } from './ShortcutToast'
 import { StatusDot } from './StatusDot'
+import { StealthMarker } from './StealthMarker'
 
 function BarButton({
   label,
@@ -78,6 +79,7 @@ export function OverlayApp() {
           <AskBox />
           <ShortcutToast />
         </main>
+        <StealthMarker />
       </div>
     </div>
   )

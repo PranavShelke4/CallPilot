@@ -1,0 +1,93 @@
+/**
+ * What CallPilot is doing right now: status (idle / listening / thinking / error),
+ * whether it is listening, and the current session. The tray, the overlay's status dot
+ * and the shortcuts all go through here, so they always agree.
+ */
+import { randomUUID } from 'node:crypto'
+import { IpcChannels } from '@shared/ipc'
+import type { OverlayStatus } from '@shared/types'
+import { pauseAllCapture, startCapture } from './audio'
+import { createLogger } from './logger'
+import { hideOverlay, sendToOverlay, setOverlayStatus } from './windows'
+
+const log = createLogger('state')
+
+export interface AppState {
+  status: OverlayStatus
+  /** Set when status is 'error'. */
+  errorMessage: string | null
+  listening: boolean
+  sessionId: string
+}
+
+const state: AppState = {
+  status: 'idle',
+  errorMessage: null,
+  listening: false,
+  sessionId: randomUUID()
+}
+
+type Listener = (state: Readonly<AppState>) => void
+const listeners = new Set<Listener>()
+
+function notify(): void {
+  const snapshot = getAppState()
+  for (const listener of listeners) listener(snapshot)
+}
+
+export function getAppState(): Readonly<AppState> {
+  return { ...state }
+}
+
+/** Runs `listener` after every state change. Returns an unsubscribe function. */
+export function onAppStateChanged(listener: Listener): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function setAppStatus(status: OverlayStatus, errorMessage?: string): void {
+  state.status = status
+  state.errorMessage = status === 'error' ? (errorMessage ?? null) : null
+  setOverlayStatus(status)
+  if (status === 'error') log.warn(`Status: error${errorMessage ? ` (${errorMessage})` : ''}`)
+  notify()
+}
+
+export function setListening(listening: boolean): void {
+  if (state.listening === listening) return
+  state.listening = listening
+  if (listening) startCapture()
+  else pauseAllCapture()
+  log.info(listening ? 'Listening started' : 'Listening stopped')
+  setAppStatus(listening ? 'listening' : 'idle')
+}
+
+/** Returns true if CallPilot is now listening. */
+export function toggleListening(): boolean {
+  setListening(!state.listening)
+  return state.listening
+}
+
+/** Ends the current session (stops listening) and starts an empty one. */
+export function startNewSession(): void {
+  setListening(false)
+  state.sessionId = randomUUID()
+  setAppStatus('idle')
+  sendToOverlay(IpcChannels.events.SessionStarted, {
+    id: state.sessionId,
+    startedAt: new Date().toISOString()
+  })
+  sendToOverlay(IpcChannels.events.OverlayToast, { text: 'New session' })
+  log.info('New session started')
+}
+
+/** Panic: hide the overlay and stop all audio capture immediately. */
+export function panic(): void {
+  hideOverlay()
+  pauseAllCapture()
+  if (state.listening) {
+    state.listening = false
+    log.info('Listening stopped (panic)')
+  }
+  setAppStatus('idle')
+}

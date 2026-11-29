@@ -23,8 +23,8 @@ export const OVERLAY_WINDOW = {
 export const TOAST_DURATION_MS = 1200
 
 export const SETTINGS_WINDOW = {
-  width: 760,
-  height: 560,
+  width: 980,
+  height: 720,
   minWidth: 600,
   minHeight: 420
 } as const

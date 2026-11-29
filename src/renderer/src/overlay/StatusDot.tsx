@@ -3,7 +3,8 @@ import type { OverlayStatus } from '@shared/types'
 const STYLES: Record<OverlayStatus, { dot: string; label: string }> = {
   idle: { dot: 'bg-neutral-400', label: 'Idle' },
   listening: { dot: 'bg-emerald-400 animate-pulse', label: 'Listening' },
-  thinking: { dot: 'bg-violet-400 animate-pulse', label: 'Thinking' }
+  thinking: { dot: 'bg-amber-400 animate-pulse', label: 'Thinking' },
+  error: { dot: 'bg-red-500', label: 'Error' }
 }
 
 export function StatusDot({ status }: { status: OverlayStatus }) {

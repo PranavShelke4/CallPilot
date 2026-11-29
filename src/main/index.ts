@@ -4,7 +4,11 @@ import { APP_NAME } from '@shared/constants'
 import { registerIpcHandlers } from './ipc'
 import { initLogger, logger } from './logger'
 import { applySecurityPolicies } from './security'
+import { getSettings, onSettingsChanged } from './settings'
+import { applyLaunchAtStartup, launchedAtStartup } from './startup'
+import { createTray } from './tray'
 import { initShortcuts } from './shortcuts'
+import { installLiveViewHandler } from './stealth'
 import { createOverlayWindow, showOverlay } from './windows'
 
 // All app data (settings, window state, shortcuts, logs) lives in %APPDATA%/CallPilot.
@@ -19,9 +23,9 @@ if (!app.requestSingleInstanceLock()) {
   logger.info('Another instance is already running; quitting')
   app.quit()
 } else {
-  // The overlay has no taskbar or Alt+Tab entry, so launching CallPilot again
-  // is how to bring back a hidden overlay (until the tray and shortcuts exist).
+  // Single instance: launching CallPilot again just shows the running overlay.
   app.on('second-instance', () => {
+    logger.info('Second launch: showing the existing overlay')
     showOverlay()
   })
 
@@ -29,9 +33,19 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'win32') app.setAppUserModelId('com.callpilot.app')
 
     applySecurityPolicies()
+    installLiveViewHandler()
     registerIpcHandlers()
-    createOverlayWindow()
+    createOverlayWindow({ startHidden: launchedAtStartup() })
     initShortcuts()
+    createTray()
+
+    // Keep the OS login item in sync with the setting.
+    if (app.isPackaged) applyLaunchAtStartup(getSettings().launchAtStartup)
+    onSettingsChanged((next, previous) => {
+      if (next.launchAtStartup !== previous.launchAtStartup) {
+        applyLaunchAtStartup(next.launchAtStartup)
+      }
+    })
     logger.info(`CallPilot ${app.getVersion()} started`)
 
     app.on('activate', () => {

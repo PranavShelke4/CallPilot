@@ -94,6 +94,11 @@ function liveOverlay(): BrowserWindow | null {
   return overlayWindow && !overlayWindow.isDestroyed() ? overlayWindow : null
 }
 
+/** The overlay window, if it exists. */
+export function getOverlayWindow(): BrowserWindow | null {
+  return liveOverlay()
+}
+
 /** Sends a main -> overlay event, if the overlay exists. */
 export function sendToOverlay<C extends IpcEventChannel>(
   channel: C,
@@ -172,7 +177,11 @@ function reassertTop(win: BrowserWindow): void {
   win.setAlwaysOnTop(true, 'screen-saver')
 }
 
-export function createOverlayWindow(): BrowserWindow {
+/**
+ * Creates the overlay (or returns the existing one). `startHidden` keeps it hidden after
+ * loading, e.g. when launched at sign-in; show it later from the tray or a shortcut.
+ */
+export function createOverlayWindow(options: { startHidden?: boolean } = {}): BrowserWindow {
   if (overlayWindow && !overlayWindow.isDestroyed()) return overlayWindow
 
   checkCaptureExclusionSupport()
@@ -245,7 +254,9 @@ export function createOverlayWindow(): BrowserWindow {
   screen.on('display-metrics-changed', onDisplayMetricsChanged)
 
   // Never take focus away from the meeting app.
-  win.once('ready-to-show', () => win.showInactive())
+  win.once('ready-to-show', () => {
+    if (!options.startHidden) win.showInactive()
+  })
 
   win.on('closed', () => {
     clearInterval(topTimer)

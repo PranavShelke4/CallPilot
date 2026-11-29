@@ -23,7 +23,7 @@ describe('useAppInfoStore', () => {
 
   it('loads app info and version through the bridge', async () => {
     stubBridge({
-      'app:getInfo': async () => ({ name: 'CallPilot', platform: 'win32' }),
+      'app:getInfo': async () => ({ name: 'CallPilot', platform: 'win32', packaged: false }),
       'app:getVersion': async () => ({ version: '0.1.0' })
     })
 

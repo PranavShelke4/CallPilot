@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { Platform } from '@shared/types'
 import { APP_NAME } from '@shared/constants'
+import { deleteKey, getKeyStatus, setKey, testKey } from '../keys'
 import { getSettings, updateSettings } from '../settings'
 import {
   getShortcutsState,
@@ -9,6 +10,7 @@ import {
   setRecording,
   updateShortcutBindings
 } from '../shortcuts'
+import { getStealthInfo, runCaptureTest } from '../stealth'
 import {
   hideOverlay,
   openSettingsWindow,
@@ -29,12 +31,22 @@ export function registerIpcHandlers(): void {
 
   registerHandler(ch.AppGetInfo, () => ({
     name: APP_NAME,
-    platform: currentPlatform()
+    platform: currentPlatform(),
+    packaged: app.isPackaged
   }))
 
   registerHandler(ch.AppQuit, () => {
     app.quit()
   })
+
+  // Key handlers never log or return the key itself.
+  registerHandler(ch.KeysSet, ({ provider, key }) => setKey(provider, key))
+
+  registerHandler(ch.KeysHas, ({ provider }) => getKeyStatus(provider))
+
+  registerHandler(ch.KeysDelete, ({ provider }) => deleteKey(provider))
+
+  registerHandler(ch.KeysTest, ({ provider }) => testKey(provider))
 
   registerHandler(ch.OverlayHide, () => {
     hideOverlay()
@@ -59,6 +71,10 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.ShortcutsSetRecording, ({ recording }, event) => {
     setRecording(recording, event.sender)
   })
+
+  registerHandler(ch.StealthGetInfo, () => getStealthInfo())
+
+  registerHandler(ch.StealthRunCaptureTest, () => runCaptureTest())
 
   registerHandler(ch.WindowOpenSettings, () => {
     openSettingsWindow()

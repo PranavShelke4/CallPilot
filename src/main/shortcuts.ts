@@ -25,17 +25,15 @@ import {
   type ShortcutStatus,
   type ShortcutsState
 } from '@shared/shortcuts'
-import { pauseAllCapture } from './audio'
+import { panic, toggleListening } from './appState'
 import { getShortcutsStore } from './db/stores'
 import { sendEvent } from './ipc/events'
 import { createLogger } from './logger'
 import {
   adjustOverlayOpacity,
-  hideOverlay,
   moveOverlayBy,
   moveOverlayToAdjacentDisplay,
   sendToOverlay,
-  setOverlayStatus,
   toggleClickThrough,
   toggleOverlayVisibility
 } from './windows'
@@ -52,7 +50,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
 
 /**
  * Main-process effect of each action. The return value is shown in the toast.
- * Actions without a main-side effect yet (assist, screenshot, listening, clear) are
+ * Actions without a main-side effect yet (assist, screenshot, clear) are
  * handled by the overlay renderer when those features exist.
  */
 const handlers: Record<ShortcutAction, () => string | void> = {
@@ -60,7 +58,7 @@ const handlers: Record<ShortcutAction, () => string | void> = {
   toggleOverlay: () => (toggleOverlayVisibility() ? 'Shown' : 'Hidden'),
   screenshot: () => {},
   toggleClickThrough: () => (toggleClickThrough() ? 'On' : 'Off'),
-  toggleListening: () => {},
+  toggleListening: () => (toggleListening() ? 'Listening' : 'Stopped'),
   moveUp: () => moveOverlayBy(0, -STEP),
   moveDown: () => moveOverlayBy(0, STEP),
   moveLeft: () => moveOverlayBy(-STEP, 0),
@@ -70,11 +68,7 @@ const handlers: Record<ShortcutAction, () => string | void> = {
   opacityUp: () => percent(adjustOverlayOpacity(OVERLAY_WINDOW.opacityStep)),
   opacityDown: () => percent(adjustOverlayOpacity(-OVERLAY_WINDOW.opacityStep)),
   clearAnswer: () => {},
-  panic: () => {
-    hideOverlay()
-    pauseAllCapture()
-    setOverlayStatus('idle')
-  }
+  panic: () => panic()
 }
 
 let status: Record<ShortcutAction, ShortcutStatus> = Object.fromEntries(

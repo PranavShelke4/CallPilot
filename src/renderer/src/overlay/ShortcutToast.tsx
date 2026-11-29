@@ -3,21 +3,27 @@ import { TOAST_DURATION_MS } from '@shared/constants'
 import { SHORTCUT_LABELS } from '@shared/shortcuts'
 import { bridge } from '../lib/bridge'
 
-/** Brief confirmation each time a global shortcut fires. Stays 1.2s, then fades out. */
+/** Brief confirmation when a global shortcut fires or main sends a toast. Stays 1.2s, then fades. */
 export function ShortcutToast() {
   const [text, setText] = useState('')
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    const unsubscribe = bridge().on('shortcut:action', ({ action, detail }) => {
-      setText(detail ? `${SHORTCUT_LABELS[action]} · ${detail}` : SHORTCUT_LABELS[action])
+    const show = (message: string) => {
+      setText(message)
       setVisible(true)
       clearTimeout(timer)
       timer = setTimeout(() => setVisible(false), TOAST_DURATION_MS)
-    })
+    }
+    const offs = [
+      bridge().on('shortcut:action', ({ action, detail }) =>
+        show(detail ? `${SHORTCUT_LABELS[action]} · ${detail}` : SHORTCUT_LABELS[action])
+      ),
+      bridge().on('overlay:toast', ({ text }) => show(text))
+    ]
     return () => {
-      unsubscribe()
+      offs.forEach((off) => off())
       clearTimeout(timer)
     }
   }, [])

@@ -14,6 +14,8 @@
  *
  * Keep this file free of runtime dependencies. It is bundled into the sandboxed preload.
  */
+import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
+import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
 import type { AppInfo, AppSettings, AppSettingsPatch, OverlayStatus } from './types'
 
@@ -23,6 +25,10 @@ export const IpcChannels = {
     AppGetVersion: 'app:getVersion',
     AppGetInfo: 'app:getInfo',
     AppQuit: 'app:quit',
+    KeysSet: 'keys:set',
+    KeysHas: 'keys:has',
+    KeysDelete: 'keys:delete',
+    KeysTest: 'keys:test',
     OverlayHide: 'overlay:hide',
     OverlayRequestFocus: 'overlay:requestFocus',
     OverlayReleaseFocus: 'overlay:releaseFocus',
@@ -32,6 +38,8 @@ export const IpcChannels = {
     ShortcutsUpdate: 'shortcuts:update',
     ShortcutsReset: 'shortcuts:reset',
     ShortcutsSetRecording: 'shortcuts:setRecording',
+    StealthGetInfo: 'stealth:getInfo',
+    StealthRunCaptureTest: 'stealth:runCaptureTest',
     WindowOpenSettings: 'window:openSettings',
     WindowCloseSelf: 'window:closeSelf'
   },
@@ -40,6 +48,9 @@ export const IpcChannels = {
     OverlayStatusChanged: 'overlay:statusChanged',
     OverlayClickThroughChanged: 'overlay:clickThroughChanged',
     OverlayFocusChanged: 'overlay:focusChanged',
+    OverlayStealthMarker: 'overlay:stealthMarker',
+    OverlayToast: 'overlay:toast',
+    SessionStarted: 'session:started',
     ShortcutAction: 'shortcut:action',
     ShortcutsChanged: 'shortcuts:changed'
   }
@@ -53,6 +64,15 @@ export interface IpcInvokeMap {
   'app:getVersion': { request: void; response: { version: string } }
   'app:getInfo': { request: void; response: AppInfo }
   'app:quit': { request: void; response: void }
+  /**
+   * API keys. The renderer can store, check, delete and test keys but never read one:
+   * responses carry only KeyStatus (has key + masked hint) or a test result.
+   */
+  'keys:set': { request: { provider: KeyProvider; key: string }; response: KeyStatus }
+  'keys:has': { request: { provider: KeyProvider }; response: KeyStatus }
+  'keys:delete': { request: { provider: KeyProvider }; response: KeyStatus }
+  /** Makes a minimal real API call with the saved key. */
+  'keys:test': { request: { provider: KeyProvider }; response: KeyTestResult }
   'overlay:hide': { request: void; response: void }
   /** Makes the overlay focusable and focuses it (the Ask box was clicked). */
   'overlay:requestFocus': { request: void; response: { focused: boolean } }
@@ -66,6 +86,9 @@ export interface IpcInvokeMap {
   'shortcuts:reset': { request: void; response: ShortcutsState }
   /** Pauses all global shortcuts while the settings page records a new key combination. */
   'shortcuts:setRecording': { request: { recording: boolean }; response: void }
+  'stealth:getInfo': { request: void; response: StealthInfo }
+  /** Captures the screen with and without the overlay and checks it is invisible. */
+  'stealth:runCaptureTest': { request: void; response: CaptureTestResult }
   'window:openSettings': { request: void; response: void }
   'window:closeSelf': { request: void; response: void }
 }
@@ -79,6 +102,12 @@ export interface IpcEventMap {
   'overlay:clickThroughChanged': { enabled: boolean }
   /** The overlay gained or lost keyboard focus (e.g. the user clicked another app). */
   'overlay:focusChanged': { focused: boolean }
+  /** Fill the overlay with the magenta capture-test marker. */
+  'overlay:stealthMarker': { visible: boolean }
+  /** Show a short message in the overlay toast (e.g. after a tray action). */
+  'overlay:toast': { text: string }
+  /** A new session began: the overlay should clear the previous one. */
+  'session:started': { id: string; startedAt: string }
   /** Sent to the overlay each time a global shortcut fires. */
   'shortcut:action': ShortcutActionEvent
   /** Sent to every window when bindings or registration status change. */

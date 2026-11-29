@@ -5,20 +5,25 @@ export type Platform = 'win32' | 'darwin' | 'linux' | 'other'
 export interface AppInfo {
   name: string
   platform: Platform
+  /** True in the installed app, false when running from source (npm run dev). */
+  packaged: boolean
 }
 
-/** What the assistant is doing right now. Drives the overlay's status dot. */
-export type OverlayStatus = 'idle' | 'listening' | 'thinking'
+/** What the assistant is doing right now. Drives the overlay status dot and the tray icon. */
+export type OverlayStatus = 'idle' | 'listening' | 'thinking' | 'error'
 
 /** User settings persisted by the main process (electron-store). */
 export interface AppSettings {
   /** Exclude the overlay from screen share, recordings and screenshots. */
   stealthMode: boolean
+  /** Start CallPilot (in the tray, overlay hidden) when you sign in to Windows. */
+  launchAtStartup: boolean
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
 export type AppSettingsPatch = { [K in keyof AppSettings]?: AppSettings[K] | undefined }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  stealthMode: true
+  stealthMode: true,
+  launchAtStartup: false
 }

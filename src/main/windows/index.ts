@@ -2,6 +2,7 @@ export { trustedOrigins } from './common'
 export {
   adjustOverlayOpacity,
   createOverlayWindow,
+  getOverlayWindow,
   hideOverlay,
   moveOverlayBy,
   moveOverlayToAdjacentDisplay,

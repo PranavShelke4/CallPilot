@@ -64,10 +64,9 @@ src/
       schemas.ts   zod request schema for every invoke channel
       events.ts    sendEvent(): typed main -> renderer push
       index.ts     All handler registrations
-    shortcuts/   (empty) global shortcuts
-    tray/        (empty) system tray
     audio/       (empty) audio routing
-    providers/   (empty) external service providers. API keys live here only
+    keys/        Encrypted API key storage and key tests
+    providers/   (empty) external service providers
     db/          (empty) local persistence
   preload/     contextBridge only. Exposes window.callpilot = { invoke, on, off }
   renderer/    React UI
@@ -147,6 +146,24 @@ takes focus from the meeting app.
   after resolution or taskbar changes it is pulled back inside the work area.
 - **Status dot:** call `setOverlayStatus("idle" | "listening" | "thinking")` from main.
 
+## System tray
+
+`src/main/tray.ts`. The icon colour follows the app status: grey idle, green listening, amber
+thinking, red error (tooltip shows the status, and the error message if any). Left-click
+shows/hides the overlay. Right-click menu: Show/Hide overlay and Start/Stop listening (with their
+current shortcut), New session, Stealth mode ✓, Launch at startup ✓, Settings, Quit.
+
+- Status, listening and the current session live in `src/main/appState.ts`; the tray, the overlay
+  status dot and the shortcuts all use it. Audio capture itself is not built yet.
+- **Single instance:** launching CallPilot again just shows the running overlay.
+- **Launch at startup** (Settings → General or the tray menu) registers the installed app as a
+  Windows login item; it starts in the tray with the overlay hidden. From source (`npm run dev`)
+  the setting is saved but not registered.
+- Windows 11 may put new tray icons under "Show hidden icons" (^). Drag it onto the taskbar, or
+  turn it on in Settings → Personalization → Taskbar → Other system tray icons.
+- The tray icon is part of the taskbar, so a full-screen share shows it; stealth mode only hides
+  the overlay window.
+
 ## Global shortcuts
 
 Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. They work system-wide.
@@ -173,6 +190,38 @@ Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. The
 - Each press runs its window effect in main and sends `shortcut:action` to the overlay, which
   shows a toast. Assist, screenshot, listening and clear have no feature behind them yet.
 - All shortcuts are unregistered on quit, and while Settings is recording a new combination.
+
+## API keys
+
+Settings → **API keys** stores keys for OpenAI, Anthropic, Google Gemini and Deepgram
+(`src/shared/keys.ts` lists the providers).
+
+- Keys are encrypted with Electron `safeStorage` (DPAPI on Windows) and saved to `keys.json` in
+  the userData folder, not in electron-store. If the OS can't encrypt, saving fails; there is no
+  plaintext fallback.
+- Keys are decrypted only in the main process (`getApiKey()` in `src/main/keys/keystore.ts`). The
+  renderer can only call `keys:set`, `keys:has`, `keys:delete` and `keys:test`; responses carry a
+  masked hint (`sk-...abcd`), never the key. Keys are never logged.
+- **Test** makes one free request with the saved key: the provider's list-models endpoint
+  (Anthropic through the official SDK, list-projects for Deepgram).
+- Keys saved by one Windows user can't be decrypted by another (DPAPI is per user); CallPilot
+  then asks for the key again.
+
+## Stealth test
+
+Settings → **Stealth test** helps verify the overlay really is invisible to screen capture:
+
+- **This computer:** Windows build and whether `WDA_EXCLUDEFROMCAPTURE` is supported (build 19041+).
+- **Capture test:** captures the overlay's screen through `desktopCapturer` (the OS capture path
+  screen-sharing apps use) twice: once with the overlay hidden, once with it shown and filled with
+  magenta. PASS when the overlay's area matches the background; FAIL when magenta or a black box
+  shows up; INCONCLUSIVE when the background itself changed (e.g. a playing video). With stealth
+  mode off the marker is skipped and the test is expected to FAIL. The logic is in
+  `src/main/stealth/analysis.ts`. Don't run it while sharing your screen.
+- **Live view:** a real-time `getDisplayMedia` stream of the same screen. Only the settings page
+  may capture the screen (video only); every other page and any audio request is refused.
+- **Manual checks:** Zoom, Teams, Google Meet, OBS, Snipping Tool, Win+PrtScn and Xbox Game Bar,
+  with steps and a Hidden/Visible result per item (remembered in the settings page).
 
 ## Display scaling check (Windows)
 
