@@ -7,6 +7,7 @@ import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'e
 import { APP_NAME } from '@shared/constants'
 import type { OverlayStatus } from '@shared/types'
 import { getAppState, onAppStateChanged, startNewSession, toggleListening } from './appState'
+import { getMicState, saveDebugRecording, setMicMuted } from './audio'
 import { createLogger } from './logger'
 import { getSettings, updateSettings } from './settings'
 import { getShortcutsState } from './shortcuts'
@@ -73,6 +74,16 @@ function buildMenu(): Menu {
       ...hint('toggleListening'),
       click: () => toggleListening()
     },
+    ...(settings.captureMic
+      ? [
+          {
+            label: 'Mute microphone',
+            type: 'checkbox' as const,
+            checked: getMicState().muted,
+            click: (item: Electron.MenuItem) => void setMicMuted(item.checked)
+          }
+        ]
+      : []),
     { label: 'New session', click: () => startNewSession() },
     { type: 'separator' },
     {
@@ -88,6 +99,20 @@ function buildMenu(): Menu {
       click: (item) => updateSettings({ launchAtStartup: item.checked })
     },
     { type: 'separator' },
+    ...(settings.audioDebugBuffer
+      ? [
+          {
+            label: 'Save last 30 s of audio',
+            click: () => {
+              try {
+                saveDebugRecording()
+              } catch (error) {
+                log.warn('Could not save debug audio', error)
+              }
+            }
+          }
+        ]
+      : []),
     { label: 'Settings…', click: () => openSettingsWindow() },
     { label: `Quit ${APP_NAME}`, click: () => app.quit() }
   ])

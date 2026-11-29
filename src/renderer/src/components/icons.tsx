@@ -45,3 +45,21 @@ export function CloseIcon(props: IconProps) {
     </Icon>
   )
 }
+
+export function MicIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+    </Icon>
+  )
+}
+
+export function MicOffIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12" />
+      <path d="M19 10a7 7 0 0 1-1.02 3.64M5 10a7 7 0 0 0 11.95 4.95M12 17v5M8 22h8M2 2l20 20" />
+    </Icon>
+  )
+}

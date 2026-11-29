@@ -24,7 +24,8 @@ export function updateSettings(patch: AppSettingsPatch): AppSettings {
   const next: AppSettings = { ...previous }
   for (const key of Object.keys(patch) as (keyof AppSettings)[]) {
     const value = patch[key]
-    if (value !== undefined) next[key] = value
+    // null is a real value (e.g. micDeviceId = default device); only undefined means unchanged.
+    if (value !== undefined) (next as Record<keyof AppSettings, unknown>)[key] = value
   }
 
   getSettingsStore().set('settings', next)

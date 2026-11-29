@@ -164,24 +164,36 @@ current shortcut), New session, Stealth mode ✓, Launch at startup ✓, Setting
 - The tray icon is part of the taskbar, so a full-screen share shows it; stealth mode only hides
   the overlay window.
 
-## System audio capture
+## Audio capture
 
-While listening (Ctrl+Shift+L or the tray), CallPilot captures what plays through your speakers,
-i.e. the other people in the meeting.
+While listening (Ctrl+Shift+L or the tray), CallPilot captures two separate streams so the
+transcript can label speakers: **Them** (`system`, what plays through your speakers) and **Me**
+(`mic`, your microphone).
 
-- A hidden **audio worker** window (`src/renderer/audio.html`) calls `getDisplayMedia`; main
-  answers with WASAPI loopback audio (`src/main/displayMedia.ts`). The video track is dropped
-  immediately, and Chromium's mic processing (echo cancellation, noise suppression, auto gain)
-  is turned off so the audio stays raw.
-- An AudioWorklet (`src/renderer/src/audio/pcm-worklet.ts`, DSP in `dsp.ts`) downmixes to mono,
-  resamples to 16 kHz with an anti-aliasing filter, converts to PCM16 and sends 100 ms chunks
-  (1600 samples) to main over `audio:chunk`, with RMS/peak levels for the overlay meter.
-  Subscribe to them in main with `onAudioChunk()` (`src/main/audio/index.ts`).
-- **Recovery** (`src/main/audio/capture.ts`): capture ending, device errors and worker crashes
-  restart automatically with backoff (1s, 2s, 4s ... 30s); switching output device restarts in
-  under a second. After 3 failures in a row the tray and status dot turn red, and it keeps
-  retrying. Panic destroys the worker immediately.
-- **Debug:** `CALLPILOT_AUDIO_DUMP=<folder> npm run dev` writes each capture to a .wav file.
+- A hidden **audio worker** window (`src/renderer/audio.html`) owns both. System audio uses
+  `getDisplayMedia` answered with WASAPI loopback (`src/main/displayMedia.ts`), video dropped, raw
+  (no echo cancellation / noise suppression / auto gain). The mic uses `getUserMedia` with all
+  three on.
+- Each stream runs the same AudioWorklet (`pcm-worklet.ts`, DSP in `dsp.ts`): mono, 16 kHz with an
+  anti-aliasing filter, PCM16, 100 ms chunks (1600 samples) tagged with their source, plus RMS/peak
+  for the overlay meters.
+- **Voice activity detection** (`src/main/audio/vad.ts`): an energy gate with an adaptive threshold
+  (20 dB above the 15th-percentile level of the last 10 s), a 200 ms attack, 800 ms hangover and
+  300 ms pre-roll. It ignores the first 0.5 s (fade-in) and needs 1 s to learn the room, so speech in
+  the first ~1.5 s after starting can be missed. Use `onSpeechChunk()` for speech-to-text (silence
+  removed) or `onAudioChunk()` for everything; on stop, the log reports how much was sent.
+- **Mic controls:** Settings → Audio → "Capture my mic" (default on) and a microphone picker (falls
+  back to the default if the chosen mic is unplugged). The overlay's mic button and the tray mute
+  the mic; muting releases it completely, so nothing is captured.
+- **Recovery** (`src/main/audio/capture.ts`, one controller per stream): failures restart with
+  backoff (1s, 2s, 4s ... 30s), device changes restart in under a second, a worker crash restarts
+  both streams. After 3 failures in a row the tray and status dot turn red; a mic failure never
+  stops system audio. Panic destroys the worker immediately.
+- **Debug:** Settings → Audio → "Keep the last 30 s of audio" holds 30 s of each stream in memory
+  (before voice detection); "Save last 30 s" (also in the tray) writes `logs/audio/system-*.wav` and
+  `mic-*.wav`. `CALLPILOT_AUDIO_DUMP=<folder> npm run dev` writes whole captures.
+- Use headphones if you can: with speakers, the mic can pick up the meeting audio, so the other
+  person's words may also show up as "Me".
 
 ## Global shortcuts
 

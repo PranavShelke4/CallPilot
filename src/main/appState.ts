@@ -38,10 +38,20 @@ function notify(): void {
 /** Failures in a row before the tray and overlay turn red (capture keeps retrying). */
 const FAILURES_BEFORE_ERROR = 3
 
-setCaptureEventListener((event) => {
-  if (!state.listening) return
-  if (event.type === 'capturing' && state.status === 'error') setAppStatus('listening')
+/** Streams currently failing repeatedly; the status stays red until all recover. */
+const failingStreams = new Set<string>()
+
+setCaptureEventListener((source, event) => {
+  if (!state.listening) {
+    failingStreams.clear()
+    return
+  }
+  if (event.type === 'capturing' || event.type === 'stopped') {
+    failingStreams.delete(source)
+    if (failingStreams.size === 0 && state.status === 'error') setAppStatus('listening')
+  }
   if (event.type === 'failed' && event.failures >= FAILURES_BEFORE_ERROR) {
+    failingStreams.add(source)
     setAppStatus('error', `${event.message} Retrying…`)
   }
 })

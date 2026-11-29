@@ -1,12 +1,17 @@
 /**
- * Keeps system-audio capture running while CallPilot is listening.
+ * Keeps one audio stream (system or mic) running while CallPilot is listening.
  *
  * The audio worker reports its status; on failure this schedules a restart with
  * exponential backoff (device changes restart quickly without counting as failures).
  * After STABLE_MS of uninterrupted capture the failure count resets. Electron access
  * goes through the injected WorkerHost, so the restart logic is unit-testable.
  */
-import { CAPTURE_ERROR_MESSAGES, type CaptureErrorCode, type CaptureStatus } from '@shared/audio'
+import {
+  captureErrorMessage,
+  type AudioSource,
+  type CaptureErrorCode,
+  type CaptureState
+} from '@shared/audio'
 import { backoffDelay } from './backoff'
 
 export interface WorkerHost {
@@ -39,18 +44,23 @@ export const STABLE_MS = 20_000
 /** Restart delay after the output device changes. */
 export const DEVICE_CHANGE_RESTART_MS = 750
 
-export class SystemAudioCapture {
+export class AudioCapture {
   private wanted = false
   private failures = 0
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private stableTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
+    readonly source: AudioSource,
     private readonly host: WorkerHost,
     private readonly onEvent: (event: CaptureEvent) => void,
     private readonly log: CaptureLog,
     private readonly random: () => number = Math.random
   ) {}
+
+  private get label(): string {
+    return this.source === 'system' ? 'System audio' : 'Microphone'
+  }
 
   get active(): boolean {
     return this.wanted
@@ -79,13 +89,13 @@ export class SystemAudioCapture {
   }
 
   /** Status reported by the audio worker. */
-  handleStatus(status: CaptureStatus): void {
+  handleStatus(status: CaptureState): void {
     if (status.state === 'capturing') {
       if (!this.wanted) {
         this.host.send('stop') // a start that finished after we stopped
         return
       }
-      this.log.info('System audio capture running')
+      this.log.info(`${this.label} capture running`)
       clearTimeout(this.stableTimer)
       this.stableTimer = setTimeout(() => {
         this.failures = 0
@@ -111,16 +121,16 @@ export class SystemAudioCapture {
     clearTimeout(this.restartTimer)
 
     if (code === 'device-changed') {
-      this.log.info('Audio output device changed; restarting capture')
+      this.log.info(`${this.label}: device changed; restarting capture`)
       this.restartTimer = setTimeout(() => this.launch(), DEVICE_CHANGE_RESTART_MS)
       return
     }
 
     this.failures++
     const retryInMs = backoffDelay(this.failures, this.random)
-    const message = CAPTURE_ERROR_MESSAGES[code]
+    const message = captureErrorMessage(this.source, code)
     this.log.warn(
-      `System audio capture failed (${code}${detail ? `: ${detail}` : ''}); ` +
+      `${this.label} capture failed (${code}${detail ? `: ${detail}` : ''}); ` +
         `retry ${this.failures} in ${Math.round(retryInMs / 100) / 10}s`
     )
     if (code === 'worker-crashed') this.host.destroy()

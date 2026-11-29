@@ -3,7 +3,7 @@ import { backoffDelay, BACKOFF_MAX_MS } from './backoff'
 import {
   DEVICE_CHANGE_RESTART_MS,
   STABLE_MS,
-  SystemAudioCapture,
+  AudioCapture,
   type CaptureEvent,
   type WorkerHost
 } from './capture'
@@ -24,14 +24,14 @@ describe('backoffDelay', () => {
   })
 })
 
-describe('SystemAudioCapture', () => {
+describe('AudioCapture', () => {
   let host: {
     ensure: Mock<WorkerHost['ensure']>
     send: Mock<WorkerHost['send']>
     destroy: Mock<WorkerHost['destroy']>
   }
   let events: CaptureEvent[]
-  let capture: SystemAudioCapture
+  let capture: AudioCapture
   const log = { info: vi.fn(), warn: vi.fn() }
 
   /** Lets the ensure() promise resolve so the queued 'start' is sent. */
@@ -46,7 +46,8 @@ describe('SystemAudioCapture', () => {
       destroy: vi.fn<WorkerHost['destroy']>()
     }
     events = []
-    capture = new SystemAudioCapture(
+    capture = new AudioCapture(
+      'system',
       host,
       (e) => events.push(e),
       log,
@@ -193,5 +194,30 @@ describe('SystemAudioCapture', () => {
     expect(capture.active).toBe(false)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(starts()).toBe(1)
+  })
+})
+
+describe('AudioCapture (mic)', () => {
+  it('uses microphone-specific error messages', async () => {
+    vi.useFakeTimers()
+    const events: CaptureEvent[] = []
+    const host = {
+      ensure: vi.fn<WorkerHost['ensure']>(async () => {}),
+      send: vi.fn<WorkerHost['send']>(),
+      destroy: vi.fn<WorkerHost['destroy']>()
+    }
+    const mic = new AudioCapture('mic', host, (e) => events.push(e), {
+      info: vi.fn(),
+      warn: vi.fn()
+    })
+    mic.start()
+    await vi.advanceTimersByTimeAsync(0)
+    mic.handleStatus({ state: 'failed', code: 'denied' })
+    expect(events.at(-1)).toMatchObject({
+      message: expect.stringMatching(/Privacy & security > Microphone/)
+    })
+    mic.handleStatus({ state: 'failed', code: 'no-audio' })
+    expect(events.at(-1)).toMatchObject({ message: 'No microphone found.' })
+    vi.useRealTimers()
   })
 })

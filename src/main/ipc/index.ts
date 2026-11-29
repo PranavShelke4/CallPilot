@@ -2,7 +2,13 @@ import { app, BrowserWindow } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { Platform } from '@shared/types'
 import { APP_NAME } from '@shared/constants'
-import { handleAudioChunk, handleAudioStatus } from '../audio'
+import {
+  getMicState,
+  handleAudioChunk,
+  handleAudioStatus,
+  saveDebugRecording,
+  setMicMuted
+} from '../audio'
 import { deleteKey, getKeyStatus, setKey, testKey } from '../keys'
 import { getSettings, updateSettings } from '../settings'
 import {
@@ -49,6 +55,12 @@ export function registerIpcHandlers(): void {
     fromAudioWorker(event)
     handleAudioStatus(status)
   })
+
+  registerHandler(ch.AudioGetMicState, () => getMicState())
+
+  registerHandler(ch.AudioSetMicMuted, ({ muted }) => setMicMuted(muted))
+
+  registerHandler(ch.AudioSaveDebugRecording, () => saveDebugRecording())
 
   registerHandler(ch.AppGetVersion, () => ({ version: app.getVersion() }))
 

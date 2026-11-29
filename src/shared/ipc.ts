@@ -14,7 +14,14 @@
  *
  * Keep this file free of runtime dependencies. It is bundled into the sandboxed preload.
  */
-import type { AudioChunk, AudioLevel, CaptureStatus } from './audio'
+import type {
+  AudioChunk,
+  AudioControl,
+  AudioLevel,
+  CaptureStatus,
+  DebugRecordingResult,
+  MicState
+} from './audio'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -25,6 +32,9 @@ export const IpcChannels = {
   invoke: {
     AudioChunk: 'audio:chunk',
     AudioStatus: 'audio:status',
+    AudioGetMicState: 'audio:getMicState',
+    AudioSetMicMuted: 'audio:setMicMuted',
+    AudioSaveDebugRecording: 'audio:saveDebugRecording',
     AppGetVersion: 'app:getVersion',
     AppGetInfo: 'app:getInfo',
     AppQuit: 'app:quit',
@@ -49,6 +59,7 @@ export const IpcChannels = {
   events: {
     AudioControl: 'audio:control',
     AudioLevel: 'audio:level',
+    AudioMicStateChanged: 'audio:micStateChanged',
     SettingsChanged: 'settings:changed',
     OverlayStatusChanged: 'overlay:statusChanged',
     OverlayClickThroughChanged: 'overlay:clickThroughChanged',
@@ -70,6 +81,11 @@ export interface IpcInvokeMap {
   'audio:chunk': { request: AudioChunk; response: void }
   /** Audio worker -> main: capture started, stopped or failed. Audio worker page only. */
   'audio:status': { request: CaptureStatus; response: void }
+  'audio:getMicState': { request: void; response: MicState }
+  /** Mute releases the microphone entirely; unmute reopens it. */
+  'audio:setMicMuted': { request: { muted: boolean }; response: MicState }
+  /** Writes the debug recorder's last 30 s of each stream to WAV files in the logs folder. */
+  'audio:saveDebugRecording': { request: void; response: DebugRecordingResult }
   'app:getVersion': { request: void; response: { version: string } }
   'app:getInfo': { request: void; response: AppInfo }
   'app:quit': { request: void; response: void }
@@ -105,9 +121,11 @@ export interface IpcInvokeMap {
 /** Payloads for main -> renderer push events. */
 export interface IpcEventMap {
   /** Main -> audio worker: start or stop capture. */
-  'audio:control': { command: 'start' | 'stop' }
+  'audio:control': AudioControl
   /** Main -> overlay: audio level every 100 ms while capturing, for the level meter. */
   'audio:level': AudioLevel
+  /** Main -> overlay: mic enabled/muted changed (mute button). */
+  'audio:micStateChanged': MicState
   /** Sent to every window after settings change. */
   'settings:changed': AppSettings
   /** Sent to the overlay when the assistant's status changes. */

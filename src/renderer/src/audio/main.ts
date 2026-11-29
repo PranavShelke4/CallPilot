@@ -1,29 +1,20 @@
 /**
- * Hidden audio worker page: owns system-audio capture.
+ * Hidden audio worker page: owns all audio capture.
  *
- * Main sends `audio:control` start/stop. On start: getDisplayMedia (main answers with
- * WASAPI loopback audio), drop the video track, run the audio through the PCM16
- * worklet, and forward each 100 ms chunk to main with `audio:chunk`. Problems are
- * reported with `audio:status`; main decides when to restart.
+ * Two independent pipelines, one per source:
+ *   - system: getDisplayMedia (main answers with WASAPI loopback), video dropped, raw audio
+ *   - mic: getUserMedia with echo cancellation, noise suppression and auto gain
+ * Each runs its own AudioContext + PCM16 worklet and sends 100 ms chunks to main with
+ * `audio:chunk`, tagged with its source so the transcript can tell "Them" from "Me".
+ * Main sends `audio:control` start/stop per source and decides when to restart.
  */
-import type { CaptureErrorCode, CaptureStatus } from '@shared/audio'
+import type { AudioControl, AudioSource, CaptureErrorCode, CaptureState } from '@shared/audio'
 import type { PcmChunk } from './dsp'
 import workletUrl from './pcm-worklet?worker&url'
 
 const PROCESSOR_NAME = 'callpilot-pcm16' // must match pcm-worklet.ts
 
-let stream: MediaStream | null = null
-let context: AudioContext | null = null
-let seq = 0
-let starting = false
-
 const bridge = () => window.callpilot
-
-function report(status: CaptureStatus): void {
-  void bridge()
-    .invoke('audio:status', status)
-    .catch(() => {})
-}
 
 function codeFor(error: unknown): CaptureErrorCode {
   const name = error instanceof DOMException ? error.name : ''
@@ -33,100 +24,151 @@ function codeFor(error: unknown): CaptureErrorCode {
   return 'unknown'
 }
 
-async function teardown(): Promise<void> {
-  stream?.getTracks().forEach((t) => {
-    t.onended = null
-    t.stop()
-  })
-  stream = null
-  const ctx = context
-  context = null
-  if (ctx && ctx.state !== 'closed') await ctx.close().catch(() => {})
-}
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-async function fail(code: CaptureErrorCode, detail?: string): Promise<void> {
-  await teardown()
-  report({ state: 'failed', code, detail })
-}
+class Pipeline {
+  private stream: MediaStream | null = null
+  private context: AudioContext | null = null
+  private starting = false
+  private seq = 0
+  /** For the mic: the requested device (null = Windows default). */
+  deviceId: string | null = null
 
-async function start(): Promise<void> {
-  if (stream || starting) return
-  starting = true
-  try {
-    let media: MediaStream
+  constructor(
+    readonly source: AudioSource,
+    private readonly acquire: (pipeline: Pipeline) => Promise<MediaStream>
+  ) {}
+
+  get running(): boolean {
+    return this.stream !== null
+  }
+
+  private report(state: CaptureState): void {
+    void bridge()
+      .invoke('audio:status', { ...state, source: this.source })
+      .catch(() => {})
+  }
+
+  private async teardown(): Promise<void> {
+    this.stream?.getTracks().forEach((t) => {
+      t.onended = null
+      t.stop()
+    })
+    this.stream = null
+    const ctx = this.context
+    this.context = null
+    if (ctx && ctx.state !== 'closed') await ctx.close().catch(() => {})
+  }
+
+  async fail(code: CaptureErrorCode, detail?: string): Promise<void> {
+    await this.teardown()
+    this.report({ state: 'failed', code, detail })
+  }
+
+  async start(): Promise<void> {
+    if (this.stream || this.starting) return
+    this.starting = true
     try {
-      media = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        // Raw meeting audio: this voice processing is meant for microphones and would
-        // distort (or cancel parts of) what the other people say.
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      })
-    } catch (error) {
-      return await fail(codeFor(error), error instanceof Error ? error.message : String(error))
-    }
-    stream = media
+      let media: MediaStream
+      try {
+        media = await this.acquire(this)
+      } catch (error) {
+        return await this.fail(codeFor(error), message(error))
+      }
+      this.stream = media
 
+      const track = media.getAudioTracks()[0]
+      if (!track) return await this.fail('no-audio', 'The capture has no audio track')
+      track.onended = () => void this.fail('ended', 'The audio track ended')
+
+      const ctx = new AudioContext({ latencyHint: 'interactive' })
+      this.context = ctx
+      try {
+        await ctx.audioWorklet.addModule(workletUrl)
+      } catch (error) {
+        return await this.fail('worklet-failed', message(error))
+      }
+      const input = ctx.createMediaStreamSource(media)
+      const node = new AudioWorkletNode(ctx, PROCESSOR_NAME, {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1]
+      })
+      this.seq = 0
+      node.port.onmessage = (event: MessageEvent<PcmChunk>) => {
+        const { pcm, rms, peak } = event.data
+        void bridge()
+          .invoke('audio:chunk', {
+            source: this.source,
+            seq: this.seq++,
+            sampleRate: 16_000,
+            pcm,
+            rms,
+            peak,
+            timestamp: Date.now()
+          })
+          .catch(() => {})
+      }
+      // The worklet outputs silence; connecting it to the destination keeps it pulling audio.
+      input.connect(node).connect(ctx.destination)
+      await ctx.resume()
+      this.report({ state: 'capturing' })
+    } finally {
+      this.starting = false
+    }
+  }
+
+  async stop(): Promise<void> {
+    await this.teardown()
+    this.report({ state: 'stopped' })
+  }
+}
+
+const pipelines: Record<AudioSource, Pipeline> = {
+  system: new Pipeline('system', async () => {
+    const media = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      // Raw meeting audio: mic-style processing would distort the other people's voices.
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    })
     // Only the audio is wanted: stop the screen video immediately.
     for (const track of media.getVideoTracks()) {
       track.stop()
       media.removeTrack(track)
     }
-    const track = media.getAudioTracks()[0]
-    if (!track) return await fail('no-audio', 'The capture has no audio track')
-    track.onended = () => void fail('ended', 'The audio track ended')
-
-    const ctx = new AudioContext({ latencyHint: 'interactive' })
-    context = ctx
-    try {
-      await ctx.audioWorklet.addModule(workletUrl)
-    } catch (error) {
-      return await fail('worklet-failed', error instanceof Error ? error.message : String(error))
-    }
-    const source = ctx.createMediaStreamSource(media)
-    const node = new AudioWorkletNode(ctx, PROCESSOR_NAME, {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [1]
+    return media
+  }),
+  mic: new Pipeline('mic', (pipeline) =>
+    navigator.mediaDevices.getUserMedia({
+      audio: {
+        // "ideal": if the chosen mic is unplugged, fall back to the default instead of failing.
+        ...(pipeline.deviceId ? { deviceId: { ideal: pipeline.deviceId } } : {}),
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      }
     })
-    seq = 0
-    node.port.onmessage = (event: MessageEvent<PcmChunk>) => {
-      const { pcm, rms, peak } = event.data
-      void bridge()
-        .invoke('audio:chunk', {
-          source: 'system',
-          seq: seq++,
-          sampleRate: 16_000,
-          pcm,
-          rms,
-          peak,
-          timestamp: Date.now()
-        })
-        .catch(() => {})
-    }
-    // The worklet writes no output (silence); the connection to the destination keeps
-    // the graph pulling audio through it.
-    source.connect(node).connect(ctx.destination)
-    await ctx.resume()
-    report({ state: 'capturing' })
-  } finally {
-    starting = false
-  }
+  )
 }
 
-async function stop(): Promise<void> {
-  await teardown()
-  report({ state: 'stopped' })
-}
-
-// The default output device changed (headset plugged in, speakers switched): the loopback
-// stays on the old device, so ask main to restart onto the new one.
+// A device was added or removed. The system loopback stays on the old output device, and
+// a mic on "default" stays on the old default, so ask main to restart them.
 navigator.mediaDevices.addEventListener('devicechange', () => {
-  if (stream) void fail('device-changed')
+  if (pipelines.system.running) void pipelines.system.fail('device-changed')
+  if (pipelines.mic.running && !pipelines.mic.deviceId) void pipelines.mic.fail('device-changed')
 })
 
-bridge().on('audio:control', ({ command }) => {
-  if (command === 'start') void start()
-  else void stop()
+bridge().on('audio:control', (control: AudioControl) => {
+  const pipeline = pipelines[control.source]
+  if (control.command === 'start') {
+    pipeline.deviceId = control.deviceId ?? null
+    void pipeline.start()
+  } else {
+    void pipeline.stop()
+  }
 })
 
-window.addEventListener('beforeunload', () => void teardown())
+window.addEventListener('beforeunload', () => {
+  void pipelines.system.stop()
+  void pipelines.mic.stop()
+})

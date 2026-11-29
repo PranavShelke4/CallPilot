@@ -5,6 +5,7 @@ import { bridge } from '../lib/bridge'
 import { useOverlayStore } from '../stores/overlay'
 import { AskBox } from './AskBox'
 import { LevelMeter } from './LevelMeter'
+import { MicButton } from './MicButton'
 import { ShortcutToast } from './ShortcutToast'
 import { StatusDot } from './StatusDot'
 import { StealthMarker } from './StealthMarker'
@@ -38,6 +39,8 @@ function BarButton({
 export function OverlayApp() {
   const status = useOverlayStore((s) => s.status)
   const clickThrough = useOverlayStore((s) => s.clickThrough)
+  const mic = useOverlayStore((s) => s.mic)
+  const capturing = status === 'listening' || status === 'error'
   const subscribe = useOverlayStore((s) => s.subscribe)
 
   useEffect(() => subscribe(), [subscribe])
@@ -55,9 +58,11 @@ export function OverlayApp() {
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold tracking-wide">{APP_NAME}</span>
             <StatusDot status={status} />
-            {(status === 'listening' || status === 'error') && <LevelMeter />}
+            {capturing && <LevelMeter source="system" />}
+            {capturing && mic.enabled && !mic.muted && <LevelMeter source="mic" />}
           </div>
           <div className="flex items-center gap-0.5">
+            {mic.enabled && <MicButton muted={mic.muted} />}
             <BarButton label="Hide overlay" onClick={() => void bridge().invoke('overlay:hide')}>
               <HideIcon />
             </BarButton>

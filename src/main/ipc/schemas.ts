@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { IpcInvokeChannel, IpcRequest } from '@shared/ipc'
-import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE } from '@shared/audio'
+import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE, AUDIO_SOURCES } from '@shared/audio'
 import { KEY_PROVIDERS, MAX_KEY_LENGTH } from '@shared/keys'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 
@@ -37,7 +37,7 @@ const shortcutBindingsPatch = z.strictObject(
 
 export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>> } = {
   'audio:chunk': z.strictObject({
-    source: z.literal('system'),
+    source: z.enum(AUDIO_SOURCES),
     seq: z.number().int().nonnegative(),
     sampleRate: z.literal(AUDIO_SAMPLE_RATE),
     pcm: z.instanceof(Int16Array).refine((a) => a.length === AUDIO_CHUNK_SAMPLES, {
@@ -48,14 +48,18 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     timestamp: z.number()
   }),
   'audio:status': z.discriminatedUnion('state', [
-    z.strictObject({ state: z.literal('capturing') }),
-    z.strictObject({ state: z.literal('stopped') }),
+    z.strictObject({ source: z.enum(AUDIO_SOURCES), state: z.literal('capturing') }),
+    z.strictObject({ source: z.enum(AUDIO_SOURCES), state: z.literal('stopped') }),
     z.strictObject({
+      source: z.enum(AUDIO_SOURCES),
       state: z.literal('failed'),
       code: captureErrorCode,
       detail: z.string().max(500).optional()
     })
   ]),
+  'audio:getMicState': z.undefined(),
+  'audio:setMicMuted': z.strictObject({ muted: z.boolean() }),
+  'audio:saveDebugRecording': z.undefined(),
   'app:getVersion': z.undefined(),
   'app:getInfo': z.undefined(),
   'app:quit': z.undefined(),
@@ -76,7 +80,10 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'settings:get': z.undefined(),
   'settings:update': z.strictObject({
     stealthMode: z.boolean().optional(),
-    launchAtStartup: z.boolean().optional()
+    launchAtStartup: z.boolean().optional(),
+    captureMic: z.boolean().optional(),
+    micDeviceId: z.string().max(512).nullable().optional(),
+    audioDebugBuffer: z.boolean().optional()
   }),
   'shortcuts:get': z.undefined(),
   'shortcuts:update': shortcutBindingsPatch,

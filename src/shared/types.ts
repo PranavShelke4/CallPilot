@@ -18,6 +18,12 @@ export interface AppSettings {
   stealthMode: boolean
   /** Start CallPilot (in the tray, overlay hidden) when you sign in to Windows. */
   launchAtStartup: boolean
+  /** Capture your microphone ("Me" in the transcript) while listening. */
+  captureMic: boolean
+  /** Microphone deviceId; null = the Windows default microphone. */
+  micDeviceId: string | null
+  /** Keep the last 30 s of each audio stream in memory so it can be saved for debugging. */
+  audioDebugBuffer: boolean
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -25,5 +31,8 @@ export type AppSettingsPatch = { [K in keyof AppSettings]?: AppSettings[K] | und
 
 export const DEFAULT_SETTINGS: AppSettings = {
   stealthMode: true,
-  launchAtStartup: false
+  launchAtStartup: false,
+  captureMic: true,
+  micDeviceId: null,
+  audioDebugBuffer: false
 }
