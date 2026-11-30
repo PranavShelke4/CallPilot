@@ -10,7 +10,7 @@
  */
 import { broadcast } from '../ipc/streams'
 import { app, type WebContents } from 'electron'
-import type { AudioSource } from '@shared/audio'
+import { AUDIO_SOURCES, type AudioSource } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
 import { STT_PROVIDER_INFO, type SttProviderId, type SttTestResult } from '@shared/stt'
 import type {
@@ -22,6 +22,7 @@ import type {
 import {
   onAudioChunk,
   onSpeechChunk,
+  reportSttReconnecting,
   onVoiceActivity,
   startTestCapture,
   stopTestCapture
@@ -128,6 +129,7 @@ function providerFor(source: AudioSource): SttProvider | null {
   provider.on('final', (f) => manager.handleFinal(speaker, f))
   provider.on('status', (s) => {
     providerStatus.set(source, s.state)
+    reportSttReconnecting(source, s.state === 'reconnecting')
     refreshStatus()
   })
   provider.on('error', (e) => {
@@ -173,6 +175,7 @@ async function stopProviders(): Promise<boolean> {
   const stopping = [...providers.values()].map((p) => p.stop().catch(() => {}))
   providers.clear()
   providerStatus.clear()
+  for (const source of AUDIO_SOURCES) reportSttReconnecting(source, false)
   await Promise.all(stopping)
   if (generation !== runGeneration) return false // restarted meanwhile
   manager.closeAll()
@@ -262,6 +265,18 @@ onSettingsChanged((next, previous) => {
 })
 
 /** New session: clear the transcript. */
+/** Dev only (mock transcript generator): feed text as if a provider had sent it. */
+export function injectTranscript(
+  speaker: 'them' | 'me',
+  kind: 'partial' | 'final',
+  text: string,
+  start: number,
+  end: number
+): void {
+  if (kind === 'partial') manager.handlePartial(speaker, { text, start, end, confidence: 0.95 })
+  else manager.handleFinal(speaker, { text, start, end, confidence: 0.95, endOfUtterance: true })
+}
+
 export function resetTranscript(sessionId: string): void {
   manager.reset(sessionId)
 }

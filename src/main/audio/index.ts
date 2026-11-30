@@ -14,12 +14,14 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import {
   AUDIO_SAMPLE_RATE,
   AUDIO_SOURCES,
   type AudioChunk,
   type AudioSource,
+  type AudioSourceStates,
+  type SourceState,
   type CaptureStatus,
   type DebugRecordingResult,
   type MicState
@@ -55,7 +57,15 @@ interface StreamState {
   dump: WavWriter | null
 }
 
-let micMuted = false
+/** Muted sources capture nothing at all (the device or share is released). */
+const muted: Record<AudioSource, boolean> = { system: false, mic: false }
+/** Capture state per source (from the capture lifecycle). */
+const captureState: Record<AudioSource, CaptureEvent['type'] | 'idle'> = {
+  system: 'idle',
+  mic: 'idle'
+}
+/** Speech-to-text is reconnecting for this source (reported by stt/index.ts). */
+const sttReconnecting: Record<AudioSource, boolean> = { system: false, mic: false }
 let listening = false
 
 // --- worker host -------------------------------------------------------------------
@@ -155,7 +165,9 @@ function makeStream(source: AudioSource): StreamState {
           stream.vad.reset()
           zeroLevel(source)
         }
+        captureState[source] = event.type
         eventListener(source, event)
+        broadcastSourceStates()
       },
       { info: (m) => log.info(m), warn: (m) => log.warn(m) }
     ),
@@ -243,17 +255,22 @@ export function handleAudioStatus(status: CaptureStatus): void {
   streams[source].capture.handleStatus(state)
 }
 
-function micWanted(): boolean {
-  return getSettings().captureMic && !micMuted
+function wanted(source: AudioSource): boolean {
+  if (muted[source]) return false
+  return source === 'mic' ? getSettings().captureMic : true
 }
+const micWanted = () => wanted('mic')
 
 /** Start listening: system audio, plus the mic if enabled and not muted. */
 export function startCapture(): void {
   ensureDebugBuffer()
   listening = true
-  log.info(`Starting capture (mic ${micWanted() ? 'on' : micMuted ? 'muted' : 'off'})`)
-  streams.system.capture.start()
+  log.info(
+    `Starting capture (system ${muted.system ? 'muted' : 'on'}, mic ${micWanted() ? 'on' : muted.mic ? 'muted' : 'off'})`
+  )
+  if (wanted('system')) streams.system.capture.start()
   if (micWanted()) streams.mic.capture.start()
+  broadcastSourceStates()
 }
 
 function stopStream(source: AudioSource): void {
@@ -286,6 +303,7 @@ export function stopCapture(): void {
   listening = false
   log.info('Stopping capture')
   for (const source of AUDIO_SOURCES) stopStream(source)
+  broadcastSourceStates()
 }
 
 /**
@@ -303,34 +321,72 @@ export function pauseAllCapture(): void {
     zeroLevel(source)
   }
   log.info('All audio capture stopped')
+  broadcastSourceStates()
 }
 
 // --- mic state ----------------------------------------------------------------------
 
 export function getMicState(): MicState {
-  return { enabled: getSettings().captureMic, muted: micMuted }
+  return { enabled: getSettings().captureMic, muted: muted.mic }
 }
 
 function broadcastMicState(): void {
   sendToOverlay(IpcChannels.events.AudioMicStateChanged, getMicState())
 }
 
-/** Bring the mic stream in line with listening + setting + mute. */
-function syncMic(): void {
-  const mic = streams.mic.capture
-  if (listening && micWanted() && !mic.active) mic.start()
-  if ((!listening || !micWanted()) && mic.active) stopStream('mic')
+/** Bring a stream in line with listening + setting + mute. */
+function syncSource(source: AudioSource): void {
+  const capture = streams[source].capture
+  if (listening && wanted(source) && !capture.active) capture.start()
+  if ((!listening || !wanted(source)) && capture.active) stopStream(source)
+  if (!capture.active) captureState[source] = 'idle'
+  broadcastSourceStates()
 }
+const syncMic = () => syncSource('mic')
 
 /** Mute releases the microphone completely (nothing captured); unmute reopens it. */
-export function setMicMuted(muted: boolean): MicState {
-  if (micMuted !== muted) {
-    micMuted = muted
-    log.info(`Microphone ${muted ? 'muted' : 'unmuted'}`)
-    syncMic()
-    broadcastMicState()
-  }
+export function setMicMuted(value: boolean): MicState {
+  setSourceMuted('mic', value)
   return getMicState()
+}
+
+/** Mutes or unmutes a source: muted, nothing is captured from it (system audio or mic). */
+export function setSourceMuted(source: AudioSource, value: boolean): AudioSourceStates {
+  if (muted[source] !== value) {
+    muted[source] = value
+    log.info(`${source === 'mic' ? 'Microphone' : 'System audio'} ${value ? 'muted' : 'unmuted'}`)
+    syncSource(source)
+    if (source === 'mic') broadcastMicState()
+  }
+  return getSourceStates()
+}
+
+/** Speech-to-text tells us when a source's connection is reconnecting. */
+export function reportSttReconnecting(source: AudioSource, reconnecting: boolean): void {
+  if (sttReconnecting[source] === reconnecting) return
+  sttReconnecting[source] = reconnecting
+  broadcastSourceStates()
+}
+
+export function getSourceStates(): AudioSourceStates {
+  const stateOf = (source: AudioSource): SourceState => {
+    if (muted[source]) return 'muted'
+    if (!listening || !wanted(source)) return 'off'
+    if (captureState[source] === 'capturing' && !sttReconnecting[source]) return 'capturing'
+    return 'reconnecting' // starting, retrying after a failure, or speech-to-text reconnecting
+  }
+  return { system: stateOf('system'), mic: stateOf('mic') }
+}
+
+let lastSourceStates = ''
+function broadcastSourceStates(): void {
+  const states = getSourceStates()
+  const key = JSON.stringify(states)
+  if (key === lastSourceStates) return
+  lastSourceStates = key
+  for (const win of BrowserWindow.getAllWindows()) {
+    sendEvent(win.webContents, IpcChannels.events.AudioSourcesChanged, states)
+  }
 }
 
 onSettingsChanged((next, previous) => {

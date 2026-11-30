@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ANSWER_HISTORY_LIMIT, type AnswerEntry } from '@shared/assist'
 import { applyAssistEvent, currentIndex, pendingQuestion } from './answers'
 
@@ -9,6 +9,7 @@ const entry = (id: string): AnswerEntry => ({
   state: 'thinking',
   length: 'medium',
   source: 'assist',
+  kind: 'answer',
   createdAt: 0
 })
 
@@ -76,5 +77,31 @@ describe('answer history limit', () => {
     expect(s.entries).toHaveLength(ANSWER_HISTORY_LIMIT)
     expect(s.entries[0]?.id).toBe('a5')
     expect(s.startedCount).toBe(ANSWER_HISTORY_LIMIT + 5)
+  })
+})
+
+describe('token batching', () => {
+  it('applies tokens once per frame, and before any later event', async () => {
+    vi.useFakeTimers()
+    const { useAnswersStore } = await import('./answers')
+    const s = useAnswersStore.getState()
+    s.apply({ type: 'started', entry: entry('t') })
+    s.apply({ type: 'delta', id: 't', text: 'Hel' })
+    s.apply({ type: 'delta', id: 't', text: 'lo' })
+    expect(useAnswersStore.getState().entries.at(-1)?.text).toBe('') // not yet rendered
+    vi.advanceTimersByTime(16)
+    expect(useAnswersStore.getState().entries.at(-1)?.text).toBe('Hello')
+    s.apply({ type: 'delta', id: 't', text: '!' })
+    s.apply({ type: 'state', id: 't', state: 'done' }) // flushes the pending token first
+    expect(useAnswersStore.getState().entries.at(-1)).toMatchObject({
+      text: 'Hello!',
+      state: 'done'
+    })
+    s.apply({ type: 'meta', id: 't', latencyMs: 840, kind: 'deep' })
+    expect(useAnswersStore.getState().entries.at(-1)).toMatchObject({
+      latencyMs: 840,
+      kind: 'deep'
+    })
+    vi.useRealTimers()
   })
 })

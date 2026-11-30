@@ -3,6 +3,7 @@ import { bridge } from '../lib/bridge'
 import { useAppInfoStore } from '../stores/appInfo'
 import { useSettingsStore } from '../stores/settings'
 import { AnswersSection } from './AnswersSection'
+import { StealthSettings } from './StealthSettings'
 import { AccountTab } from './AccountTab'
 import { ApiKeysSection } from './ApiKeysSection'
 import { KnowledgeSection } from './KnowledgeSection'
@@ -116,21 +117,7 @@ export function SettingsApp() {
           <>
             <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
               <h2 className="text-sm font-semibold text-neutral-700">Privacy</h2>
-              <div className="mt-3 flex items-start justify-between gap-6">
-                <label htmlFor="stealth-mode" className="text-sm">
-                  <span className="font-medium">Stealth mode</span>
-                  <span className="mt-0.5 block text-neutral-500">
-                    Hide the overlay from screen sharing, recordings and screenshots. You still see
-                    it on your own screen.
-                  </span>
-                </label>
-                <Toggle
-                  id="stealth-mode"
-                  checked={settings?.stealthMode ?? false}
-                  disabled={!settings}
-                  onChange={(stealthMode) => void updateSettings({ stealthMode })}
-                />
-              </div>
+              <StealthSettings settings={settings} update={updateSettings} Toggle={Toggle} />
               {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
             </section>
 

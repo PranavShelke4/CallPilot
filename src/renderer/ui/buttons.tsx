@@ -18,10 +18,13 @@ export interface PillButtonProps extends ButtonBase {
   /** Pressed / selected look. */
   active?: boolean
   loading?: boolean
+  size?: 'md' | 'lg'
 }
 
-const PILL =
-  'cp-focus inline-flex h-8 items-center gap-2 rounded-pill px-3.5 text-label font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45'
+const PILL_BASE =
+  'cp-focus inline-flex items-center gap-1.5 rounded-pill text-label font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45'
+/** md: 32 px · lg: 40 px (the overlay's top bar). */
+const PILL_SIZE = { md: 'h-8 px-3.5', lg: 'h-10 px-3' } as const
 
 export function PillButton({
   label,
@@ -31,6 +34,7 @@ export function PillButton({
   variant = 'glass',
   active,
   loading,
+  size = 'md',
   className,
   disabled,
   type = 'button',
@@ -43,7 +47,8 @@ export function PillButton({
       aria-busy={loading || undefined}
       disabled={disabled || loading}
       className={cx(
-        PILL,
+        PILL_BASE,
+        PILL_SIZE[size],
         variant === 'accent'
           ? 'bg-accent text-accent-fg hover:brightness-110'
           : cx(
@@ -56,7 +61,9 @@ export function PillButton({
     >
       {loading ? <Spinner size={14} /> : icon}
       <span>{label}</span>
-      {shortcut && <KeyCap shortcut={shortcut} {...(platform ? { platform } : {})} />}
+      {shortcut && (
+        <KeyCap shortcut={shortcut} {...(platform ? { platform } : {})} className="cp-keyhint" />
+      )}
     </button>
   )
 }
@@ -70,6 +77,7 @@ export interface DangerButtonProps extends ButtonBase {
   icon?: ReactNode
   /** Quieter outline style (e.g. "Delete" inside a list). */
   subtle?: boolean
+  size?: 'md' | 'lg'
 }
 
 /** Red pill: End session, delete. */
@@ -79,6 +87,7 @@ export function DangerButton({
   platform,
   icon,
   subtle,
+  size = 'md',
   className,
   type = 'button',
   ...rest
@@ -87,7 +96,8 @@ export function DangerButton({
     <button
       type={type}
       className={cx(
-        PILL,
+        PILL_BASE,
+        PILL_SIZE[size],
         subtle
           ? 'border border-danger/50 bg-glass-strong text-danger hover:bg-danger/15'
           : 'bg-danger text-danger-fg hover:bg-danger-hover',
@@ -119,7 +129,7 @@ export interface IconButtonProps extends ButtonBase {
   /** Small dot in the corner (e.g. mic live, unread). */
   status?: StatusTone
   active?: boolean
-  size?: 'sm' | 'md'
+  size?: 'sm' | 'md' | 'lg'
 }
 
 export function IconButton({
@@ -141,7 +151,7 @@ export function IconButton({
       aria-pressed={active}
       className={cx(
         'cp-focus relative inline-flex items-center justify-center rounded-pill text-fg transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45',
-        size === 'sm' ? 'h-7 w-7' : 'h-8 w-8',
+        size === 'sm' ? 'h-7 w-7' : size === 'lg' ? 'h-10 w-10' : 'h-8 w-8',
         active ? 'bg-hover' : 'bg-transparent',
         className
       )}
@@ -149,7 +159,7 @@ export function IconButton({
     >
       {icon}
       {status && (
-        <span className="absolute top-0.5 right-0.5">
+        <span className="absolute top-1 right-1">
           <StatusDot tone={status} pulse={false} />
         </span>
       )}

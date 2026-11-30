@@ -9,9 +9,18 @@ export {
   releaseOverlayFocus,
   requestOverlayFocus,
   sendToOverlay,
+  getOverlayOpacity,
+  getOverlayWidth,
+  setOverlayCollapsed,
+  setOverlayWidth,
+  setTopBarHover,
+  snapUnderWebcam,
+  setOverlayOpacity,
   setOverlayStatus,
+  setOverlayTall,
+  setSessionLive,
   showOverlay,
   toggleClickThrough,
   toggleOverlayVisibility
-} from './overlayWindow'
+} from './overlay'
 export { openSettingsWindow } from './settingsWindow'

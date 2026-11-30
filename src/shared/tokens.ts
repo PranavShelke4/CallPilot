@@ -140,7 +140,13 @@ export const fontFamily =
 export const fontWeights = { regular: 400, medium: 500, semibold: 600 } as const
 
 /** Overlay font size setting, px (the size of `text-body`; other sizes scale with it). */
-export const OVERLAY_FONT_SIZE = { min: 12, max: 20, default: 14 } as const
+export const OVERLAY_FONT_SIZE = { min: 13, max: 22, default: 14 } as const
+
+/** Teleprompter speed, words per minute (speaking pace is about 150). */
+export const TELEPROMPTER_WPM = { min: 80, max: 260, default: 150, step: 10 } as const
+
+/** Overlay width presets (px). */
+export const OVERLAY_WIDTHS = { compact: 560, normal: 760, wide: 960 } as const
 
 // ---------------------------------------------------------------------------------------------
 // CSS variables

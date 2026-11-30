@@ -33,6 +33,16 @@
 .answer-md > :first-child {
   margin-top: 0;
 }
+/* The answer's first line is the one to say: 1.15x and semi-bold. */
+.answer-md > :first-child::first-line {
+  font-size: 1.15em;
+  font-weight: 600;
+}
+/* Shiki brings its own <pre> with a background; the code block frame provides it. */
+.shiki-block pre {
+  margin: 0;
+  background: transparent !important;
+}
 .answer-md > :last-child {
   margin-bottom: 0;
 }

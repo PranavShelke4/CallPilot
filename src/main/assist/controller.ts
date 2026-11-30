@@ -14,10 +14,12 @@ import {
   ANSWER_HISTORY_LIMIT,
   ASSIST_WINDOW_SECONDS,
   type AnswerEntry,
+  type AnswerKind,
   type AnswerSource,
   type AnswerState,
   type AssistEvent,
-  type LengthAdjust
+  type LengthAdjust,
+  type RegenerateAdjust
 } from '@shared/assist'
 import { ANSWER_LENGTHS, type AnswerLength } from '@shared/answers'
 import { detectCodingKind, type CodingLanguage } from '@shared/coding'
@@ -83,7 +85,14 @@ interface Snapshot {
   action?: ActionTemplate | undefined
   /** Screenshots and files sent with it (kept so Regenerate sends them again). */
   attachments?: Attachment[] | undefined
+  /** Deeper: more detail, trade-offs and an example. */
+  deep?: boolean | undefined
 }
+
+/** Added to the system prompt for Deeper. */
+export const DEEPER_INSTRUCTION =
+  'Go deeper than a normal answer: add the specifics behind each point, the trade-offs, and one concrete example or number. Keep it speakable and well structured.'
+export const DEEPER_MAX_TOKENS = 2500
 
 const ACTIVE: ReadonlySet<AnswerState> = new Set(['thinking', 'streaming'])
 
@@ -159,13 +168,26 @@ export class AssistController {
   }
 
   /** Re-answers entry `id` from the same transcript; null if the length can't step further. */
-  regenerate(id: string, adjust?: LengthAdjust): string | null {
+  regenerate(id: string, adjust?: RegenerateAdjust): string | null {
     const entry = this.entries.find((e) => e.id === id)
     const snapshot = this.snapshots.get(id)
     if (!entry || !snapshot) throw new Error('That answer is no longer in the history')
+    if (adjust === 'deeper') return this.start({ ...snapshot, deep: true }, 'long', 'deeper')
     const length = adjust ? stepLength(entry.length, adjust) : entry.length
     if (!length) return null
-    return this.start(snapshot, length, adjust ?? 'regenerate')
+    return this.start({ ...snapshot, deep: false }, length, adjust ?? 'regenerate')
+  }
+
+  /** Updates an answer's details (latency, kind, rating) and tells the overlay. */
+  setMeta(
+    id: string,
+    meta: { latencyMs?: number; kind?: AnswerKind; rating?: 1 | -1 | undefined }
+  ): AnswerEntry | null {
+    const entry = this.entries.find((e) => e.id === id)
+    if (!entry) return null
+    Object.assign(entry, meta)
+    this.deps.emit({ type: 'meta', id, ...meta })
+    return { ...entry }
   }
 
   stop(): void {
@@ -211,6 +233,7 @@ export class AssistController {
       state: 'thinking',
       length,
       source,
+      kind: source === 'deeper' ? 'deep' : 'answer',
       createdAt: this.deps.now?.() ?? Date.now()
     }
     this.entries.push(entry)
@@ -263,6 +286,12 @@ export class AssistController {
         screenshot: a.screenshot
       }))
     })
+    if (snapshot.deep) {
+      prompt.system += `
+
+${DEEPER_INSTRUCTION}`
+      prompt.maxTokens = Math.max(prompt.maxTokens, DEEPER_MAX_TOKENS)
+    }
     await this.consume(entry, prompt, snapshot.attachments ?? [])
   }
 

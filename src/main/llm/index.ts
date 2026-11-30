@@ -25,6 +25,7 @@ import { OpenAiProvider } from './providers/openai'
 import { LlmService, type AssistRequest, type CompleteRequest } from './service'
 import { LlmError, type LlmProvider } from './types'
 
+import { isMockAnswers, MockLlmProvider } from '../dev/mockAnswers'
 export type { AssistRequest } from './service'
 export { LlmError } from './types'
 
@@ -47,7 +48,11 @@ const clients = new Map<LlmProviderId, { key: string; provider: LlmProvider }>()
 
 const cloudProviders = new Map<LlmProviderId, LlmProvider>()
 
+const mockProvider = new MockLlmProvider()
+
 function providerFor(id: LlmProviderId): LlmProvider | null {
+  // Dev only: canned answers streamed token by token (⋮ > Mock answers).
+  if (isMockAnswers()) return mockProvider
   // CallPilot cloud: the server holds the keys (signing in is checked when it streams).
   if (getSettings().cloudMode === 'cloud') {
     let provider = cloudProviders.get(id)

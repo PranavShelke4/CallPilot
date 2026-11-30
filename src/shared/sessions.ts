@@ -21,6 +21,8 @@ export interface SessionInfo {
   mode: SessionMode
   /** ISO time the session started. */
   startedAt: string
+  /** ISO time the user ended it (End), or null while it's open. */
+  endedAt: string | null
   /** Names of documents attached to this session. */
   documents: string[]
 }

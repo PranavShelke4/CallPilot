@@ -5,7 +5,8 @@
 import os from 'node:os'
 import { screen, type NativeImage } from 'electron'
 import { IpcChannels } from '@shared/ipc'
-import type { CaptureTestResult, StealthInfo } from '@shared/stealth'
+import { effectiveStealth, type CaptureTestResult, type StealthInfo } from '@shared/stealth'
+import { getAppState } from '../appState'
 import { createLogger } from '../logger'
 import { captureExclusionSupport, parseWindowsBuild } from '../platform/windowsBuild'
 import { getSettings } from '../settings'
@@ -35,6 +36,9 @@ export function getStealthInfo(): StealthInfo {
     windowsBuild: process.platform === 'win32' ? parseWindowsBuild(os.release()) : null,
     captureExclusion: support.kind,
     stealthMode: getSettings().stealthMode,
+    stealthUnlocked: getSettings().stealthUnlocked,
+    sessionLive: getAppState().listening,
+    stealthActive: effectiveStealth(getSettings(), getAppState().listening),
     overlayVisible: getOverlayWindow()?.isVisible() ?? false
   }
 }

@@ -6,7 +6,9 @@
  * (`assist:questionDetected`); Assist answers the latest one if it's recent.
  */
 import { broadcast } from '../ipc/streams'
-import { mark } from '../latency'
+import { answerTimings, mark } from '../latency'
+import { saveRating } from './feedback'
+import { isMockAnswers } from '../dev/mockAnswers'
 import { ASSIST_WINDOW_SECONDS, type AssistEvent, type DetectedQuestion } from '@shared/assist'
 import { IpcChannels } from '@shared/ipc'
 import { assist, cancelAssist, completeLlm, LlmError } from '../llm'
@@ -17,7 +19,7 @@ import { getOverlayWindow, sendToOverlay, showOverlay } from '../windows'
 import { profileText, retrieve, wholeDocuments } from '../rag'
 import { currentSession, recordAnswer, recordTranscriptUpdate } from '../sessions'
 import { AUTO_ANSWER_INTERVAL_MS, autoAnswerDecision, RateLimiter } from './autoAnswer'
-import { clearPendingAttachments, takePendingAttachments } from '../attachments'
+import { clearPendingAttachments, queueAttachment, takePendingAttachments } from '../attachments'
 import { ACTION_TEMPLATES, customActionTemplate, screenshotTemplate } from '../llm/promptBuilder'
 import { captureScreenshot } from '../screenshot'
 import { AssistController } from './controller'
@@ -92,12 +94,59 @@ function markAnswer(event: AssistEvent): void {
   if (event.type === 'started') {
     mark('answer_started', session, event.entry.id)
     awaitingFirstToken.add(event.entry.id)
+    if (isMockAnswers()) mockKind(event.entry.id)
   } else if (event.type === 'delta' && awaitingFirstToken.delete(event.id)) {
     mark('first_token', session, event.id)
+    const latencyMs = answerLatency(event.id)
+    if (latencyMs !== null) controller.setMeta(event.id, { latencyMs })
+  } else if (event.type === 'delta' && mockDrafts.has(event.id)) {
+    // Mock: the draft becomes the full answer partway through.
+    const count = (mockDrafts.get(event.id) ?? 0) + 1
+    mockDrafts.set(event.id, count)
+    if (count === 40) {
+      mockDrafts.delete(event.id)
+      controller.setMeta(event.id, { kind: 'answer' })
+    }
   } else if (event.type === 'state' && ['done', 'cancelled', 'error'].includes(event.state)) {
     awaitingFirstToken.delete(event.id)
     mark('answer_done', session, event.id)
   }
+}
+
+/**
+ * The latency badge: from the end of the question (speech-to-text's final text, if it came
+ * just before this answer) or else from the request, to the first token.
+ */
+function answerLatency(id: string): number | null {
+  const t = answerTimings(id)
+  if (!t?.answer_started || !t.first_token) return null
+  const fromQuestion =
+    t.question_final !== undefined && t.answer_started - t.question_final < 15_000
+      ? t.question_final
+      : t.answer_started
+  return Math.round(t.first_token - fromQuestion)
+}
+
+/** Dev mock: shows every source tag (Bank, Draft → Answer, Answer). */
+let mockCount = 0
+const mockDrafts = new Map<string, number>()
+function mockKind(id: string): void {
+  const entry = controller.history().find((e) => e.id === id)
+  if (!entry || entry.kind === 'deep') return
+  const n = mockCount++ % 3
+  if (n === 0) controller.setMeta(id, { kind: 'bank' })
+  else if (n === 1) {
+    controller.setMeta(id, { kind: 'draft' })
+    mockDrafts.set(id, 0)
+  }
+}
+
+/** 👍 / 👎 an answer: saved for the voice profile and shown on the answer. */
+export function rateAnswer(id: string, rating: 1 | -1 | null): void {
+  const entry = controller.history().find((e) => e.id === id)
+  if (!entry) throw new Error('That answer is no longer in the history')
+  saveRating({ id, question: entry.question ?? entry.action ?? '', answer: entry.text }, rating)
+  controller.setMeta(id, { rating: rating ?? undefined })
 }
 
 /** Saves a finished answer to the session history (best effort). */
@@ -153,8 +202,9 @@ const controller = new AssistController({
   emit: (event) => {
     if (event.type === 'state' && event.state === 'error') log.warn(`Answer failed: ${event.error}`)
     if (event.type === 'state' && event.state === 'done') saveAnswer(event.id)
-    markAnswer(event)
+    // The overlay gets the event first, then any details it triggers (latency, kind).
     broadcast('assist', event)
+    markAnswer(event)
   },
   detectedQuestion: recentDetectedQuestion,
   retrieve: (query) => retrieve(query),
@@ -201,7 +251,22 @@ export async function runScreenshot(): Promise<string | null> {
   return controller.runAction(template, [screenshot, ...takePendingAttachments()], 'screenshot')
 }
 
-export function regenerateAnswer(id: string, adjust?: 'shorter' | 'longer'): string | null {
+/**
+ * Multi-screenshot: captures a screenshot and adds it to the pending attachments without
+ * answering. The next request (e.g. Screenshot + answer) sends them all. Returns how many are
+ * queued, or null if the capture was cancelled.
+ */
+export async function queueScreenshot(): Promise<number | null> {
+  const screenshot = await captureScreenshot()
+  if (!screenshot) return null
+  if (!getOverlayWindow()?.isVisible()) showOverlay()
+  return queueAttachment(screenshot)
+}
+
+export function regenerateAnswer(
+  id: string,
+  adjust?: 'shorter' | 'longer' | 'deeper'
+): string | null {
   return controller.regenerate(id, adjust)
 }
 

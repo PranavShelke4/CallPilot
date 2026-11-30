@@ -17,6 +17,13 @@ export type AnswerSource =
   | 'regenerate'
   | 'shorter'
   | 'longer'
+  | 'deeper'
+
+/**
+ * Where the answer came from (the footer's source tag): a prepared answer from the bank, a
+ * quick draft (shown dimmed until the full answer replaces it), a normal answer, or a deeper one.
+ */
+export type AnswerKind = 'bank' | 'draft' | 'answer' | 'deep'
 
 export interface AnswerEntry {
   id: string
@@ -34,7 +41,12 @@ export interface AnswerEntry {
   /** Length setting used for this answer (Shorter/Longer step from it). */
   length: AnswerLength
   source: AnswerSource
+  kind: AnswerKind
   createdAt: number
+  /** Question end (or request) to first token, ms. */
+  latencyMs?: number | undefined
+  /** 👍 1 / 👎 -1 (saved for the voice profile). */
+  rating?: 1 | -1 | undefined
 }
 
 /** `assist:event` payload (main -> overlay). */
@@ -42,10 +54,20 @@ export type AssistEvent =
   | { type: 'started'; entry: AnswerEntry }
   | { type: 'delta'; id: string; text: string }
   | { type: 'state'; id: string; state: AnswerState; error?: string | undefined }
+  /** Details that arrive after the start: latency at the first token, a draft becoming final. */
+  | {
+      type: 'meta'
+      id: string
+      latencyMs?: number | undefined
+      kind?: AnswerKind | undefined
+      rating?: 1 | -1 | undefined
+    }
   /** A new session started: the history is empty. */
   | { type: 'reset' }
 
 export type LengthAdjust = 'shorter' | 'longer'
+/** Regenerate variants: a length step, or Deeper (more detail, trade-offs, an example). */
+export type RegenerateAdjust = LengthAdjust | 'deeper'
 
 /** `assist:questionDetected` payload: a question Them asked (see questionDetector.ts). */
 export interface DetectedQuestion {

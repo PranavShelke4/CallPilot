@@ -16,7 +16,7 @@ describe('design tokens', () => {
   it('scales type with the overlay font size, within limits', () => {
     expect(fontScale(14)).toBe(1)
     expect(fontScale(16)).toBeCloseTo(1.143, 3)
-    expect(fontScale(40)).toBeCloseTo(20 / 14, 3)
-    expect(fontScale(4)).toBeCloseTo(12 / 14, 3)
+    expect(fontScale(40)).toBeCloseTo(22 / 14, 3)
+    expect(fontScale(4)).toBeCloseTo(13 / 14, 3)
   })
 })

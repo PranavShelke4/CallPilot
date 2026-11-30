@@ -16,7 +16,7 @@ import {
 import { ANSWER_FORMATS, ANSWER_LENGTHS, ANSWER_TONES, SESSION_MODES } from '@shared/answers'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 import { STREAM_NAMES, type StreamName } from '@shared/streams'
-import { OVERLAY_FONT_SIZE } from '@shared/tokens'
+import { OVERLAY_FONT_SIZE, TELEPROMPTER_WPM } from '@shared/tokens'
 
 /** A document as a file (bytes) or pasted text. */
 const documentInput = z
@@ -87,6 +87,8 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     })
   ]),
   'audio:getMicState': z.undefined(),
+  'audio:getSources': z.undefined(),
+  'audio:setMuted': z.strictObject({ source: z.enum(AUDIO_SOURCES), muted: z.boolean() }),
   'audio:setMicMuted': z.strictObject({ muted: z.boolean() }),
   'audio:saveDebugRecording': z.undefined(),
   'app:getVersion': z.undefined(),
@@ -109,6 +111,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'settings:get': z.undefined(),
   'settings:update': z.strictObject({
     stealthMode: z.boolean().optional(),
+    stealthUnlocked: z.boolean().optional(),
     launchAtStartup: z.boolean().optional(),
     captureMic: z.boolean().optional(),
     micDeviceId: z.string().max(512).nullable().optional(),
@@ -150,6 +153,12 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
       .optional(),
     autoDeleteDays: z.number().int().min(0).max(3650).optional(),
     theme: z.enum(['system', 'dark', 'light']).optional(),
+    teleprompterWpm: z
+      .number()
+      .int()
+      .min(TELEPROMPTER_WPM.min)
+      .max(TELEPROMPTER_WPM.max)
+      .optional(),
     overlayFontSize: z
       .number()
       .int()
@@ -192,7 +201,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'assist:stop': z.undefined(),
   'assist:regenerate': z.strictObject({
     id: z.uuid(),
-    adjust: z.enum(['shorter', 'longer']).optional()
+    adjust: z.enum(['shorter', 'longer', 'deeper']).optional()
   }),
   'assist:getHistory': z.undefined(),
   'assist:runAction': z.strictObject({ id: z.string().max(60) }),
@@ -267,5 +276,24 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'stealth:runCaptureTest': z.undefined(),
   'window:openSettings': z.undefined(),
   'window:openGallery': z.undefined(),
+  'overlay:setCollapsed': z.strictObject({ collapsed: z.boolean() }),
+  'overlay:getOpacity': z.undefined(),
+  'overlay:setOpacity': z.strictObject({ opacity: z.number().min(0).max(1) }),
+  'screenshot:capture': z.undefined(),
+  'listening:get': z.undefined(),
+  'dev:mockTranscript': z.strictObject({ on: z.boolean() }),
+  'dev:mockTranscriptGet': z.undefined(),
+  'dev:mockAnswers': z.strictObject({ on: z.boolean() }),
+  'dev:mockAnswersGet': z.undefined(),
+  'assist:rate': z.strictObject({
+    id: z.string().min(1).max(100),
+    rating: z.union([z.literal(1), z.literal(-1), z.null()])
+  }),
+  'overlay:setTall': z.strictObject({ tall: z.boolean() }),
+  'overlay:setWidth': z.strictObject({ width: z.number().int().min(400).max(2000) }),
+  'overlay:getWidth': z.undefined(),
+  'overlay:snapUnderWebcam': z.undefined(),
+  'overlay:topBarHover': z.strictObject({ hover: z.boolean() }),
+  'listening:set': z.strictObject({ listening: z.boolean() }),
   'window:closeSelf': z.undefined()
 }

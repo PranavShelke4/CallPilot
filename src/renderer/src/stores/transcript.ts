@@ -24,6 +24,9 @@ function upsert(segments: TranscriptSegment[], segment: TranscriptSegment): Tran
   return [...segments.slice(0, i), segment, ...segments.slice(i)]
 }
 
+let subscribers = 0
+let unsubscribeAll: (() => void)[] = []
+
 export const useTranscriptStore = create<TranscriptState>()((set, get) => ({
   segments: [],
   status: { state: 'off', reason: 'not-listening' },
@@ -33,17 +36,29 @@ export const useTranscriptStore = create<TranscriptState>()((set, get) => ({
       set({ segments: get().segments.filter((s) => s.id !== update.id) })
     else set({ segments: upsert(get().segments, update.segment) })
   },
+  // Shared by every component that shows the transcript: listeners are created once and
+  // removed when the last subscriber leaves.
   subscribe: () => {
-    void bridge()
-      .invoke('transcript:get')
-      .then(({ segments, status }) => set({ segments, status }))
-      .catch(() => {})
-    const offs = [
-      bridge()
-        .stream('transcript')
-        .onMessage((update) => get().apply(update)),
-      bridge().on('transcript:status', (status) => set({ status }))
-    ]
-    return () => offs.forEach((off) => off())
+    if (subscribers++ === 0) {
+      void bridge()
+        .invoke('transcript:get')
+        .then(({ segments, status }) => set({ segments, status }))
+        .catch(() => {})
+      unsubscribeAll = [
+        bridge()
+          .stream('transcript')
+          .onMessage((update) => get().apply(update)),
+        bridge().on('transcript:status', (status) => set({ status }))
+      ]
+    }
+    let done = false
+    return () => {
+      if (done) return
+      done = true
+      if (--subscribers === 0) {
+        for (const off of unsubscribeAll) off()
+        unsubscribeAll = []
+      }
+    }
   }
 }))

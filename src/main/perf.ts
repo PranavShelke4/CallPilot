@@ -6,7 +6,15 @@
  * sample CPU, memory and IPC rates and to start/stop listening. Packaged builds never install
  * it.
  */
-import { app } from 'electron'
+import { app, screen } from 'electron'
+import {
+  getOverlayWindow,
+  moveOverlayBy,
+  setOverlayCollapsed,
+  setOverlayTall,
+  setOverlayWidth,
+  snapUnderWebcam
+} from './windows'
 import { setListening } from './appState'
 import { latencySummary } from './latency'
 import { prepareAudioWorker } from './audio'
@@ -121,6 +129,28 @@ export function installPerfHooks(): void {
     openAudioWorker: () => prepareAudioWorker(),
     /** Latency marks per answer (src/main/latency.ts). */
     latency: () => latencySummary(),
+    /** Overlay geometry checks (scripts/windows/dpi-check.mjs): no key presses needed. */
+    overlay: {
+      bounds: () => {
+        const win = getOverlayWindow()
+        if (!win) return null
+        const dip = win.getBounds()
+        const display = screen.getDisplayMatching(dip)
+        return {
+          dip,
+          px: process.platform === 'win32' ? screen.dipToScreenRect(win, dip) : dip,
+          workArea: display.workArea,
+          scale: display.scaleFactor
+        }
+      },
+      moveBy: (dx: number, dy: number) => moveOverlayBy(dx, dy),
+      collapse: (on: boolean) => setOverlayCollapsed(on),
+      tall: (on: boolean) => setOverlayTall(on),
+      width: (w: number) => setOverlayWidth(w),
+      snapUnderWebcam: () => snapUnderWebcam()
+    },
+    /** A normal quit (saves the overlay's bounds). */
+    quit: () => app.quit(),
     cores
   }
   log.warn('Performance hooks installed (CALLPILOT_PERF=1)')

@@ -8,21 +8,31 @@
 
 export const SHORTCUT_ACTIONS = [
   'assist',
-  'toggleOverlay',
   'screenshot',
-  'toggleClickThrough',
+  'chat',
+  'toggleOverlay',
+  'answerPrev',
+  'answerNext',
+  'scrollAnswerUp',
+  'scrollAnswerDown',
+  'expandAnswer',
+  'deeperAnswer',
+  'clearLive',
+  'clearAnswer',
   'toggleListening',
+  'toggleMic',
+  'toggleClickThrough',
+  'queueScreenshot',
   'moveUp',
   'moveDown',
   'moveLeft',
   'moveRight',
-  'prevDisplay',
-  'nextDisplay',
   'opacityUp',
   'opacityDown',
-  'clearAnswer',
-  'copyAnswer',
-  'panic'
+  'panic',
+  'prevDisplay',
+  'nextDisplay',
+  'copyAnswer'
 ] as const
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number]
@@ -31,42 +41,64 @@ export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number]
 export type ShortcutBindings = Record<ShortcutAction, string | null>
 export type ShortcutBindingsPatch = { [A in ShortcutAction]?: string | null | undefined }
 
+/** Windows defaults (CommandOrControl is Cmd on macOS). */
 export const DEFAULT_SHORTCUTS: ShortcutBindings = {
   assist: 'CommandOrControl+Enter',
+  screenshot: 'CommandOrControl+Shift+Enter',
+  chat: 'CommandOrControl+Shift+Space',
   toggleOverlay: 'CommandOrControl+\\',
-  screenshot: 'CommandOrControl+Shift+S',
-  toggleClickThrough: 'CommandOrControl+Shift+M',
+  answerPrev: 'CommandOrControl+Alt+Left',
+  answerNext: 'CommandOrControl+Alt+Right',
+  scrollAnswerUp: 'CommandOrControl+Alt+Up',
+  scrollAnswerDown: 'CommandOrControl+Alt+Down',
+  expandAnswer: 'CommandOrControl+Shift+E',
+  deeperAnswer: 'CommandOrControl+Shift+D',
+  clearLive: 'CommandOrControl+Shift+Backspace',
+  clearAnswer: 'CommandOrControl+Alt+Backspace',
   toggleListening: 'CommandOrControl+Shift+L',
-  moveUp: 'CommandOrControl+Up',
-  moveDown: 'CommandOrControl+Down',
-  moveLeft: 'CommandOrControl+Left',
-  moveRight: 'CommandOrControl+Right',
-  prevDisplay: 'CommandOrControl+Alt+Left',
-  nextDisplay: 'CommandOrControl+Alt+Right',
-  opacityUp: 'CommandOrControl+Shift+Up',
-  opacityDown: 'CommandOrControl+Shift+Down',
-  clearAnswer: 'CommandOrControl+Shift+K',
-  copyAnswer: 'CommandOrControl+Shift+C',
-  panic: 'CommandOrControl+Shift+Q'
+  toggleMic: 'CommandOrControl+Shift+M',
+  toggleClickThrough: 'CommandOrControl+Shift+T',
+  queueScreenshot: 'CommandOrControl+Shift+S',
+  moveUp: 'CommandOrControl+Alt+Shift+Up',
+  moveDown: 'CommandOrControl+Alt+Shift+Down',
+  moveLeft: 'CommandOrControl+Alt+Shift+Left',
+  moveRight: 'CommandOrControl+Alt+Shift+Right',
+  opacityUp: 'CommandOrControl+Shift+=',
+  opacityDown: 'CommandOrControl+Shift+-',
+  panic: 'CommandOrControl+Shift+Q',
+  // Off by default (the move shortcuts cross onto other monitors); can be set in Settings.
+  prevDisplay: null,
+  nextDisplay: null,
+  copyAnswer: null
 }
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
-  assist: 'Assist',
+  assist: 'Answer now',
+  screenshot: 'Screenshot + answer',
+  chat: 'Chat (focus input)',
   toggleOverlay: 'Show / hide overlay',
-  screenshot: 'Screenshot and ask',
-  toggleClickThrough: 'Click-through mode',
-  toggleListening: 'Start / stop listening',
+  answerPrev: 'Previous answer',
+  answerNext: 'Next answer',
+  scrollAnswerUp: 'Scroll answer up',
+  scrollAnswerDown: 'Scroll answer down',
+  expandAnswer: 'Expand answer',
+  deeperAnswer: 'Deeper answer',
+  clearLive: 'Clear live transcript',
+  clearAnswer: 'Clear answer',
+  toggleListening: 'Start / pause listening',
+  toggleMic: 'Mute / unmute mic',
+  toggleClickThrough: 'Click-through',
+  queueScreenshot: 'Add screenshot to queue',
   moveUp: 'Move overlay up',
   moveDown: 'Move overlay down',
   moveLeft: 'Move overlay left',
   moveRight: 'Move overlay right',
+  opacityUp: 'Opacity up',
+  opacityDown: 'Opacity down',
+  panic: 'PANIC: hide everything and stop capture',
   prevDisplay: 'Move to previous display',
   nextDisplay: 'Move to next display',
-  opacityUp: 'Increase opacity',
-  opacityDown: 'Decrease opacity',
-  clearAnswer: 'Clear answer',
-  copyAnswer: 'Copy answer',
-  panic: 'Panic'
+  copyAnswer: 'Copy answer'
 }
 
 /** Payload of the `shortcut:action` event. `detail` is extra toast text, e.g. "70%". */
@@ -160,6 +192,36 @@ function normaliseKey(token: string): string | null {
   return null
 }
 
+/**
+ * Combos people use while typing or switching windows (word jumps and deletes, select by word,
+ * copy/paste/undo, tab and window switching). A global shortcut on one of these would steal it
+ * from every app, so they can't be bound. Canonical form (see parseAccelerator).
+ */
+export const TYPING_COMBOS: ReadonlySet<string> = new Set([
+  // Word delete (Ctrl/Alt + Backspace/Delete) and word / line moves, with or without Shift
+  // to select.
+  ...['Backspace', 'Delete'].flatMap((k) => [`Ctrl+${k}`, `Cmd+${k}`, `Alt+${k}`]),
+  ...['Left', 'Right', 'Up', 'Down', 'Home', 'End'].flatMap((k) => [
+    `Ctrl+${k}`,
+    `Ctrl+Shift+${k}`,
+    `Cmd+${k}`,
+    `Cmd+Shift+${k}`,
+    `Alt+${k}`,
+    `Alt+Shift+${k}`
+  ]),
+  ...['A', 'C', 'V', 'X', 'Z', 'Y', 'F', 'S', 'P', 'N', 'T', 'W', 'R', 'Tab'].flatMap((k) => [
+    `Ctrl+${k}`,
+    `Cmd+${k}`
+  ]),
+  'Ctrl+Shift+Z',
+  'Cmd+Shift+Z',
+  'Ctrl+Shift+Tab',
+  'Alt+Tab',
+  'Alt+F4',
+  'Cmd+Tab',
+  'Cmd+Q'
+])
+
 export type ParsedAccelerator =
   { ok: true; modifiers: Modifier[]; key: string; canonical: string } | { ok: false; error: string }
 
@@ -200,7 +262,14 @@ export function parseAccelerator(
   if (!ordered.some((m) => m !== 'Shift')) {
     return { ok: false, error: 'Global shortcuts need Ctrl, Alt, Cmd or Super' }
   }
-  return { ok: true, modifiers: ordered, key, canonical: [...ordered, key].join('+') }
+  const canonical = [...ordered, key].join('+')
+  if (TYPING_COMBOS.has(canonical)) {
+    return {
+      ok: false,
+      error: `${canonical} is used while typing (editing text or switching apps); pick another`
+    }
+  }
+  return { ok: true, modifiers: ordered, key, canonical }
 }
 
 /** Human-readable form for the UI, e.g. "Ctrl+Shift+S". */

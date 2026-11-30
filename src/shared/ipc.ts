@@ -14,7 +14,14 @@
  *
  * Keep this file free of runtime dependencies. It is bundled into the sandboxed preload.
  */
-import type { AudioControl, CaptureStatus, DebugRecordingResult, MicState } from './audio'
+import type {
+  AudioControl,
+  AudioSource,
+  AudioSourceStates,
+  CaptureStatus,
+  DebugRecordingResult,
+  MicState
+} from './audio'
 import type { TranscriptSegment, TranscriptionStatus } from './transcript'
 import type { SttTestProgress, SttTestResult } from './stt'
 import type { AttachmentInfo, ScreenRect } from './attachments'
@@ -30,7 +37,7 @@ import type {
 import type { DocumentInput, KnowledgeInfo } from './knowledge'
 import type { AccountResponse, CheckoutBody, CloudState, HeartbeatResponse } from './cloud'
 import type { LlmModelList, LlmProviderId, LlmUsageEntry } from './llmModels'
-import type { AnswerEntry, DetectedQuestion, LengthAdjust } from './assist'
+import type { AnswerEntry, DetectedQuestion, RegenerateAdjust } from './assist'
 import type { RendererStream, StreamName } from './streams'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
@@ -44,6 +51,8 @@ export const IpcChannels = {
     AudioStatus: 'audio:status',
     AudioGetMicState: 'audio:getMicState',
     AudioSetMicMuted: 'audio:setMicMuted',
+    AudioGetSources: 'audio:getSources',
+    AudioSetMuted: 'audio:setMuted',
     AudioSaveDebugRecording: 'audio:saveDebugRecording',
     AppGetVersion: 'app:getVersion',
     AppGetInfo: 'app:getInfo',
@@ -102,11 +111,29 @@ export const IpcChannels = {
     StealthRunCaptureTest: 'stealth:runCaptureTest',
     WindowOpenSettings: 'window:openSettings',
     WindowOpenGallery: 'window:openGallery',
+    OverlaySetCollapsed: 'overlay:setCollapsed',
+    OverlayGetOpacity: 'overlay:getOpacity',
+    OverlaySetOpacity: 'overlay:setOpacity',
+    ScreenshotCapture: 'screenshot:capture',
+    ListeningGet: 'listening:get',
+    ListeningSet: 'listening:set',
+    DevMockTranscript: 'dev:mockTranscript',
+    DevMockTranscriptGet: 'dev:mockTranscriptGet',
+    DevMockAnswers: 'dev:mockAnswers',
+    DevMockAnswersGet: 'dev:mockAnswersGet',
+    AssistRate: 'assist:rate',
+    OverlaySetTall: 'overlay:setTall',
+    OverlaySetWidth: 'overlay:setWidth',
+    OverlayGetWidth: 'overlay:getWidth',
+    OverlaySnapUnderWebcam: 'overlay:snapUnderWebcam',
+    OverlayTopBarHover: 'overlay:topBarHover',
     WindowCloseSelf: 'window:closeSelf'
   },
   events: {
     AudioControl: 'audio:control',
     AudioMicStateChanged: 'audio:micStateChanged',
+    AudioSourcesChanged: 'audio:sourcesChanged',
+    ListeningChanged: 'listening:changed',
     SettingsChanged: 'settings:changed',
     OverlayStatusChanged: 'overlay:statusChanged',
     OverlayClickThroughChanged: 'overlay:clickThroughChanged',
@@ -137,6 +164,13 @@ export interface IpcInvokeMap {
   /** Audio worker -> main: capture started, stopped or failed. Audio worker page only. */
   'audio:status': { request: CaptureStatus; response: void }
   'audio:getMicState': { request: void; response: MicState }
+  /** Per-source state for the overlay's source buttons (capturing / reconnecting / muted / off). */
+  'audio:getSources': { request: void; response: AudioSourceStates }
+  /** Mute or unmute system audio or the mic. */
+  'audio:setMuted': {
+    request: { source: AudioSource; muted: boolean }
+    response: AudioSourceStates
+  }
   /** Mute releases the microphone entirely; unmute reopens it. */
   'audio:setMicMuted': { request: { muted: boolean }; response: MicState }
   /** Writes the debug recorder's last 30 s of each stream to WAV files in the logs folder. */
@@ -186,7 +220,7 @@ export interface IpcInvokeMap {
   'assist:stop': { request: void; response: void }
   /** Re-answers from the same transcript snapshot; id null if the length can't step further. */
   'assist:regenerate': {
-    request: { id: string; adjust?: LengthAdjust | undefined }
+    request: { id: string; adjust?: RegenerateAdjust | undefined }
     response: { id: string | null }
   }
   /** Runs a quick action by id (the built-in "ask" is handled by the overlay). */
@@ -250,6 +284,33 @@ export interface IpcInvokeMap {
   'window:openSettings': { request: void; response: void }
   /** Dev only: opens the component gallery (fails in packaged builds). */
   'window:openGallery': { request: void; response: void }
+  /** Collapse the overlay to its top bar (true) or expand it. Returns the new state. */
+  'overlay:setCollapsed': { request: { collapsed: boolean }; response: boolean }
+  'overlay:getOpacity': { request: void; response: number }
+  /** Sets the overlay's opacity (0.3 to 1). Returns the value applied. */
+  'overlay:setOpacity': { request: { opacity: number }; response: number }
+  /** Same as the Screenshot shortcut: capture (region or screen) and ask about it. */
+  'screenshot:capture': { request: void; response: void }
+  'listening:get': { request: void; response: boolean }
+  /** Dev only: start / stop the mock conversation (fails in packaged builds). */
+  'dev:mockTranscript': { request: { on: boolean }; response: boolean }
+  'dev:mockTranscriptGet': { request: void; response: boolean }
+  /** Dev only: canned answers streamed token by token instead of the AI provider. */
+  'dev:mockAnswers': { request: { on: boolean }; response: boolean }
+  'dev:mockAnswersGet': { request: void; response: boolean }
+  /** 👍 (1) / 👎 (-1) / none (null) on an answer, saved for the voice profile. */
+  'assist:rate': { request: { id: string; rating: 1 | -1 | null }; response: void }
+  /** Pop-out: the overlay grows to 70% of the screen height (true) or back. */
+  'overlay:setTall': { request: { tall: boolean }; response: boolean }
+  /** Width presets (Compact 560 / Normal 760 / Wide 960). Returns the width applied. */
+  'overlay:setWidth': { request: { width: number }; response: number }
+  'overlay:getWidth': { request: void; response: number }
+  /** Top-centre of the screen with the camera, so your eyes stay near the lens. */
+  'overlay:snapUnderWebcam': { request: void; response: void }
+  /** Click-through: the pointer entered / left the top bar (it stays clickable). */
+  'overlay:topBarHover': { request: { hover: boolean }; response: void }
+  /** Start / pause (false) / resume listening. Starting after End opens a new session. */
+  'listening:set': { request: { listening: boolean }; response: boolean }
   'window:closeSelf': { request: void; response: void }
 }
 
@@ -259,6 +320,10 @@ export interface IpcEventMap {
   'audio:control': AudioControl
   /** Main -> overlay: mic enabled/muted changed (mute button). */
   'audio:micStateChanged': MicState
+  /** Main -> windows: a source started, stopped, was muted or is reconnecting. */
+  'audio:sourcesChanged': AudioSourceStates
+  /** Main -> windows: listening started, paused or stopped. */
+  'listening:changed': { listening: boolean }
   /** Sent to every window after settings change. */
   'settings:changed': AppSettings
   /** Sent to the overlay when the assistant's status changes. */

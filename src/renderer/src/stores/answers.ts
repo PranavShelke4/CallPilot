@@ -35,6 +35,9 @@ interface AnswersState {
   setAttachError: (message: string | null) => void
   setAutoAnswer: (on: boolean) => void
   apply: (event: AssistEvent) => void
+  /** Clear (Ctrl+Alt+Backspace): hides the answer until the next one (history is kept). */
+  cleared: boolean
+  clear: () => void
   view: (index: number | null) => void
   step: (delta: -1 | 1) => void
   /** Loads the history from main and follows assist events. Returns an unsubscribe function. */
@@ -86,6 +89,22 @@ export function applyAssistEvent(
           e.id === event.id ? { ...e, state: event.state, error: event.error } : e
         )
       }
+    case 'meta': {
+      const { id, latencyMs, kind, rating } = event
+      return {
+        ...state,
+        entries: state.entries.map((e) =>
+          e.id === id
+            ? {
+                ...e,
+                ...(latencyMs !== undefined ? { latencyMs } : {}),
+                ...(kind ? { kind } : {}),
+                ...('rating' in event ? { rating } : {})
+              }
+            : e
+        )
+      }
+    }
     case 'reset':
       return { entries: [], viewIndex: null, startedCount: state.startedCount }
   }
@@ -111,6 +130,17 @@ function shortcutLabels(state: ShortcutsState): Record<string, string> {
 
 let attachErrorTimer: ReturnType<typeof setTimeout> | undefined
 
+// Tokens arrive far more often than the screen refreshes: collect them and apply them once per
+// animation frame (one store update, one render per frame however many tokens came in).
+const pendingDeltas = new Map<string, string>()
+let frame: number | ReturnType<typeof setTimeout> | null = null
+const nextFrame = (cb: () => void) =>
+  typeof requestAnimationFrame === 'function' ? requestAnimationFrame(cb) : setTimeout(cb, 16)
+const cancelFrame = (id: number | ReturnType<typeof setTimeout>) =>
+  typeof cancelAnimationFrame === 'function' && typeof id === 'number'
+    ? cancelAnimationFrame(id)
+    : clearTimeout(id)
+
 export const useAnswersStore = create<AnswersState>()((set, get) => ({
   entries: [],
   viewIndex: null,
@@ -133,11 +163,22 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
     set({ attachError })
     if (attachError) attachErrorTimer = setTimeout(() => set({ attachError: null }), 5000)
   },
-  apply: (event) =>
+  apply: (event) => {
+    if (event.type === 'delta') {
+      pendingDeltas.set(event.id, (pendingDeltas.get(event.id) ?? '') + event.text)
+      frame ??= nextFrame(flushDeltas)
+      return
+    }
+    // Anything else applies after the tokens before it (order is kept).
+    flushDeltas()
     set((state) => ({
       ...applyAssistEvent(state, event),
-      ...(event.type === 'reset' ? { detected: null } : {})
-    })),
+      ...(event.type === 'reset' ? { detected: null } : {}),
+      ...(event.type === 'started' || event.type === 'reset' ? { cleared: false } : {})
+    }))
+  },
+  cleared: false,
+  clear: () => set({ cleared: true }),
   setAutoAnswer: (on) => {
     set({ autoAnswer: on })
     void bridge()
@@ -149,7 +190,7 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
     const { entries } = get()
     if (entries.length === 0) return
     const next = Math.min(entries.length - 1, Math.max(0, currentIndex(get()) + delta))
-    set({ viewIndex: next === entries.length - 1 ? null : next })
+    set({ viewIndex: next === entries.length - 1 ? null : next, cleared: false })
   },
   subscribe: () => {
     const offs = [
@@ -159,7 +200,20 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
       bridge().on('assist:questionDetected', (detected) => set({ detected })),
       bridge().on('settings:changed', (settings) => set(fromSettings(settings))),
       bridge().on('shortcuts:changed', (state) => set({ quickShortcuts: shortcutLabels(state) })),
-      bridge().on('attachments:changed', (pending) => set({ pending }))
+      bridge().on('attachments:changed', (pending) => set({ pending })),
+      // Expand / Deeper shortcuts act on the answer on screen.
+      bridge().on('shortcut:action', ({ action }) => {
+        if (action !== 'expandAnswer' && action !== 'deeperAnswer') return
+        const state = get()
+        const entry = state.entries[currentIndex(state)]
+        if (!entry) return
+        void bridge()
+          .invoke('assist:regenerate', {
+            id: entry.id,
+            adjust: action === 'expandAnswer' ? 'longer' : 'deeper'
+          })
+          .catch(() => {})
+      })
     ]
     void bridge()
       .invoke('attachments:list')
@@ -180,3 +234,18 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
     return () => offs.forEach((off) => off())
   }
 }))
+
+/** Applies the tokens collected since the last frame. */
+function flushDeltas(): void {
+  if (frame !== null) cancelFrame(frame)
+  frame = null
+  if (pendingDeltas.size === 0) return
+  const batch = [...pendingDeltas]
+  pendingDeltas.clear()
+  useAnswersStore.setState((state) =>
+    batch.reduce(
+      (s, [id, text]) => ({ ...s, ...applyAssistEvent(s, { type: 'delta', id, text }) }),
+      state
+    )
+  )
+}

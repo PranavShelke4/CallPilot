@@ -36,6 +36,8 @@ export interface CurrentSession {
   company: string
   role: string
   startedAt: number
+  /** Set when the user ends the session (End). A new one starts when listening starts. */
+  endedAt: number | null
   documents: SessionDocument[]
 }
 
@@ -77,6 +79,7 @@ function blankSession(
     company: '',
     role: '',
     startedAt: at,
+    endedAt: null,
     documents: []
   }
 }
@@ -91,6 +94,7 @@ export function sessionInfo(): SessionInfo {
     title: current.title,
     mode: current.mode,
     startedAt: new Date(current.startedAt).toISOString(),
+    endedAt: current.endedAt === null ? null : new Date(current.endedAt).toISOString(),
     documents: current.documents.map((d) => d.name)
   }
 }
@@ -252,6 +256,7 @@ export async function recordAnswer(record: AnswerRecord): Promise<void> {
 export async function endCurrentSession(): Promise<void> {
   const session = current
   const endedAt = Date.now()
+  session.endedAt ??= endedAt
   await writeSegments(session, takePending())
   if (!savedIds.has(session.id)) return
   const db = await getDb()

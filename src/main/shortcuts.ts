@@ -28,7 +28,8 @@ import {
   type ShortcutsState
 } from '@shared/shortcuts'
 import { panic, toggleListening } from './appState'
-import { runAssist, runQuickAction, runScreenshot } from './assist'
+import { queueScreenshot, runAssist, runQuickAction, runScreenshot } from './assist'
+import { getMicState, setMicMuted } from './audio'
 import { getSettings, onSettingsChanged } from './settings'
 import { getShortcutsStore } from './db/stores'
 import { sendEvent } from './ipc/events'
@@ -38,6 +39,7 @@ import {
   moveOverlayBy,
   moveOverlayToAdjacentDisplay,
   sendToOverlay,
+  showOverlay,
   toggleClickThrough,
   toggleOverlayVisibility
 } from './windows'
@@ -67,6 +69,41 @@ const handlers: Record<ShortcutAction, () => string | void> = {
       log.error('Screenshot failed', error)
       sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Screenshot failed' })
     })
+  },
+  chat: () => {
+    // Show the overlay and put the cursor in the Ask box.
+    showOverlay()
+    sendToOverlay(IpcChannels.events.OverlayFocusAsk, {})
+  },
+  // The overlay clears its live question strip when it sees this action.
+  clearLive: () => 'Cleared',
+  // The overlay handles these itself (it knows which answer is on screen).
+  answerPrev: () => {},
+  answerNext: () => {},
+  scrollAnswerUp: () => {},
+  scrollAnswerDown: () => {},
+  expandAnswer: () => 'Expanding',
+  deeperAnswer: () => 'Going deeper',
+  toggleMic: () => {
+    const mic = getMicState()
+    if (!mic.enabled) return 'Mic is off in Settings'
+    return setMicMuted(!mic.muted).muted ? 'Muted' : 'Unmuted'
+  },
+  queueScreenshot: () => {
+    queueScreenshot()
+      .then((count) => {
+        if (count !== null) {
+          sendToOverlay(IpcChannels.events.OverlayToast, {
+            text: `Screenshot queued (${count}). Ctrl+Shift+Enter to answer`
+          })
+        }
+      })
+      .catch((error: unknown) => {
+        log.error('Screenshot failed', error)
+        sendToOverlay(IpcChannels.events.OverlayToast, {
+          text: error instanceof Error ? error.message : 'Screenshot failed'
+        })
+      })
   },
   toggleClickThrough: () => (toggleClickThrough() ? 'On' : 'Off'),
   toggleListening: () => (toggleListening() ? 'Listening' : 'Stopped'),

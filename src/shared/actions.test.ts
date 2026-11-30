@@ -61,7 +61,7 @@ describe('validateQuickActions', () => {
 
   it('rejects a shortcut used by a fixed shortcut or another action', () => {
     expect(ok([custom({ shortcut: 'CommandOrControl+Enter' })])).toBe(
-      'Ctrl+Enter is already used by "Assist"'
+      'Ctrl+Enter is already used by "Answer now"'
     )
     expect(
       ok([

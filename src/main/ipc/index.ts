@@ -7,7 +7,9 @@ import {
   handleAudioChunk,
   handleAudioStatus,
   saveDebugRecording,
-  setMicMuted
+  setMicMuted,
+  getSourceStates,
+  setSourceMuted
 } from '../audio'
 import { deleteKey, getKeyStatus, setKey, testKey } from '../keys'
 import { getLlmUsage, listLlmModels } from '../llm'
@@ -16,6 +18,8 @@ import {
   regenerateAnswer,
   runAssist,
   runQuickAction,
+  rateAnswer,
+  runScreenshot,
   stopAnswer
 } from '../assist'
 import { normalizeQuickActions, validateQuickActions } from '@shared/actions'
@@ -31,8 +35,16 @@ import {
 import { getStealthInfo, runCaptureTest } from '../stealth'
 import { getTranscriptSnapshot, runTranscriptionTest } from '../stt'
 import {
+  getOverlayOpacity,
   hideOverlay,
   openSettingsWindow,
+  setOverlayCollapsed,
+  setOverlayOpacity,
+  setOverlayTall,
+  setOverlayWidth,
+  getOverlayWidth,
+  snapUnderWebcam,
+  setTopBarHover,
   releaseOverlayFocus,
   requestOverlayFocus
 } from '../windows'
@@ -44,7 +56,7 @@ import {
   removePendingAttachment
 } from '../attachments'
 import { openScreenshotFolder } from '../screenshot'
-import { endSessionWithNotes, startNewSession } from '../appState'
+import { endSessionWithNotes, getAppState, setListening, startNewSession } from '../appState'
 import { cloud } from '../cloud'
 import { saveMarkdownFile, savePdfFile } from '../sessions/export'
 import { deleteSession, getSessionDetail, listSessions } from '../sessions/history'
@@ -61,6 +73,9 @@ import {
 } from '../rag'
 import { currentSession, sessionInfo } from '../sessions'
 import { registerHandler } from './registry'
+import { isMockTranscriptRunning, setMockTranscript } from '../dev/mockTranscript'
+import { isMockAnswers, setMockAnswers } from '../dev/mockAnswers'
+import { stealthLockError } from '@shared/stealth'
 import { openGalleryWindow } from '../windows/galleryWindow'
 import { audioChunkSchema } from './schemas'
 import { onStream, openStream, setStreamValidator } from './streams'
@@ -104,6 +119,10 @@ export function registerIpcHandlers(): void {
 
   registerHandler(ch.AudioSetMicMuted, ({ muted }) => setMicMuted(muted))
 
+  registerHandler(ch.AudioGetSources, () => getSourceStates())
+
+  registerHandler(ch.AudioSetMuted, ({ source, muted }) => setSourceMuted(source, muted))
+
   registerHandler(ch.AudioSaveDebugRecording, () => saveDebugRecording())
 
   registerHandler(ch.AppGetVersion, () => ({ version: app.getVersion() }))
@@ -140,6 +159,8 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.SettingsGet, () => getSettings())
 
   registerHandler(ch.SettingsUpdate, (patch) => {
+    const locked = stealthLockError(patch, getSettings(), getAppState().listening)
+    if (locked) throw new Error(locked)
     if (patch.quickActions) {
       // Built-in names/prompts always come from the code; shortcuts must not clash.
       const quickActions = normalizeQuickActions(patch.quickActions)
@@ -275,6 +296,43 @@ export function registerIpcHandlers(): void {
   })
 
   registerHandler(ch.WindowOpenGallery, () => openGalleryWindow())
+
+  registerHandler(ch.OverlaySetCollapsed, ({ collapsed }) => setOverlayCollapsed(collapsed))
+
+  registerHandler(ch.OverlayGetOpacity, () => getOverlayOpacity())
+
+  registerHandler(ch.OverlaySetOpacity, ({ opacity }) => setOverlayOpacity(opacity))
+
+  registerHandler(ch.ListeningGet, () => getAppState().listening)
+
+  registerHandler(ch.DevMockTranscript, ({ on }) => setMockTranscript(on))
+
+  registerHandler(ch.DevMockTranscriptGet, () => isMockTranscriptRunning())
+
+  registerHandler(ch.DevMockAnswers, ({ on }) => setMockAnswers(on))
+
+  registerHandler(ch.DevMockAnswersGet, () => isMockAnswers())
+
+  registerHandler(ch.AssistRate, ({ id, rating }) => rateAnswer(id, rating))
+
+  registerHandler(ch.OverlaySetTall, ({ tall }) => setOverlayTall(tall))
+
+  registerHandler(ch.OverlaySetWidth, ({ width }) => setOverlayWidth(width))
+
+  registerHandler(ch.OverlayGetWidth, () => getOverlayWidth())
+
+  registerHandler(ch.OverlaySnapUnderWebcam, () => snapUnderWebcam())
+
+  registerHandler(ch.OverlayTopBarHover, ({ hover }) => setTopBarHover(hover), { quiet: true })
+
+  registerHandler(ch.ListeningSet, ({ listening }) => {
+    setListening(listening)
+    return getAppState().listening
+  })
+
+  registerHandler(ch.ScreenshotCapture, async () => {
+    await runScreenshot()
+  })
 
   registerHandler(ch.WindowCloseSelf, (_payload, event) => {
     BrowserWindow.fromWebContents(event.sender)?.close()

@@ -4,46 +4,30 @@ import { currentIndex, useAnswersStore } from '../stores/answers'
 import { AnswerTab } from './answer/AnswerTab'
 import { TranscriptTab } from './TranscriptTab'
 
-type Tab = 'answer' | 'transcript'
-const TAB_KEY = 'callpilot.overlayTab'
-
-function loadTab(): Tab {
-  try {
-    return localStorage.getItem(TAB_KEY) === 'transcript' ? 'transcript' : 'answer'
-  } catch {
-    return 'answer'
-  }
-}
-
-function saveTab(tab: Tab): void {
-  try {
-    localStorage.setItem(TAB_KEY, tab)
-  } catch {
-    // Storage unavailable: the tab just isn't remembered.
-  }
-}
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'answer', label: 'Answer' },
-  { id: 'transcript', label: 'Transcript' }
-]
-
-/** The overlay's content area: Answer (main) and Transcript. */
-export function OverlayTabs() {
-  const [tab, setTab] = useState<Tab>(loadTab)
+/**
+ * The overlay's main area: the answer, or the full transcript drawer (Them/Me labelled,
+ * searchable) when it's open from row 2's ⛶ button.
+ */
+export function OverlayTabs({
+  drawerOpen,
+  onCloseDrawer
+}: {
+  drawerOpen: boolean
+  onCloseDrawer: () => void
+}) {
   const subscribe = useAnswersStore((s) => s.subscribe)
   const startedCount = useAnswersStore((s) => s.startedCount)
 
   useEffect(() => subscribe(), [subscribe])
 
-  // A new answer started (Assist, Ask box, Regenerate): show it.
+  // A new answer started (Assist, Ask box, Regenerate): close the drawer to show it.
   const [seenStarted, setSeenStarted] = useState(startedCount)
   if (startedCount !== seenStarted) {
     setSeenStarted(startedCount)
-    setTab('answer')
+    if (drawerOpen) onCloseDrawer()
   }
 
-  // Copy-answer shortcut (Ctrl+Shift+C): copies the answer on screen, from either tab.
+  // Copy-answer shortcut (Ctrl+Shift+C): copies the answer, even with the drawer open.
   useEffect(
     () =>
       bridge().on('shortcut:action', ({ action }) => {
@@ -55,32 +39,26 @@ export function OverlayTabs() {
     []
   )
 
-  const select = (next: Tab) => {
-    setTab(next)
-    saveTab(next)
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex gap-1" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => select(t.id)}
-            className={`no-drag rounded-md px-2.5 py-1 text-xs ${
-              tab === t.id
-                ? 'bg-white/15 font-medium text-neutral-100'
-                : 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+  if (!drawerOpen) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
+        <AnswerTab />
       </div>
-      {tab === 'transcript' ? <TranscriptTab /> : <AnswerTab />}
+    )
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2" role="region" aria-label="Full transcript">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-neutral-300">Full transcript</span>
+        <button
+          type="button"
+          onClick={onCloseDrawer}
+          className="no-drag rounded-md px-2 py-0.5 text-xs text-neutral-400 hover:bg-white/10 hover:text-neutral-100"
+        >
+          Back to answer
+        </button>
+      </div>
+      <TranscriptTab />
     </div>
   )
 }

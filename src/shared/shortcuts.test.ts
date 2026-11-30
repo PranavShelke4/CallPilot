@@ -19,7 +19,7 @@ describe('parseAccelerator', () => {
     ['Shift+Control+s', 'Ctrl+Shift+S'],
     ['CommandOrControl+\\', 'Ctrl+\\'],
     ['Ctrl+Return', 'Ctrl+Enter'],
-    ['Ctrl+ArrowUp', 'Ctrl+Up'],
+    ['Ctrl+Alt+ArrowUp', 'Ctrl+Alt+Up'],
     ['Alt+F12', 'Alt+F12'],
     ['Ctrl++', 'Ctrl+Plus']
   ])('normalises %s to %s on Windows', (input, canonical) => {
@@ -37,7 +37,12 @@ describe('parseAccelerator', () => {
     ['Ctrl+Shift', /no key/],
     ['Ctrl+A+B', /more than one key/],
     ['Ctrl+Banana', /Unsupported key/],
-    ['Ctrl++S', /Malformed/]
+    ['Ctrl++S', /Malformed/],
+    ['Ctrl+Backspace', /used while typing/],
+    ['Ctrl+Left', /used while typing/],
+    ['Ctrl+Shift+Right', /used while typing/],
+    ['Ctrl+V', /used while typing/],
+    ['Alt+Tab', /used while typing/]
   ])('rejects "%s"', (input, error) => {
     const parsed = parseAccelerator(input, 'win32')
     expect(parsed.ok).toBe(false)
@@ -53,36 +58,49 @@ describe('defaults', () => {
 
   it('match the spec', () => {
     const shown = Object.fromEntries(
-      SHORTCUT_ACTIONS.map((a) => [a, formatAccelerator(DEFAULT_SHORTCUTS[a]!, 'win32')])
+      SHORTCUT_ACTIONS.map((a) => {
+        const binding = DEFAULT_SHORTCUTS[a]
+        return [a, binding === null ? null : formatAccelerator(binding, 'win32')]
+      })
     )
     expect(shown).toEqual({
       assist: 'Ctrl+Enter',
+      screenshot: 'Ctrl+Shift+Enter',
+      chat: 'Ctrl+Shift+Space',
       toggleOverlay: 'Ctrl+\\',
-      screenshot: 'Ctrl+Shift+S',
-      toggleClickThrough: 'Ctrl+Shift+M',
+      answerPrev: 'Ctrl+Alt+Left',
+      answerNext: 'Ctrl+Alt+Right',
+      scrollAnswerUp: 'Ctrl+Alt+Up',
+      scrollAnswerDown: 'Ctrl+Alt+Down',
+      expandAnswer: 'Ctrl+Shift+E',
+      deeperAnswer: 'Ctrl+Shift+D',
+      clearLive: 'Ctrl+Shift+Backspace',
+      clearAnswer: 'Ctrl+Alt+Backspace',
       toggleListening: 'Ctrl+Shift+L',
-      moveUp: 'Ctrl+Up',
-      moveDown: 'Ctrl+Down',
-      moveLeft: 'Ctrl+Left',
-      moveRight: 'Ctrl+Right',
-      prevDisplay: 'Ctrl+Alt+Left',
-      nextDisplay: 'Ctrl+Alt+Right',
-      opacityUp: 'Ctrl+Shift+Up',
-      opacityDown: 'Ctrl+Shift+Down',
-      clearAnswer: 'Ctrl+Shift+K',
-      copyAnswer: 'Ctrl+Shift+C',
-      panic: 'Ctrl+Shift+Q'
+      toggleMic: 'Ctrl+Shift+M',
+      toggleClickThrough: 'Ctrl+Shift+T',
+      queueScreenshot: 'Ctrl+Shift+S',
+      moveUp: 'Ctrl+Alt+Shift+Up',
+      moveDown: 'Ctrl+Alt+Shift+Down',
+      moveLeft: 'Ctrl+Alt+Shift+Left',
+      moveRight: 'Ctrl+Alt+Shift+Right',
+      opacityUp: 'Ctrl+Shift+=',
+      opacityDown: 'Ctrl+Shift+-',
+      panic: 'Ctrl+Shift+Q',
+      prevDisplay: null,
+      nextDisplay: null,
+      copyAnswer: null
     })
   })
 })
 
 describe('conflicts', () => {
   it('detects two actions bound to equivalent shortcuts', () => {
-    const bindings: ShortcutBindings = { ...DEFAULT_SHORTCUTS, clearAnswer: 'ctrl+shift+s' }
+    const bindings: ShortcutBindings = { ...DEFAULT_SHORTCUTS, clearAnswer: 'ctrl+shift+enter' }
     expect(findConflicts(bindings, 'win32')).toEqual([
-      { action: 'clearAnswer', conflictsWith: 'screenshot', accelerator: 'Ctrl+Shift+S' }
+      { action: 'clearAnswer', conflictsWith: 'screenshot', accelerator: 'Ctrl+Shift+Enter' }
     ])
-    expect(validateBindings(bindings, 'win32')).toMatch(/already used by "Screenshot and ask"/)
+    expect(validateBindings(bindings, 'win32')).toMatch(/already used by "Screenshot \+ answer"/)
   })
 
   it('ignores disabled bindings', () => {
@@ -107,9 +125,11 @@ describe('resolveRegistrations', () => {
     const tryRegister = vi.fn(allowAll)
     const status = resolveRegistrations(DEFAULT_SHORTCUTS, 'win32', tryRegister)
 
-    expect(tryRegister).toHaveBeenCalledTimes(SHORTCUT_ACTIONS.length)
+    const enabled = SHORTCUT_ACTIONS.filter((a) => DEFAULT_SHORTCUTS[a] !== null)
+    expect(tryRegister).toHaveBeenCalledTimes(enabled.length)
     expect(status.assist).toEqual({ state: 'registered', accelerator: 'Ctrl+Enter' })
-    expect(Object.values(status).every((s) => s.state === 'registered')).toBe(true)
+    expect(enabled.every((a) => status[a].state === 'registered')).toBe(true)
+    expect(status.copyAnswer).toEqual({ state: 'disabled' })
   })
 
   it('reports disabled bindings without registering them', () => {
@@ -121,10 +141,10 @@ describe('resolveRegistrations', () => {
   })
 
   it('does not register the second of two conflicting bindings', () => {
-    const bindings = { ...DEFAULT_SHORTCUTS, clearAnswer: 'Ctrl+Shift+S' }
+    const bindings = { ...DEFAULT_SHORTCUTS, clearAnswer: 'Ctrl+Shift+Enter' }
     const status = resolveRegistrations(bindings, 'win32', allowAll)
 
-    expect(status.screenshot).toEqual({ state: 'registered', accelerator: 'Ctrl+Shift+S' })
+    expect(status.screenshot).toEqual({ state: 'registered', accelerator: 'Ctrl+Shift+Enter' })
     expect(status.clearAnswer).toEqual({ state: 'conflict', conflictsWith: 'screenshot' })
   })
 
@@ -132,7 +152,7 @@ describe('resolveRegistrations', () => {
     const bindings = { ...DEFAULT_SHORTCUTS, screenshot: 'Ctrl+Alt+P' }
     const status = resolveRegistrations(bindings, 'win32', (_a, acc) => acc !== 'Ctrl+Alt+P')
 
-    expect(status.screenshot).toMatchObject({ state: 'fallback', accelerator: 'Ctrl+Shift+S' })
+    expect(status.screenshot).toMatchObject({ state: 'fallback', accelerator: 'Ctrl+Shift+Enter' })
   })
 
   it('falls back to default+Alt when the default is taken', () => {
@@ -168,7 +188,8 @@ describe('resolveRegistrations', () => {
 
   it('reports failed when nothing can be registered', () => {
     const status = resolveRegistrations(DEFAULT_SHORTCUTS, 'win32', () => false)
-    expect(Object.values(status).every((s) => s.state === 'failed')).toBe(true)
+    const enabled = SHORTCUT_ACTIONS.filter((a) => DEFAULT_SHORTCUTS[a] !== null)
+    expect(enabled.every((a) => status[a].state === 'failed')).toBe(true)
   })
 })
 

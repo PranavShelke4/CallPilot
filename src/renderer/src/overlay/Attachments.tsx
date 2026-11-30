@@ -98,7 +98,7 @@ export function DropZone({ children }: { children: ReactNode }) {
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col gap-3"
+      className="relative flex min-h-0 flex-1 flex-col gap-2"
       onDragOver={(event) => {
         if (!hasFiles(event)) return
         event.preventDefault()

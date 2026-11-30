@@ -94,6 +94,14 @@ export interface MicState {
   muted: boolean
 }
 
+/**
+ * What each source is doing, for the overlay's source buttons:
+ * capturing (red dot), reconnecting (amber: starting, capture retrying or speech-to-text
+ * reconnecting), muted (grey), off (grey: not listening, or the mic is turned off).
+ */
+export type SourceState = 'capturing' | 'reconnecting' | 'muted' | 'off'
+export type AudioSourceStates = Record<AudioSource, SourceState>
+
 /** Result of saving the debug recorder's last 30 seconds. */
 export interface DebugRecordingResult {
   files: { source: AudioSource; path: string; seconds: number }[]

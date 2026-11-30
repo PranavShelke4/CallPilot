@@ -17,7 +17,14 @@ import { getMicState, saveDebugRecording, setMicMuted } from './audio'
 import { createLogger } from './logger'
 import { getSettings, updateSettings } from './settings'
 import { getShortcutsState } from './shortcuts'
-import { getOverlayWindow, openSettingsWindow, toggleOverlayVisibility } from './windows'
+import {
+  getOverlayWindow,
+  openSettingsWindow,
+  sendToOverlay,
+  toggleOverlayVisibility
+} from './windows'
+import { IpcChannels } from '@shared/ipc'
+import { stealthLockError } from '@shared/stealth'
 import { renderDot, STATUS_COLORS, TRAY_BASE_SIZE, TRAY_SCALES } from './trayIcon'
 import type { ShortcutAction } from '@shared/shortcuts'
 
@@ -97,7 +104,21 @@ function buildMenu(): Menu {
       label: 'Stealth mode',
       type: 'checkbox',
       checked: settings.stealthMode,
-      click: (item) => updateSettings({ stealthMode: item.checked })
+      click: (item) => {
+        const locked = stealthLockError(
+          { stealthMode: item.checked },
+          getSettings(),
+          getAppState().listening
+        )
+        if (locked) {
+          item.checked = true
+          sendToOverlay(IpcChannels.events.OverlayToast, {
+            text: 'Stealth is locked on while listening'
+          })
+          return
+        }
+        updateSettings({ stealthMode: item.checked })
+      }
     },
     {
       label: app.isPackaged ? 'Launch at startup' : 'Launch at startup (installed app only)',

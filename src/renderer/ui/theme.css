@@ -87,3 +87,8 @@
     animation: none !important;
   }
 }
+
+/* The overlay's top bar hides its keycap hints when they don't fit (TopBar.tsx measures). */
+.cp-bar.cp-tight .cp-keyhint {
+  display: none;
+}

@@ -11,6 +11,11 @@ export interface StealthInfo {
   /** Whether setContentProtection can fully exclude the overlay from capture. */
   captureExclusion: CaptureExclusionKind
   stealthMode: boolean
+  stealthUnlocked: boolean
+  /** Listening right now (stealth is locked on unless unlocked). */
+  sessionLive: boolean
+  /** Whether content protection is on right now. */
+  stealthActive: boolean
   overlayVisible: boolean
 }
 
@@ -37,4 +42,32 @@ export interface CaptureTestResult {
     referenceBlackRatio: number
   }
   displayLabel: string
+}
+
+/**
+ * Stealth lock: during a live session (listening) the overlay stays hidden from capture, unless
+ * the user has unlocked it in Settings ("Allow turning stealth off during a session").
+ */
+export interface StealthState {
+  stealthMode: boolean
+  stealthUnlocked: boolean
+}
+
+/** Whether content protection should be on right now. */
+export function effectiveStealth(settings: StealthState, live: boolean): boolean {
+  return settings.stealthMode || (live && !settings.stealthUnlocked)
+}
+
+export const STEALTH_LOCKED_MESSAGE =
+  'Stealth mode is locked on during a live session. To turn it off, first allow it in Settings > General.'
+
+/** An error message if `patch` would turn stealth off while it's locked, else null. */
+export function stealthLockError(
+  patch: { stealthMode?: boolean | undefined; stealthUnlocked?: boolean | undefined },
+  current: StealthState,
+  live: boolean
+): string | null {
+  if (patch.stealthMode !== false || !live) return null
+  const unlocked = patch.stealthUnlocked ?? current.stealthUnlocked
+  return unlocked ? null : STEALTH_LOCKED_MESSAGE
 }

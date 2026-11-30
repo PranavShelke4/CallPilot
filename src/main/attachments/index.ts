@@ -88,6 +88,16 @@ export async function addPendingAttachment(
   return { ...attachment.info }
 }
 
+/** Adds an already-processed attachment (e.g. a screenshot) to the pending list. */
+export function queueAttachment(attachment: Attachment): number {
+  if (pending.length >= MAX_DROP_FILES) {
+    throw new AttachmentError(`Up to ${MAX_DROP_FILES} files can be attached at once`)
+  }
+  pending.push(attachment)
+  broadcast()
+  return pending.length
+}
+
 export function removePendingAttachment(id: string): void {
   pending = pending.filter((a) => a.info.id !== id)
   broadcast()

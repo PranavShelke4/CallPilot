@@ -79,7 +79,7 @@ export function KeyCap({ shortcut, platform = 'win32', size = 'sm', className }:
           className={cx(
             'inline-flex items-center justify-center rounded-key border border-keycap-border bg-keycap font-ui font-medium text-keycap-fg shadow-key',
             size === 'sm'
-              ? 'h-[1.6em] min-w-[1.6em] px-1 text-caption'
+              ? 'h-[1.55em] min-w-[1.45em] px-[0.3em] text-caption'
               : 'h-[1.8em] min-w-[1.8em] px-1.5 text-label'
           )}
         >
@@ -92,12 +92,16 @@ export function KeyCap({ shortcut, platform = 'win32', size = 'sm', className }:
 
 // --- StatusDot ----------------------------------------------------------------------------
 
-export type StatusTone = 'idle' | 'listening' | 'thinking' | 'success' | 'warning' | 'error'
+/** recording: red (a source is being captured) · reconnecting: amber. */
+export type StatusTone =
+  'idle' | 'listening' | 'thinking' | 'recording' | 'reconnecting' | 'success' | 'warning' | 'error'
 
 const DOT: Record<StatusTone, string> = {
   idle: 'bg-subtle',
   listening: 'bg-success',
   thinking: 'bg-warning',
+  recording: 'bg-danger',
+  reconnecting: 'bg-warning',
   success: 'bg-success',
   warning: 'bg-warning',
   error: 'bg-danger'
@@ -113,7 +117,7 @@ export interface StatusDotProps {
 }
 
 export function StatusDot({ tone, label, pulse, className }: StatusDotProps) {
-  const pulsing = pulse ?? (tone === 'listening' || tone === 'thinking')
+  const pulsing = pulse ?? (tone === 'listening' || tone === 'thinking' || tone === 'reconnecting')
   return (
     <span className={cx('inline-flex items-center gap-1.5', className)} role="status">
       <span className="relative inline-flex h-2 w-2">

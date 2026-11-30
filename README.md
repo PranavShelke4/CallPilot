@@ -169,15 +169,83 @@ The main process logs with [electron-log](https://github.com/megahertz/electron-
 
 ## Overlay window
 
-`src/main/windows/overlayWindow.ts` creates a frameless, transparent, always-on-top panel
+`src/main/windows/overlay.ts` creates a frameless, transparent, always-on-top window
 (`screen-saver` level, so it stays above full-screen Zoom/Teams). It has no taskbar entry and,
 on Windows, no Alt+Tab entry (`type: "toolbar"`). It opens with `showInactive()`, so it never
-takes focus from the meeting app.
+takes focus from the meeting app. Default size 760×560, minimum 560×64 (just the top bar).
 
+- **Layout:** the window body is transparent. Its three rows are separate glass panels with an
+  8 px gap: the top bar, answers/transcript, and quick actions with the Ask box.
+- **Top bar** (`src/renderer/src/overlay/TopBar.tsx`, 56 px tall, 40 px buttons, 8 px gaps):
+  - System audio and mic buttons. Their dot is red while capturing, amber while (re)connecting,
+    and grey when muted or off. A click mutes or unmutes; muted means nothing is captured.
+  - Answer, Screenshot and Chat, with keycaps from your shortcut settings. Defaults are
+    Ctrl+Enter, Ctrl+Shift+Enter and Ctrl+Shift+Space. The keycaps hide when the bar is too
+    narrow for them.
+  - Move handle (drag), Collapse (shrinks the window to the bar), and More (⋮): Pause/Resume
+    listening, Mode, Auto Answer, Coding mode, Stealth, Opacity, Settings and Help (your
+    shortcuts). Teleprompter and Pair phone are listed as coming soon.
+  - End asks inline ("End session? Yes / No"). It stops listening, writes the notes and leaves
+    the session's answers on screen. Nothing new starts until you press **Start**.
+  - **Pause / Resume** (More menu, the strip under the bar, or Ctrl+Shift+L) stops and
+    restarts listening within the same session.
+- **Row 2** (`LiveQuestionRow.tsx`) has four parts:
+  - A green 3-bar meter driven by Them's audio level. It moves while they speak and greys out
+    when they're silent.
+  - Their current turn as ~3-word chips on one line, with the newest on the right. Words still
+    being recognised are italic at 70% opacity.
+  - When the turn ends, the chips flash to show the question was captured. A turn ends when a
+    question is detected, when you answer, or after 2.5 s of silence.
+  - Clear (Ctrl+Shift+Backspace) empties the strip; only words said after it show. ⛶ opens the
+    full transcript (Them/Me, searchable) in place of the answer.
+- **Answer panel** (`answer/AnswerTab.tsx`):
+  - **Header:** Back / Next through the history (Ctrl+Alt+← / →) with an n/total counter. A
+    ⚡ latency badge shows the time from the end of the question to the first word: green
+    under 1 s, amber under 2 s, red above. Clear (Ctrl+Alt+Backspace) hides the answer until
+    the next one. ↗ pops the overlay out to 70% of the screen height.
+  - **Body:** the question with a copy button, then the answer as streaming markdown. Its first
+    line is 1.15× and semi-bold. Code blocks use Shiki (loaded lazily, no WebAssembly) and
+    have a copy button. Mermaid diagrams render inline.
+  - **Footer:** the source tag (Bank ⚡ / Draft / Answer / Deep), the time, and 👍 👎. Ratings
+    are saved to `voice-profile.json` for the voice profile. Then Expand, Deeper and Shorter,
+    and a row of jargon chips; click one for a quick explanation.
+  - **States:** empty, thinking, draft (60% opacity, pulsing tag), streaming, done, and error
+    (inline Retry).
+  - **Performance:** tokens reach the screen once per animation frame. The markdown is split
+    into blocks, so only the last, still-growing block is re-parsed.
+  - The display-move shortcuts moved to Ctrl+Alt+Shift+← / → so Ctrl+Alt+← / → can browse
+    answers.
+- **Collapse** (⤡): the window shrinks to the top bar in 200 ms. Expanding restores the
+  previous size, and so does closing the ↗ pop-out.
+- **Click-through:** the top bar reports hover over IPC, so it stays clickable. A slower cursor
+  poll in main backs this up for the drag handle.
+- **⋮ menu:**
+  - **Snap under webcam** places the overlay at the top centre of the screen with the camera
+    (the built-in display if there is one), so your eyes stay near the lens.
+  - **Width:** Compact 560 / Normal 760 / Wide 960.
+  - **Text size:** 13–22 px.
+  - **Opacity:** 30–100%.
+- **Teleprompter** (⋮ menu) hides the chrome and shows the answer in large text. It scrolls at
+  ~150 words a minute (80–260, saved) and pauses while you hover. The controls (speed, Restart,
+  Exit) appear on hover.
+- **Display scaling:** `npm run check:dpi` checks the overlay at 100/125/150/175/200%. It
+  drives the window through dev-only hooks, so no keys are pressed. It checks:
+  - the default size and position
+  - no drift after moves, re-asserts, collapse and pop-out cycles, width presets and a relaunch
+  - Snap under webcam
+- **Mock answers (dev):** a ⋮ menu switch in `npm run dev`. It streams canned answers token by
+  token through the real pipeline (history, latency, Deeper…), covering the Bank, Draft and
+  Answer tags, code and a diagram.
+- **Mock transcript (dev):** in `npm run dev`, the ⋮ menu has a "Mock transcript (dev)" switch.
+  It plays a scripted interview through the real transcript pipeline and drives the level meter.
+  You don't need a call, a mic or a speech-to-text key.
 - **Stealth mode** (setting, default on) calls `setContentProtection(true)`. On Windows 10 2004+
   (build 19041) the overlay is excluded from screen share, recordings and screenshots. Older
-  builds show it as a black box; CallPilot logs a warning at startup.
-- **Position:** first launch places it top-center of the primary display, 40px from the top.
+  builds show it as a black box, and the overlay and Settings say so.
+- **Stealth lock:** while CallPilot is listening, stealth stays on even if the setting is off.
+  It can't be turned off (from Settings or the tray) until you turn on "Allow turning stealth
+  off during a session" in Settings > General.
+- **Position:** first launch places it top-centre of the primary display, 24px from the top.
   After that, position and size are remembered per monitor in `window-state.json`
   (userData folder) and clamped back on-screen if the layout changed.
 - **Hidden overlay:** the hide button has no taskbar entry to restore from yet. Launch CallPilot
@@ -475,28 +543,40 @@ until Them has been silent for ~800 ms, so a multi-sentence question is judged w
 
 Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. They work system-wide.
 
-| Shortcut              | Action                                                |
-| --------------------- | ----------------------------------------------------- |
-| Ctrl+Enter            | Assist                                                |
-| Ctrl+\                | Show / hide the overlay                               |
-| Ctrl+Shift+S          | Screenshot and ask                                    |
-| Ctrl+Shift+M          | Click-through mode (mouse passes through the overlay) |
-| Ctrl+Shift+L          | Start / stop listening                                |
-| Ctrl+Alt+Left / Right | Move the overlay to the previous / next display       |
-| Ctrl+Arrow keys       | Move the overlay 40px                                 |
-| Ctrl+Shift+Up / Down  | Opacity up / down (30% to 100%)                       |
-| Ctrl+Shift+K          | Clear the answer                                      |
-| Ctrl+Shift+C          | Copy the answer on screen                             |
-| Ctrl+Shift+Q          | Panic: hide the overlay and pause all audio capture   |
+| Shortcut                  | Action                                                         |
+| ------------------------- | -------------------------------------------------------------- |
+| Ctrl+Enter                | Answer now                                                     |
+| Ctrl+Shift+Enter          | Screenshot + answer (with any queued screenshots)              |
+| Ctrl+Shift+Space          | Chat: focus the Ask box                                        |
+| Ctrl+\                    | Show / hide the overlay                                        |
+| Ctrl+Alt+Left / Right     | Previous / next answer                                         |
+| Ctrl+Alt+Up / Down        | Scroll the answer (also in Teleprompter)                       |
+| Ctrl+Shift+E              | Expand the answer                                              |
+| Ctrl+Shift+D              | Deeper answer                                                  |
+| Ctrl+Shift+Backspace      | Clear the live transcript strip                                |
+| Ctrl+Alt+Backspace        | Clear the answer                                               |
+| Ctrl+Shift+L              | Start / pause listening                                        |
+| Ctrl+Shift+M              | Mute / unmute the mic                                          |
+| Ctrl+Shift+T              | Click-through (mouse passes through; the top bar stays usable) |
+| Ctrl+Shift+S              | Add a screenshot to the queue (multi-screenshot)               |
+| Ctrl+Alt+Shift+Arrow keys | Move the overlay 40px (crosses onto other monitors)            |
+| Ctrl+Shift+= / -          | Opacity up / down (30% to 100%)                                |
+| Ctrl+Shift+Q              | PANIC: hide everything and stop all capture at once            |
+| (off by default)          | Previous / next display, copy the answer                       |
 
-- **Configurable:** rebind or turn off any shortcut in Settings. Changes are saved to
-  `shortcuts.json` in the userData folder (only your changes; untouched actions follow the defaults).
-- **Conflicts:** two actions can't share a shortcut; the settings page rejects it with a message.
+- **Configurable:** you can rebind or turn off any shortcut in Settings. Changes are saved to
+  `shortcuts.json` in the userData folder. Only your changes are stored; untouched actions
+  follow the defaults.
+- **Conflicts:** two actions can't share a shortcut. Settings rejects it with a message.
+- **Typing combos:** shortcuts used while typing or switching apps can't be bound, because a
+  global shortcut would steal them from every app. Examples: Ctrl or Alt + Backspace/Delete,
+  Ctrl/Alt (+Shift) + arrows/Home/End, Ctrl+A/C/V/X/Z/Y, Alt+Tab.
 - **Fallback:** if another app already owns a shortcut, CallPilot tries the default, then the
-  default with Alt added (Ctrl+Enter -> Ctrl+Alt+Enter). Settings shows which one is active, and
-  the log records every fallback or failure.
-- Each press runs its window effect in main and sends `shortcut:action` to the overlay, which
-  shows a toast. Screenshot and clear have no feature behind them yet.
+  default with Alt added (Ctrl+Enter -> Ctrl+Alt+Enter). Settings shows which one is active
+  ("Taken by another app, using …") or that it isn't ("Not active"). The log records every
+  fallback or failure. The overlay's keycaps show the one that's actually active.
+- **Toast:** each press shows a 1 s toast naming the action. The overlay handles the answer
+  actions (browse, scroll, expand, deeper, clear) on the answer on screen.
 - All shortcuts are unregistered on quit, and while Settings is recording a new combination.
 
 ## API keys
@@ -533,11 +613,18 @@ Settings → **Stealth test** helps verify the overlay really is invisible to sc
 
 ## Display scaling check (Windows)
 
-`npm run check:dpi` builds the app, then launches it at 100%, 125%, 150% and 200% scale
-(`--force-device-scale-factor`, with a throwaway data folder) and checks the overlay's real pixel
-size, its top-center placement, and that the size doesn't drift after moves, while idle, or
-across a relaunch. Close CallPilot first: its shortcuts would take the move keys. Other scales:
-`powershell -ExecutionPolicy Bypass -File scripts/windows/dpi-check.ps1 -Scales 1.25,1.75`.
+`npm run check:dpi` builds the app and launches it at 100%, 125%, 150%, 175% and 200% scale
+(`--force-device-scale-factor`, with a throwaway data folder). It drives the overlay through
+dev-only hooks (`CALLPILOT_PERF=1`), so no keys are pressed and your own CallPilot isn't
+affected. It checks:
+
+- the default size (760×560 DIP) and its top-centre placement
+- collapse (64 DIP) and pop-out (70% of the screen height)
+- the width presets and Snap under webcam
+- no size or position drift after moves, the always-on-top re-asserts, collapse and pop-out
+  cycles, or a relaunch
+
+For other scales: `node scripts/windows/dpi-check.mjs 1.25,1.75`.
 
 ## Design system
 

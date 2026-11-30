@@ -21,7 +21,7 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
-    "check:dpi": "npm run build && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/dpi-check.ps1"
+    "check:dpi": "npm run build && node scripts/windows/dpi-check.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -36,10 +36,9 @@
     "openai": "^7.65.0",
     "pdf-lib": "1.17.1",
     "pdf-parse": "2.4.5",
-    "prism-react-renderer": "2.4.1",
-    "prismjs": "1.30.0",
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
+    "shiki": "4.6.0",
     "ws": "^8.23.1",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"

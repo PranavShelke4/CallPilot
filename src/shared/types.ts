@@ -2,7 +2,7 @@
 import { DEFAULT_QUICK_ACTIONS, type QuickAction } from './actions'
 import type { AnswerFormat, AnswerLength, AnswerTone, SessionMode } from './answers'
 import type { CloudMode } from './cloud'
-import { OVERLAY_FONT_SIZE, type ThemeSetting } from './tokens'
+import { OVERLAY_FONT_SIZE, TELEPROMPTER_WPM, type ThemeSetting } from './tokens'
 import type { CodingLanguage } from './coding'
 import type { EmbeddingProviderId, LlmProviderId } from './llmModels'
 import type { SttProviderId } from './stt'
@@ -23,6 +23,8 @@ export type OverlayStatus = 'idle' | 'listening' | 'thinking' | 'error'
 export interface AppSettings {
   /** Exclude the overlay from screen share, recordings and screenshots. */
   stealthMode: boolean
+  /** Allow turning stealth mode off while a session is live (locked on by default). */
+  stealthUnlocked: boolean
   /** Start CallPilot (in the tray, overlay hidden) when you sign in to Windows. */
   launchAtStartup: boolean
   /** Capture your microphone ("Me" in the transcript) while listening. */
@@ -76,6 +78,8 @@ export interface AppSettings {
   theme: ThemeSetting
   /** Overlay text size in px (answers and transcript; other text scales with it). */
   overlayFontSize: number
+  /** Teleprompter scroll speed, words per minute. */
+  teleprompterWpm: number
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -83,6 +87,7 @@ export type AppSettingsPatch = { [K in keyof AppSettings]?: AppSettings[K] | und
 
 export const DEFAULT_SETTINGS: AppSettings = {
   stealthMode: true,
+  stealthUnlocked: false,
   launchAtStartup: false,
   captureMic: true,
   micDeviceId: null,
@@ -110,5 +115,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cloudMode: 'own-keys',
   cloudUrl: '',
   theme: 'dark',
-  overlayFontSize: OVERLAY_FONT_SIZE.default
+  overlayFontSize: OVERLAY_FONT_SIZE.default,
+  teleprompterWpm: TELEPROMPTER_WPM.default
 }

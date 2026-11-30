@@ -4,6 +4,8 @@
  * and the shortcuts all go through here, so they always agree.
  */
 import { randomUUID } from 'node:crypto'
+import { BrowserWindow } from 'electron'
+import { sendEvent } from './ipc/events'
 import { IpcChannels } from '@shared/ipc'
 import type { SessionMode } from '@shared/answers'
 import { effectiveModel } from '@shared/llmModels'
@@ -28,7 +30,7 @@ import {
   startTranscription,
   stopTranscription
 } from './stt'
-import { hideOverlay, sendToOverlay, setOverlayStatus } from './windows'
+import { hideOverlay, sendToOverlay, setOverlayStatus, setSessionLive } from './windows'
 
 const log = createLogger('state')
 
@@ -107,7 +109,12 @@ export function setAppStatus(status: OverlayStatus, errorMessage?: string): void
 
 export function setListening(listening: boolean): void {
   if (state.listening === listening) return
+  // The last session was ended (End): starting to listen opens a new one. Pausing and
+  // resuming (Pause / Resume, or the shortcut) keep the same session.
+  if (listening && currentSession().endedAt !== null) startNewSession()
   state.listening = listening
+  broadcastListening()
+  setSessionLive(listening) // stealth is locked on while listening
   if (listening) {
     if (getSettings().cloudMode === 'cloud') {
       // Metered listening: stops when the time is used up (unless Auto-extend adds more).
@@ -126,6 +133,13 @@ export function setListening(listening: boolean): void {
   }
   log.info(listening ? 'Listening started' : 'Listening stopped')
   setAppStatus(listening ? 'listening' : 'idle')
+}
+
+/** Tells every window whether CallPilot is listening (the Pause / Resume button). */
+function broadcastListening(): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    sendEvent(win.webContents, IpcChannels.events.ListeningChanged, { listening: state.listening })
+  }
 }
 
 /** Returns true if CallPilot is now listening. */
@@ -186,7 +200,14 @@ export async function endSessionWithNotes(): Promise<SessionEndResult> {
   const answers = getAnswerHistory()
     .filter((e) => e.state === 'done' && e.text.trim())
     .map((e) => ({ question: e.question ?? e.action ?? '', answer: e.text }))
-  startNewSession()
+  // Stop and close the session, but don't start a new one: its transcript and answers stay
+  // on screen until the user starts listening (or a new session) again.
+  setListening(false)
+  await endCurrentSession().catch(() => {})
+  setAppStatus('idle')
+  sendToOverlay(IpcChannels.events.SessionStarted, sessionInfo())
+  sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Session ended' })
+  log.info('Session ended')
   if (!transcript && answers.length === 0) {
     return { id: ended.id, notes: null, saved: false, problem: 'Nothing was said in that session.' }
   }
@@ -228,6 +249,8 @@ export function panic(): void {
   void cloud.stopListening()
   if (state.listening) {
     state.listening = false
+    broadcastListening()
+    setSessionLive(false)
     log.info('Listening stopped (panic)')
   }
   setAppStatus('idle')
