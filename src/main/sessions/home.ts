@@ -99,7 +99,7 @@ export async function createPlannedSession(input: PlannedSessionInput): Promise<
     language: input.language ?? 'en',
     model: '',
     interviewer: null,
-    resume_id: null,
+    resume_id: input.resumeId ?? null,
     jd_text: input.jdText?.trim() ?? '',
     jd: null,
     instructions: input.instructions?.trim() ?? '',
@@ -152,6 +152,7 @@ export async function updatePlannedSession(id: string, input: PlannedSessionInpu
         language: input.language ?? 'en',
         jd_text: input.jdText?.trim() ?? '',
         instructions: input.instructions?.trim() ?? '',
+        resume_id: input.resumeId ?? null,
         scheduled_at: input.scheduledAt ? new Date(input.scheduledAt) : null
       }
     }
@@ -174,6 +175,7 @@ export async function getPlannedInput(id: string): Promise<PlannedSessionInput |
     language: String(row['language'] ?? 'en'),
     scheduledAt: scheduled instanceof Date ? scheduled.toISOString() : null,
     jdText: String(row['jd_text'] ?? ''),
-    instructions: String(row['instructions'] ?? '')
+    instructions: String(row['instructions'] ?? ''),
+    resumeId: typeof row['resume_id'] === 'string' ? row['resume_id'] : null
   }
 }

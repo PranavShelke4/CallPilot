@@ -68,6 +68,16 @@ import {
   startPlannedSession
 } from '../appState'
 import {
+  createResume,
+  deleteResume,
+  duplicateResume,
+  listResumes,
+  parseResumeFile,
+  reanalyseResume,
+  setDefaultResume,
+  updateResume
+} from '../resumes'
+import {
   createPlannedSession,
   getPlannedInput,
   listHomeSessions,
@@ -89,6 +99,7 @@ import {
 } from '../rag'
 import { currentSession, sessionInfo } from '../sessions'
 import { registerHandler } from './registry'
+import { sendEvent } from './events'
 import { isMockTranscriptRunning, setMockTranscript } from '../dev/mockTranscript'
 import { isMockAnswers, setMockAnswers } from '../dev/mockAnswers'
 import { stealthLockError } from '@shared/stealth'
@@ -97,6 +108,14 @@ import { audioChunkSchema } from './schemas'
 import { onStream, openStream, setStreamValidator } from './streams'
 
 const { invoke: ch } = IpcChannels
+
+/** Tells every window the resumes changed; passes `value` through. */
+function resumesChanged<T>(value: T): T {
+  for (const win of BrowserWindow.getAllWindows()) {
+    sendEvent(win.webContents, IpcChannels.events.ResumesChanged, {})
+  }
+  return value
+}
 
 function currentPlatform(): Platform {
   const p = process.platform
@@ -320,6 +339,33 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.OverlaySetOpacity, ({ opacity }) => setOverlayOpacity(opacity))
 
   registerHandler(ch.ListeningGet, () => getAppState().listening)
+
+  registerHandler(ch.ResumesList, () => listResumes())
+
+  registerHandler(ch.ResumesParse, async ({ name, data }) => {
+    const parsed = await parseResumeFile(name, data)
+    return { fileName: parsed.name, fileType: parsed.type, text: parsed.text }
+  })
+
+  registerHandler(ch.ResumesCreate, async (file) => resumesChanged(await createResume(file)))
+
+  registerHandler(ch.ResumesReanalyse, async ({ id }) => resumesChanged(await reanalyseResume(id)))
+
+  registerHandler(ch.ResumesUpdate, async ({ id, patch }) =>
+    resumesChanged(await updateResume(id, patch))
+  )
+
+  registerHandler(ch.ResumesDuplicate, async ({ id }) => resumesChanged(await duplicateResume(id)))
+
+  registerHandler(ch.ResumesDelete, async ({ id }) => {
+    await deleteResume(id)
+    resumesChanged(undefined)
+  })
+
+  registerHandler(ch.ResumesSetDefault, async ({ id }) => {
+    await setDefaultResume(id)
+    resumesChanged(undefined)
+  })
 
   registerHandler(ch.HomeSessions, () => listHomeSessions())
 

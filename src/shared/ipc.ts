@@ -40,6 +40,7 @@ import type { LlmModelList, LlmProviderId, LlmUsageEntry } from './llmModels'
 import type { AnswerEntry, DetectedQuestion, RegenerateAdjust } from './assist'
 import type { RendererStream, StreamName } from './streams'
 import type { HomeSession, PlannedSessionInput } from './home'
+import type { Resume, ResumePatch } from './resumes'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -118,6 +119,14 @@ export const IpcChannels = {
     ScreenshotCapture: 'screenshot:capture',
     ListeningGet: 'listening:get',
     HomeSessions: 'home:sessions',
+    ResumesList: 'resumes:list',
+    ResumesParse: 'resumes:parse',
+    ResumesCreate: 'resumes:create',
+    ResumesReanalyse: 'resumes:reanalyse',
+    ResumesUpdate: 'resumes:update',
+    ResumesDuplicate: 'resumes:duplicate',
+    ResumesDelete: 'resumes:delete',
+    ResumesSetDefault: 'resumes:setDefault',
     HomeCreateSession: 'home:createSession',
     HomeStartSession: 'home:startSession',
     HomeUpdateSession: 'home:updateSession',
@@ -144,6 +153,7 @@ export const IpcChannels = {
     AudioSourcesChanged: 'audio:sourcesChanged',
     ListeningChanged: 'listening:changed',
     HomeChanged: 'home:changed',
+    ResumesChanged: 'resumes:changed',
     SettingsChanged: 'settings:changed',
     OverlayStatusChanged: 'overlay:statusChanged',
     OverlayClickThroughChanged: 'overlay:clickThroughChanged',
@@ -302,6 +312,23 @@ export interface IpcInvokeMap {
   /** Same as the Screenshot shortcut: capture (region or screen) and ask about it. */
   'screenshot:capture': { request: void; response: void }
   'listening:get': { request: void; response: boolean }
+  /** Home > Resumes; null = no database configured. */
+  'resumes:list': { request: void; response: Resume[] | null }
+  /** Step 1 of an upload: the text parsed from the file, for review. */
+  'resumes:parse': {
+    request: { name: string; data: Uint8Array }
+    response: { fileName: string; fileType: Resume['fileType']; text: string }
+  }
+  /** Step 2: save the reviewed text and let the AI extract the profile. */
+  'resumes:create': {
+    request: { fileName: string; fileType: Resume['fileType']; text: string }
+    response: Resume
+  }
+  'resumes:reanalyse': { request: { id: string }; response: Resume }
+  'resumes:update': { request: { id: string; patch: ResumePatch }; response: Resume }
+  'resumes:duplicate': { request: { id: string }; response: Resume }
+  'resumes:delete': { request: { id: string }; response: void }
+  'resumes:setDefault': { request: { id: string }; response: void }
   /** Home > Sessions: ready, live and recent past sessions; null = no database configured. */
   'home:sessions': { request: void; response: HomeSession[] | null }
   /** Saves a planned session ("Ready to start"). */
@@ -348,6 +375,8 @@ export interface IpcEventMap {
   'listening:changed': { listening: boolean }
   /** Main -> windows: a session was planned, started or ended (Home refreshes). */
   'home:changed': Record<string, never>
+  /** Main -> windows: a resume was added, changed or removed. */
+  'resumes:changed': Record<string, never>
   /** Sent to every window after settings change. */
   'settings:changed': AppSettings
   /** Sent to the overlay when the assistant's status changes. */

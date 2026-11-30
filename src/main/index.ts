@@ -60,9 +60,11 @@ if (!app.requestSingleInstanceLock()) {
     applySecurityPolicies()
     installDisplayMediaHandler()
     registerIpcHandlers()
-    createOverlayWindow({ startHidden: launchedAtStartup() })
-    // Home is the app's main window (not when launched at sign-in, or by the test harnesses).
-    if (!launchedAtStartup() && process.env['CALLPILOT_PERF'] !== '1') openHomeWindow()
+    // Home (the dashboard) opens first; the overlay stays hidden until a session starts.
+    // (The test harnesses, CALLPILOT_PERF=1, drive the overlay directly and keep it visible.)
+    const harness = !app.isPackaged && process.env['CALLPILOT_PERF'] === '1'
+    createOverlayWindow({ startHidden: !harness })
+    if (!launchedAtStartup() && !harness) openHomeWindow()
     initShortcuts()
     createTray()
     initSession()

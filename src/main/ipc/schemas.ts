@@ -17,6 +17,7 @@ import { ANSWER_FORMATS, ANSWER_LENGTHS, ANSWER_TONES, SESSION_MODES } from '@sh
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 import { STREAM_NAMES, type StreamName } from '@shared/streams'
 import { SESSION_TYPES } from '@shared/home'
+import { MAX_RESUME_BYTES } from '@shared/resumes'
 import { OVERLAY_FONT_SIZE, OVERLAY_OPACITY, TELEPROMPTER_WPM } from '@shared/tokens'
 
 /** A document as a file (bytes) or pasted text. */
@@ -84,7 +85,8 @@ const plannedSession = z.strictObject({
   language: z.string().max(20).optional(),
   scheduledAt: z.iso.datetime().nullable().optional(),
   jdText: z.string().max(50_000).optional(),
-  instructions: z.string().max(5_000).optional()
+  instructions: z.string().max(5_000).optional(),
+  resumeId: z.string().max(100).nullable().optional()
 })
 
 export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>> } = {
@@ -295,6 +297,31 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'overlay:setOpacity': z.strictObject({ opacity: z.number().min(0).max(1) }),
   'screenshot:capture': z.undefined(),
   'listening:get': z.undefined(),
+  'resumes:list': z.undefined(),
+  'resumes:parse': z.strictObject({
+    name: z.string().min(1).max(260),
+    data: z.instanceof(Uint8Array).refine((d) => d.length > 0 && d.length <= MAX_RESUME_BYTES, {
+      message: 'File is empty or over 10 MB'
+    })
+  }),
+  'resumes:create': z.strictObject({
+    fileName: z.string().min(1).max(260),
+    fileType: z.enum(['pdf', 'docx', 'text']),
+    text: z.string().min(1).max(200_000)
+  }),
+  'resumes:reanalyse': z.strictObject({ id: z.string().min(1).max(100) }),
+  'resumes:update': z.strictObject({
+    id: z.string().min(1).max(100),
+    patch: z.strictObject({
+      label: z.string().max(200).optional(),
+      headline: z.string().max(300).optional(),
+      summary: z.string().max(10_000).optional(),
+      skills: z.array(z.string().max(80)).max(60).optional()
+    })
+  }),
+  'resumes:duplicate': z.strictObject({ id: z.string().min(1).max(100) }),
+  'resumes:delete': z.strictObject({ id: z.string().min(1).max(100) }),
+  'resumes:setDefault': z.strictObject({ id: z.string().min(1).max(100) }),
   'home:sessions': z.undefined(),
   'home:createSession': plannedSession,
   'home:updateSession': z.strictObject({ id: z.string().min(1).max(100), input: plannedSession }),

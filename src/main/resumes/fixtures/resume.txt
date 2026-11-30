@@ -1,0 +1,15 @@
+Priya Sharma
+Senior Backend Engineer
+priya.sharma@example.com
+
+Experience
+Stripe - Senior Software Engineer (2021 - present)
+- Led the migration of billing to Postgres with zero downtime
+- Cut p95 API latency by 40% with a caching layer
+Acme Corp - Software Engineer (2018 - 2021)
+- Built the payments reconciliation service in Go
+
+Skills: Go, Python, PostgreSQL, Kafka, AWS
+
+Education
+B.Tech Computer Science, IIT Bombay, 2018

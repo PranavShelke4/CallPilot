@@ -3,7 +3,7 @@
  * it's with, an optional time, the job description and instructions. Saved sessions show on
  * Home as "Ready to start". `?id=` edits a planned session.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   SESSION_TYPE_LABELS,
   SESSION_TYPES,
@@ -13,6 +13,7 @@ import {
 import type { ThemeSetting } from '@shared/tokens'
 import { Card, PillButton, Segmented, TextArea, useAppearance } from '@ui'
 import { bridge } from '../lib/bridge'
+import { ResumePicker } from '../resumes/ResumePicker'
 
 const editId = new URLSearchParams(location.search).get('id')
 
@@ -69,10 +70,15 @@ export function WizardApp() {
     }
   }, [])
 
+  const pickResume = useCallback(
+    (resumeId: string | null) => setForm((f) => ({ ...f, resumeId })),
+    []
+  )
   const set = <K extends keyof PlannedSessionInput>(key: K, value: PlannedSessionInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }))
 
-  const save = () => {
+  /** Saves the session; `start`: and starts it now (the overlay opens and listens). */
+  const save = (start = false) => {
     if (!form.company.trim() && !form.role.trim()) {
       setError('Add at least a company or a role.')
       return
@@ -81,10 +87,17 @@ export function WizardApp() {
     setError(null)
     const input = { ...form, scheduledAt: when ? new Date(when).toISOString() : null }
     const request = editId
-      ? bridge().invoke('home:updateSession', { id: editId, input })
-      : bridge().invoke('home:createSession', input)
+      ? bridge()
+          .invoke('home:updateSession', { id: editId, input })
+          .then(() => editId)
+      : bridge()
+          .invoke('home:createSession', input)
+          .then((r) => r.id)
     request
-      .then(() => void bridge().invoke('window:closeSelf'))
+      .then(async (id) => {
+        if (start) await bridge().invoke('home:startSession', { id })
+        void bridge().invoke('window:closeSelf')
+      })
       .catch((e: unknown) =>
         setError(e instanceof Error ? e.message.replace(/^.*Error: /, '') : String(e))
       )
@@ -153,6 +166,14 @@ export function WizardApp() {
             </div>
           </Card>
 
+          <Card title="Resume" description="Answers use your background from it.">
+            <ResumePicker
+              value={form.resumeId ?? null}
+              onChange={pickResume}
+              selectDefault={!editId}
+            />
+          </Card>
+
           <Card title="Context" description="Used to prepare and to answer during the call.">
             <div className="grid gap-4">
               <TextArea
@@ -183,10 +204,15 @@ export function WizardApp() {
         )}
         <PillButton label="Cancel" onClick={() => void bridge().invoke('window:closeSelf')} />
         <PillButton
+          label={editId ? 'Save' : 'Save for later'}
+          disabled={saving}
+          onClick={() => save(false)}
+        />
+        <PillButton
           variant="accent"
-          label={editId ? 'Save' : 'Create session'}
+          label={editId ? 'Save and start' : 'Start now'}
           loading={saving}
-          onClick={save}
+          onClick={() => save(true)}
         />
       </footer>
     </div>

@@ -390,8 +390,15 @@ Settings → **Account** chooses how CallPilot connects:
 
 ## Home window
 
-CallPilot opens **Home**, a normal 1200×780 window, at launch. You can also open it from the
-tray ("Open CallPilot") or by launching CallPilot again.
+CallPilot opens **Home**, the dashboard (1200×780), at launch. The **overlay stays hidden**
+until a session starts:
+
+- **Starting:** Start on a ready session, **Start now** in the wizard, or starting to listen
+  shows the overlay.
+- **Ending:** **End** hides the overlay again and brings Home forward with the ended session.
+  The notes keep writing in the background.
+- **Opening Home:** use the tray ("Open CallPilot") or launch CallPilot again. The overlay can
+  still be shown any time with Ctrl+\ or the tray.
 
 - **Sidebar:** Sessions, Resumes, Prep packs, Practice and Settings. Resumes, Prep packs and
   Practice are placeholders for now.
@@ -404,12 +411,35 @@ tray ("Open CallPilot") or by launching CallPilot again.
     Ready to start (green), Live, Ended (grey).
 - **Actions:**
   - **New session** opens the wizard. For now it's a single page: type, company, website,
-    role, round, time, job description and instructions.
+    role, round, time, resume, job description and instructions. It has **Start now** and
+    **Save for later**.
   - A ready session offers **Start** (it becomes the current session, the overlay shows and
     listening starts) and **Edit**.
   - An ended session opens its **Report** (notes, answers, transcript, Markdown export).
 - **Privacy:** logos are fetched from Google's favicon service with just the company's domain.
   No other data is sent.
+
+## Resumes
+
+Home > Resumes (`src/main/resumes`, `src/renderer/src/resumes`):
+
+- **Upload:** drag-drop or pick a PDF, DOCX or TXT (up to 10 MB). It's parsed with pdf-parse /
+  mammoth, and you review and fix the text before the analysis.
+- **Analysis:** one AI call extracts the name, headline, years of experience, skills, roles
+  (company, title, dates, highlights), projects, education, and a first-person summary of
+  ≤ 800 tokens. The reply is checked strictly, and missing or odd fields are dropped. If it
+  fails (e.g. no AI key), the resume is still saved, with an **Analyse again** button.
+- **Cards:** name, headline, skill chips, "last used", and Preview, Rename, Duplicate,
+  Delete (with confirm) and Set default. The first resume becomes the default.
+- **Preview:** edit the headline, summary and skills. It also shows roles, projects, education
+  and the parsed text.
+- **ResumePicker** (`resumes/ResumePicker.tsx`), used in the wizard: radio cards, "No resume"
+  and "+ Upload new". New sessions start with the default resume, and starting a session marks
+  its resume as used.
+- **Storage:** the `resumes` collection keeps the parsed text and the profile, not the
+  original file.
+- **Tests:** the parser tests read real fixtures (`src/main/resumes/fixtures`, regenerate with
+  `node scripts/make-resume-fixtures.mjs`).
 
 ## Sessions and history (MongoDB)
 

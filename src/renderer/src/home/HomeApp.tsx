@@ -9,6 +9,7 @@ import type { ThemeSetting } from '@shared/tokens'
 import { PillButton, Segmented, SidebarNav, Spinner, useAppearance } from '@ui'
 import { bridge } from '../lib/bridge'
 import { SessionRow } from './SessionRow'
+import { ResumesPage } from '../resumes/ResumesPage'
 
 type Section = 'sessions' | 'resumes' | 'prep' | 'practice' | 'settings'
 
@@ -199,11 +200,7 @@ function SessionsView() {
   )
 }
 
-const COMING: Record<'resumes' | 'prep' | 'practice', { title: string; body: string }> = {
-  resumes: {
-    title: 'Resumes',
-    body: 'Upload a resume once and reuse it across sessions. Coming next.'
-  },
+const COMING: Record<'prep' | 'practice', { title: string; body: string }> = {
   prep: {
     title: 'Prep packs',
     body: 'Briefs, likely questions and drafted answers for each session. Coming next.'
@@ -233,6 +230,8 @@ export function HomeApp() {
       <main className="flex min-w-0 flex-1 flex-col">
         {section === 'sessions' ? (
           <SessionsView />
+        ) : section === 'resumes' ? (
+          <ResumesPage />
         ) : section === 'settings' ? null : (
           <div className="flex flex-1 flex-col px-8 py-6">
             <h1 className="text-heading font-semibold">{COMING[section].title}</h1>

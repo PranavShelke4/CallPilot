@@ -29,6 +29,7 @@ import {
   sessionInfo
 } from './sessions'
 import { getPlannedSession, markSessionLive } from './sessions/home'
+import { markResumeUsed } from './resumes'
 import { getSettings, updateSettings } from './settings'
 import {
   getSessionTranscript,
@@ -41,6 +42,7 @@ import {
   hideOverlay,
   sendToOverlay,
   setOverlayStatus,
+  openHomeWindow,
   setSessionLive,
   showOverlay
 } from './windows'
@@ -125,6 +127,8 @@ export function setListening(listening: boolean): void {
   // The last session was ended (End): starting to listen opens a new one. Pausing and
   // resuming (Pause / Resume, or the shortcut) keep the same session.
   if (listening && currentSession().endedAt !== null) startNewSession()
+  // Listening needs the overlay: show it (it starts hidden behind the Home dashboard).
+  if (listening) showOverlay()
   state.listening = listening
   broadcastListening()
   setSessionLive(listening) // stealth is locked on while listening
@@ -235,6 +239,7 @@ export async function startPlannedSession(id: string): Promise<SessionInfo> {
   resetAnswers()
   resetLlmSession()
   await markSessionLive(id, new Date())
+  if (typeof row['resume_id'] === 'string') void markResumeUsed(row['resume_id']).catch(() => {})
   const info = sessionInfo()
   sendToOverlay(IpcChannels.events.SessionStarted, info)
   showOverlay()
@@ -262,6 +267,9 @@ export async function endSessionWithNotes(): Promise<SessionEndResult> {
   sendToOverlay(IpcChannels.events.SessionStarted, sessionInfo())
   sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Session ended' })
   notifyHomeChanged()
+  // Session over: the overlay closes and the dashboard comes forward (notes keep writing).
+  hideOverlay()
+  openHomeWindow()
   log.info('Session ended')
   if (!transcript && answers.length === 0) {
     return { id: ended.id, notes: null, saved: false, problem: 'Nothing was said in that session.' }

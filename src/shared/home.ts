@@ -52,6 +52,8 @@ export interface PlannedSessionInput {
   scheduledAt?: string | null | undefined
   jdText?: string | undefined
   instructions?: string | undefined
+  /** The resume to use (Home > Resumes); null = none. */
+  resumeId?: string | null | undefined
 }
 
 /** Home > Sessions filter tabs. */
