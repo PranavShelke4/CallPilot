@@ -14,6 +14,8 @@ import {
   type LlmProviderId
 } from '@shared/llmModels'
 import { app } from 'electron'
+import { cloud } from '../cloud'
+import { CloudLlmProvider } from '../cloud/llm'
 import { getApiKey } from '../keys'
 import { createLogger } from '../logger'
 import { getSettings } from '../settings'
@@ -43,7 +45,18 @@ const FACTORIES: Record<LlmProviderId, (key: string) => LlmProvider> = {
 // One client per provider, rebuilt when the saved key changes.
 const clients = new Map<LlmProviderId, { key: string; provider: LlmProvider }>()
 
+const cloudProviders = new Map<LlmProviderId, LlmProvider>()
+
 function providerFor(id: LlmProviderId): LlmProvider | null {
+  // CallPilot cloud: the server holds the keys (signing in is checked when it streams).
+  if (getSettings().cloudMode === 'cloud') {
+    let provider = cloudProviders.get(id)
+    if (!provider) {
+      provider = new CloudLlmProvider(cloud, id)
+      cloudProviders.set(id, provider)
+    }
+    return provider
+  }
   const key = getApiKey(id)
   if (!key) {
     clients.delete(id)

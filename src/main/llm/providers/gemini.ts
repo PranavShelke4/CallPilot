@@ -78,8 +78,13 @@ export class GeminiProvider implements LlmProvider {
     const lastUser = req.messages.map((m) => m.role).lastIndexOf('user')
     const contents: Content[] = req.messages.map((m, i) => {
       const parts: Part[] = []
-      if (i === lastUser && req.images?.length) {
-        for (const img of req.images) {
+      if (i === lastUser) {
+        for (const doc of req.documents ?? []) {
+          parts.push({
+            inlineData: { mimeType: 'application/pdf', data: doc.data.toString('base64') }
+          })
+        }
+        for (const img of req.images ?? []) {
           parts.push({ inlineData: { mimeType: imageMimeType(img), data: img.toString('base64') } })
         }
       }

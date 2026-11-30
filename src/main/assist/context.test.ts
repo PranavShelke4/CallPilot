@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Speaker, TranscriptSegment } from '@shared/transcript'
-import { detectQuestion, formatTranscript, recentSegments } from './context'
+import { detectQuestion, formatTranscript, recentSegments, sessionTranscript } from './context'
 
 let n = 0
 const seg = (
@@ -96,6 +96,26 @@ describe('detectQuestion (Hindi)', () => {
   it('uses the session language', () => {
     expect(detectQuestion([seg('them', 'Apne baare mein thoda batao.', 1)], 'hi')).toBe(
       'Apne baare mein thoda batao.'
+    )
+  })
+})
+
+describe('sessionTranscript', () => {
+  it('keeps whole lines, the most recent ones, within the token budget', () => {
+    const segments = Array.from({ length: 10 }, (_, i) =>
+      seg(i % 2 ? 'me' : 'them', `Line ${i} ${'x'.repeat(30)}`, i)
+    )
+    const all = sessionTranscript(segments)
+    expect(all.split('\n')).toHaveLength(10)
+    const capped = sessionTranscript(segments, 25) // ~100 characters
+    expect(capped.split('\n').length).toBeLessThan(10)
+    expect(capped.endsWith(`Line 9 ${'x'.repeat(30)}`)).toBe(true)
+    expect(capped.startsWith('Them:') || capped.startsWith('Me:')).toBe(true)
+  })
+
+  it('always keeps the last line, even if it alone is over budget', () => {
+    expect(sessionTranscript([seg('them', 'y'.repeat(400), 1)], 10)).toBe(
+      `Them: ${'y'.repeat(400)}`
     )
   })
 })

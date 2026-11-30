@@ -11,12 +11,21 @@ import {
 } from '../audio'
 import { deleteKey, getKeyStatus, setKey, testKey } from '../keys'
 import { getLlmUsage, listLlmModels } from '../llm'
-import { getAnswerHistory, regenerateAnswer, runAssist, stopAnswer } from '../assist'
+import {
+  getAnswerHistory,
+  regenerateAnswer,
+  runAssist,
+  runQuickAction,
+  stopAnswer
+} from '../assist'
+import { normalizeQuickActions, validateQuickActions } from '@shared/actions'
 import { getSettings, updateSettings } from '../settings'
 import {
+  getBindings,
   getShortcutsState,
   resetShortcutBindings,
   setRecording,
+  SHORTCUT_PLATFORM,
   updateShortcutBindings
 } from '../shortcuts'
 import { getStealthInfo, runCaptureTest } from '../stealth'
@@ -28,6 +37,29 @@ import {
   requestOverlayFocus
 } from '../windows'
 import { pageOf } from '../windows/common'
+import { finishRegionSelection } from '../windows/selectionWindow'
+import {
+  addPendingAttachment,
+  listPendingAttachments,
+  removePendingAttachment
+} from '../attachments'
+import { openScreenshotFolder } from '../screenshot'
+import { endSessionWithNotes, startNewSession } from '../appState'
+import { cloud } from '../cloud'
+import { saveMarkdownFile, savePdfFile } from '../sessions/export'
+import { deleteSession, getSessionDetail, listSessions } from '../sessions/history'
+import { sessionMarkdown } from '../sessions/notes'
+import { getDb, getDbStatus } from '../db/mongo'
+import { parseDocument, pastedDocument } from '../documents/parse'
+import {
+  addGlobalDocument,
+  clearProfile,
+  deleteDocument,
+  getKnowledge,
+  indexSessionDocuments,
+  setProfile
+} from '../rag'
+import { currentSession, sessionInfo } from '../sessions'
 import { registerHandler } from './registry'
 
 const { invoke: ch } = IpcChannels
@@ -98,7 +130,16 @@ export function registerIpcHandlers(): void {
 
   registerHandler(ch.SettingsGet, () => getSettings())
 
-  registerHandler(ch.SettingsUpdate, (patch) => updateSettings(patch))
+  registerHandler(ch.SettingsUpdate, (patch) => {
+    if (patch.quickActions) {
+      // Built-in names/prompts always come from the code; shortcuts must not clash.
+      const quickActions = normalizeQuickActions(patch.quickActions)
+      const error = validateQuickActions(quickActions, getBindings(), SHORTCUT_PLATFORM)
+      if (error) throw new Error(error)
+      return updateSettings({ ...patch, quickActions })
+    }
+    return updateSettings(patch)
+  })
 
   registerHandler(ch.ShortcutsGet, () => getShortcutsState())
 
@@ -129,6 +170,94 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.AssistRegenerate, ({ id, adjust }) => ({ id: regenerateAnswer(id, adjust) }))
 
   registerHandler(ch.AssistGetHistory, () => getAnswerHistory())
+
+  registerHandler(ch.AssistRunAction, ({ id }) => ({ id: runQuickAction(id) }))
+
+  registerHandler(ch.AttachmentsAdd, ({ name, data }) => addPendingAttachment(name, data))
+
+  registerHandler(ch.AttachmentsRemove, ({ id }) => removePendingAttachment(id))
+
+  registerHandler(ch.AttachmentsList, () => listPendingAttachments())
+
+  registerHandler(ch.ScreenshotSelection, ({ rect }, event) => {
+    if (pageOf(event.senderFrame?.url) !== 'select') {
+      throw new Error('Selections are only accepted from the region select layer')
+    }
+    finishRegionSelection(rect)
+  })
+
+  registerHandler(ch.ScreenshotOpenFolder, () => openScreenshotFolder())
+
+  registerHandler(ch.SessionStart, async ({ setup, files }) => {
+    const documents = []
+    for (const file of files) documents.push(await parseDocument(file.name, file.data))
+    const info = startNewSession(setup, documents)
+    void indexSessionDocuments(currentSession())
+    return info
+  })
+
+  const toDocument = async (input: {
+    name: string
+    data?: Uint8Array | undefined
+    text?: string | undefined
+  }) =>
+    input.data
+      ? parseDocument(input.name, input.data)
+      : pastedDocument(input.name, input.text ?? '')
+
+  registerHandler(ch.DocsList, () => getKnowledge())
+
+  registerHandler(ch.DocsSetProfile, async (input) => setProfile(await toDocument(input)))
+
+  registerHandler(ch.DocsClearProfile, () => clearProfile())
+
+  registerHandler(ch.DocsAdd, async (input) => addGlobalDocument(await toDocument(input)))
+
+  registerHandler(ch.DocsDelete, ({ id }) => deleteDocument(id))
+
+  registerHandler(ch.SessionGet, () => sessionInfo())
+
+  registerHandler(ch.SessionEnd, () => endSessionWithNotes())
+
+  registerHandler(ch.CloudGetState, () => cloud.state())
+
+  registerHandler(ch.CloudSignIn, () => cloud.signIn())
+
+  registerHandler(ch.CloudSignOut, () => {
+    cloud.signOut()
+    return cloud.state()
+  })
+
+  registerHandler(ch.CloudAccount, () => cloud.account())
+
+  registerHandler(ch.CloudCheckout, (body) => cloud.checkout(body))
+
+  registerHandler(ch.CloudSetAutoExtend, ({ enabled }) => cloud.setAutoExtend(enabled))
+
+  registerHandler(ch.CloudExtend, () => cloud.extend())
+
+  registerHandler(ch.HistoryList, ({ query }) => listSessions(query))
+
+  registerHandler(ch.HistoryDetail, ({ id }) => getSessionDetail(id))
+
+  registerHandler(ch.HistoryDelete, ({ id }) => deleteSession(id))
+
+  registerHandler(ch.HistoryMarkdown, async ({ id }) => sessionMarkdown(await getSessionDetail(id)))
+
+  registerHandler(ch.HistoryExportMarkdown, async ({ id }) => {
+    const detail = await getSessionDetail(id)
+    return saveMarkdownFile(detail.title, sessionMarkdown(detail))
+  })
+
+  registerHandler(ch.HistoryExportPdf, async ({ id, html }) => {
+    const detail = await getSessionDetail(id)
+    return savePdfFile(detail.title, html)
+  })
+
+  registerHandler(ch.DbStatus, async () => {
+    await getDb() // connects (or retries) so the status is current
+    return getDbStatus()
+  })
 
   registerHandler(ch.ClipboardWriteText, ({ text }) => clipboard.writeText(text))
 

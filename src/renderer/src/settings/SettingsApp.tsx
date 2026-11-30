@@ -3,16 +3,24 @@ import { bridge } from '../lib/bridge'
 import { useAppInfoStore } from '../stores/appInfo'
 import { useSettingsStore } from '../stores/settings'
 import { AnswersSection } from './AnswersSection'
+import { AccountTab } from './AccountTab'
 import { ApiKeysSection } from './ApiKeysSection'
+import { KnowledgeSection } from './KnowledgeSection'
+import { NewSessionForm } from './NewSessionForm'
+import { SessionHistory } from './SessionHistory'
+import { QuickActionsSection } from './QuickActionsSection'
+import { ScreenshotsSection } from './ScreenshotsSection'
 import { AudioSection } from './AudioSection'
 import { ShortcutsSection } from './ShortcutsSection'
 import { StealthTestPage } from './StealthTestPage'
 import { TranscriptionSection } from './TranscriptionSection'
 
-type Tab = 'general' | 'keys' | 'stealth'
+type Tab = 'general' | 'sessions' | 'account' | 'keys' | 'stealth'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'general', label: 'General' },
+  { id: 'sessions', label: 'Sessions' },
+  { id: 'account', label: 'Account' },
   { id: 'keys', label: 'API keys' },
   { id: 'stealth', label: 'Stealth test' }
 ]
@@ -94,6 +102,14 @@ export function SettingsApp() {
       <main className="flex-1 space-y-4 overflow-y-auto px-8 py-6">
         {tab === 'stealth' ? (
           <StealthTestPage />
+        ) : tab === 'account' ? (
+          <AccountTab settings={settings} update={updateSettings} />
+        ) : tab === 'sessions' ? (
+          <>
+            <NewSessionForm settings={settings} />
+            <KnowledgeSection settings={settings} update={updateSettings} />
+            <SessionHistory settings={settings} update={updateSettings} />
+          </>
         ) : tab === 'keys' ? (
           <ApiKeysSection />
         ) : (
@@ -123,6 +139,14 @@ export function SettingsApp() {
             <TranscriptionSection settings={settings} update={updateSettings} />
 
             <AnswersSection settings={settings} update={updateSettings} />
+
+            <ScreenshotsSection settings={settings} update={updateSettings} />
+
+            <QuickActionsSection
+              settings={settings}
+              update={updateSettings}
+              platform={info?.platform ?? 'win32'}
+            />
 
             <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
               <h2 className="text-sm font-semibold text-neutral-700">Startup</h2>

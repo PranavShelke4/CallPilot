@@ -183,6 +183,40 @@ export function effectiveModel(provider: LlmProviderId, saved: string): string {
 /** llm:listModels result: model ids the provider's API offers to this key. */
 export type LlmModelList = { ok: true; models: string[] } | { ok: false; error: string }
 
+/**
+ * Embedding models for document retrieval (checked 2026-11-29: OpenAI's text-embedding-3-small
+ * is current and not deprecated; Google's current model is gemini-embedding-2, GA April 2026).
+ * Anthropic has no embedding API, so Claude users embed with OpenAI or Gemini.
+ */
+export const EMBEDDING_PROVIDERS = ['openai', 'gemini'] as const
+export type EmbeddingProviderId = (typeof EMBEDDING_PROVIDERS)[number]
+
+export const EMBEDDING_CONFIG: Record<
+  EmbeddingProviderId,
+  { label: string; defaultModel: string; models: { id: string; label: string }[] }
+> = {
+  openai: {
+    label: 'OpenAI',
+    defaultModel: 'text-embedding-3-small',
+    models: [
+      { id: 'text-embedding-3-small', label: 'text-embedding-3-small (fast, cheap)' },
+      { id: 'text-embedding-3-large', label: 'text-embedding-3-large (more accurate)' }
+    ]
+  },
+  gemini: {
+    label: 'Google Gemini',
+    defaultModel: 'gemini-embedding-2',
+    models: [
+      { id: 'gemini-embedding-2', label: 'gemini-embedding-2' },
+      { id: 'gemini-embedding-001', label: 'gemini-embedding-001 (text only)' }
+    ]
+  }
+}
+
+export function effectiveEmbeddingModel(provider: EmbeddingProviderId, saved: string): string {
+  return saved || EMBEDDING_CONFIG[provider].defaultModel
+}
+
 /** One entry of the per-session usage log. */
 export interface LlmUsageEntry {
   id: string

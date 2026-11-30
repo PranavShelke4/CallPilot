@@ -1,0 +1,23 @@
+# Render blueprint: New > Blueprint, pick this repo. Secrets are entered in the dashboard.
+services:
+  - type: web
+    name: callpilot-server
+    runtime: docker
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 8787
+      - key: PUBLIC_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: HANDOFF_SECRET
+        generateValue: true

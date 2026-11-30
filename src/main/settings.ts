@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron'
+import { normalizeQuickActions } from '@shared/actions'
 import { DEFAULT_SETTINGS, type AppSettings, type AppSettingsPatch } from '@shared/types'
 import { IpcChannels } from '@shared/ipc'
 import { getSettingsStore } from './db/stores'
@@ -12,7 +13,8 @@ const listeners = new Set<SettingsListener>()
 
 export function getSettings(): AppSettings {
   // Merge with defaults so settings added in later versions get their default value.
-  return { ...DEFAULT_SETTINGS, ...getSettingsStore().get('settings') }
+  const merged = { ...DEFAULT_SETTINGS, ...getSettingsStore().get('settings') }
+  return { ...merged, quickActions: normalizeQuickActions(merged.quickActions) }
 }
 
 /**

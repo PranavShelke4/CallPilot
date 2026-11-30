@@ -12,14 +12,24 @@
  */
 import { randomUUID } from 'node:crypto'
 import { LLM_CONFIG, type LlmProviderId, type LlmUsageEntry } from '@shared/llmModels'
-import { LlmError, type ChatMsg, type LlmProvider, type LlmUsage } from './types'
+import { LlmError, type ChatMsg, type LlmProvider, type LlmUsage, type PdfDocument } from './types'
 
 export interface AssistRequest {
   system: string
   messages: ChatMsg[]
   images?: Buffer[]
+  documents?: PdfDocument[]
   maxTokens?: number
   temperature?: number
+  /** Called once when the request ends, with its model and token counts. */
+  onUsage?: (usage: AnswerUsage) => void
+}
+
+export interface AnswerUsage {
+  model: string
+  inputTokens: number
+  outputTokens: number
+  estimated: boolean
 }
 
 /** A short one-off call: the text is collected, not streamed to the UI. */
@@ -211,7 +221,7 @@ export class LlmService {
     const { model, fallbackFrom } = this.resolveModel(
       provider,
       selection,
-      (req.images?.length ?? 0) > 0
+      (req.images?.length ?? 0) + (req.documents?.length ?? 0) > 0
     )
     if (fallbackFrom) {
       this.deps.log?.info(`${fallbackFrom} can't read images; using ${model} for this request`)
@@ -250,6 +260,12 @@ export class LlmService {
       }
       this.usage.push(entry)
       if (this.current === outer) this.current = null
+      req.onUsage?.({
+        model,
+        inputTokens: entry.inputTokens,
+        outputTokens: entry.outputTokens,
+        estimated: entry.estimated
+      })
     }
 
     for (let attempt = 0; ; attempt++) {
@@ -278,6 +294,7 @@ export class LlmService {
           system: req.system,
           messages: req.messages,
           ...(req.images?.length ? { images: req.images } : {}),
+          ...(req.documents?.length ? { documents: req.documents } : {}),
           model,
           temperature: req.temperature ?? 0.3,
           maxTokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,

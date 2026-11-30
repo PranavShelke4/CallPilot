@@ -32,7 +32,7 @@ export function ShortcutToast() {
     <div
       role="status"
       aria-live="polite"
-      className={`pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-black/70 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-neutral-100 shadow-lg transition-opacity duration-300 ${
+      className={`pointer-events-none absolute bottom-28 left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-black/70 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-neutral-100 shadow-lg transition-opacity duration-300 ${
         visible ? 'opacity-100' : 'opacity-0'
       }`}
     >

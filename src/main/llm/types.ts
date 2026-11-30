@@ -10,11 +10,18 @@ export interface LlmUsage {
   outputTokens: number
 }
 
+export interface PdfDocument {
+  name: string
+  data: Buffer
+}
+
 export interface LlmStreamRequest {
   system: string
   messages: ChatMsg[]
   /** PNG/JPEG/WebP/GIF images, attached to the last user message. */
   images?: Buffer[]
+  /** PDF documents, attached to the last user message (before images). */
+  documents?: PdfDocument[]
   model: string
   /** Sent only to models that accept it (see llmModels.ts). */
   temperature: number

@@ -24,6 +24,18 @@ import type {
 } from './audio'
 import type { TranscriptSegment, TranscriptUpdate, TranscriptionStatus } from './transcript'
 import type { SttTestProgress, SttTestResult } from './stt'
+import type { AttachmentInfo, ScreenRect } from './attachments'
+import type {
+  DbStatus,
+  SessionDetail,
+  SessionEndResult,
+  SessionFile,
+  SessionInfo,
+  SessionSetup,
+  SessionSummary
+} from './sessions'
+import type { DocumentInput, KnowledgeInfo } from './knowledge'
+import type { AccountResponse, CheckoutBody, CloudState, HeartbeatResponse } from './cloud'
 import type { LlmModelList, LlmProviderId, LlmUsageEntry } from './llmModels'
 import type { AnswerEntry, AssistEvent, DetectedQuestion, LengthAdjust } from './assist'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
@@ -64,6 +76,34 @@ export const IpcChannels = {
     AssistStop: 'assist:stop',
     AssistRegenerate: 'assist:regenerate',
     AssistGetHistory: 'assist:getHistory',
+    AssistRunAction: 'assist:runAction',
+    AttachmentsAdd: 'attachments:add',
+    AttachmentsRemove: 'attachments:remove',
+    AttachmentsList: 'attachments:list',
+    ScreenshotSelection: 'screenshot:selection',
+    ScreenshotOpenFolder: 'screenshot:openFolder',
+    SessionStart: 'session:start',
+    SessionGet: 'session:get',
+    SessionEnd: 'session:end',
+    CloudGetState: 'cloud:getState',
+    CloudSignIn: 'cloud:signIn',
+    CloudSignOut: 'cloud:signOut',
+    CloudAccount: 'cloud:account',
+    CloudCheckout: 'cloud:checkout',
+    CloudSetAutoExtend: 'cloud:setAutoExtend',
+    CloudExtend: 'cloud:extend',
+    HistoryList: 'history:list',
+    HistoryDetail: 'history:detail',
+    HistoryDelete: 'history:delete',
+    HistoryMarkdown: 'history:markdown',
+    HistoryExportMarkdown: 'history:exportMarkdown',
+    HistoryExportPdf: 'history:exportPdf',
+    DbStatus: 'db:status',
+    DocsList: 'docs:list',
+    DocsSetProfile: 'docs:setProfile',
+    DocsClearProfile: 'docs:clearProfile',
+    DocsAdd: 'docs:add',
+    DocsDelete: 'docs:delete',
     ClipboardWriteText: 'clipboard:writeText',
     StealthRunCaptureTest: 'stealth:runCaptureTest',
     WindowOpenSettings: 'window:openSettings',
@@ -85,6 +125,10 @@ export const IpcChannels = {
     SttTestProgress: 'stt:testProgress',
     AssistEvent: 'assist:event',
     AssistQuestionDetected: 'assist:questionDetected',
+    OverlayFocusAsk: 'overlay:focusAsk',
+    AttachmentsChanged: 'attachments:changed',
+    DocsChanged: 'docs:changed',
+    CloudState: 'cloud:state',
     ShortcutAction: 'shortcut:action',
     ShortcutsChanged: 'shortcuts:changed'
   }
@@ -152,6 +196,54 @@ export interface IpcInvokeMap {
     request: { id: string; adjust?: LengthAdjust | undefined }
     response: { id: string | null }
   }
+  /** Runs a quick action by id (the built-in "ask" is handled by the overlay). */
+  'assist:runAction': { request: { id: string }; response: { id: string | null } }
+  /** Overlay -> main: a dropped file (image, PDF or code/text). Rejects with a user message. */
+  'attachments:add': { request: { name: string; data: Uint8Array }; response: AttachmentInfo }
+  'attachments:remove': { request: { id: string }; response: void }
+  /** Files waiting for the next request. */
+  'attachments:list': { request: void; response: AttachmentInfo[] }
+  /** Region layer -> main: the dragged rectangle, or null for the full screen (Esc). */
+  'screenshot:selection': { request: { rect: ScreenRect | null }; response: void }
+  /** Starts a session from the New session form (documents are parsed in main). */
+  'session:start': { request: { setup: SessionSetup; files: SessionFile[] }; response: SessionInfo }
+  'session:get': { request: void; response: SessionInfo }
+  /** CallPilot cloud account (no tokens ever reach a window). */
+  'cloud:getState': { request: void; response: CloudState }
+  /** Opens the browser sign-in; it returns via callpilot://auth?token=<one-time code>. */
+  'cloud:signIn': { request: void; response: void }
+  'cloud:signOut': { request: void; response: CloudState }
+  /** Plan, credits, 30-day usage and prices. */
+  'cloud:account': { request: void; response: AccountResponse }
+  /** Opens the hosted checkout (Stripe or Razorpay) in the browser. */
+  'cloud:checkout': { request: CheckoutBody; response: void }
+  'cloud:setAutoExtend': { request: { enabled: boolean }; response: void }
+  /** Spends one credit for 60 more minutes of the current listening session. */
+  'cloud:extend': { request: void; response: HeartbeatResponse }
+  /** Ends the session: a new one starts, AI notes are written and saved. */
+  'session:end': { request: void; response: SessionEndResult }
+  /** Past sessions, newest first; `query` searches titles, companies, notes and transcripts. */
+  'history:list': { request: { query: string }; response: SessionSummary[] }
+  'history:detail': { request: { id: string }; response: SessionDetail }
+  /** Deletes a session with its transcript, answers, documents, chunks and screenshots. */
+  'history:delete': { request: { id: string }; response: void }
+  /** A session as Markdown (copy to clipboard). */
+  'history:markdown': { request: { id: string }; response: string }
+  'history:exportMarkdown': { request: { id: string }; response: { saved: boolean } }
+  /** `html` is the session rendered from its Markdown; printed with JavaScript off. */
+  'history:exportPdf': { request: { id: string; html: string }; response: { saved: boolean } }
+  /** Whether session history can be saved (MongoDB connection). */
+  'db:status': { request: void; response: DbStatus }
+  /** Profile and documents (names and sizes only, never their text). */
+  'docs:list': { request: void; response: KnowledgeInfo }
+  /** "My profile / resume": parsed, summarised to ≤1,500 tokens if longer, always in prompts. */
+  'docs:setProfile': { request: DocumentInput; response: KnowledgeInfo }
+  'docs:clearProfile': { request: void; response: KnowledgeInfo }
+  /** A document for every session: chunked and embedded for search. */
+  'docs:add': { request: DocumentInput; response: KnowledgeInfo }
+  'docs:delete': { request: { id: string }; response: KnowledgeInfo }
+  /** Opens the saved-screenshots folder in Explorer. */
+  'screenshot:openFolder': { request: void; response: void }
   /** This session's answers, oldest first (e.g. after the overlay reloads). */
   'assist:getHistory': { request: void; response: AnswerEntry[] }
   /** Writes text to the clipboard (renderers have no clipboard permission). */
@@ -186,7 +278,7 @@ export interface IpcEventMap {
   /** Show a short message in the overlay toast (e.g. after a tray action). */
   'overlay:toast': { text: string }
   /** A new session began: the overlay should clear the previous one. */
-  'session:started': { id: string; startedAt: string }
+  'session:started': SessionInfo
   /** A transcript segment was added/changed/removed, or the transcript was reset. */
   'transcript:update': TranscriptUpdate
   'transcript:status': TranscriptionStatus
@@ -196,6 +288,14 @@ export interface IpcEventMap {
   'assist:event': AssistEvent
   /** Main -> overlay: Them asked a question (cleaned text). */
   'assist:questionDetected': DetectedQuestion
+  /** Main -> overlay: focus the Ask box (the "Ask…" quick action's shortcut). */
+  'overlay:focusAsk': Record<string, never>
+  /** Main -> overlay: the files waiting for the next request changed. */
+  'attachments:changed': AttachmentInfo[]
+  /** Main -> windows: the profile or documents changed (or finished indexing). */
+  'docs:changed': KnowledgeInfo
+  /** Main -> windows: cloud sign-in or credits changed. */
+  'cloud:state': CloudState
   /** Sent to the overlay each time a global shortcut fires. */
   'shortcut:action': ShortcutActionEvent
   /** Sent to every window when bindings or registration status change. */

@@ -24,6 +24,28 @@ export function recentSegments(
   return recent.length >= minSegments ? recent : spoken.slice(-minSegments)
 }
 
+/** Tokens of transcript sent with a whole-session action (Recap, custom actions). */
+export const SESSION_CONTEXT_TOKENS = 12_000
+
+/** The whole session as lines, keeping the most recent ~`maxTokens` (whole lines only). */
+export function sessionTranscript(
+  segments: readonly TranscriptSegment[],
+  maxTokens = SESSION_CONTEXT_TOKENS
+): string {
+  const lines = segments
+    .filter((s) => s.text.trim())
+    .map((s) => `${LABEL[s.speaker]}: ${s.text.trim()}`)
+  const kept: string[] = []
+  let chars = 0
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!
+    if (kept.length && (chars + line.length + 1) / 4 > maxTokens) break
+    kept.push(line)
+    chars += line.length + 1
+  }
+  return kept.reverse().join('\n')
+}
+
 /** "Them: …" / "Me: …" lines, oldest first. */
 export function formatTranscript(segments: readonly TranscriptSegment[]): string {
   return segments.map((s) => `${LABEL[s.speaker]}: ${s.text.trim()}`).join('\n')

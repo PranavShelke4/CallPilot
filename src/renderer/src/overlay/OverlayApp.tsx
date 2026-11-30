@@ -4,13 +4,18 @@ import { CloseIcon, HideIcon, SettingsIcon } from '../components/icons'
 import { bridge } from '../lib/bridge'
 import { useOverlayStore } from '../stores/overlay'
 import { AskBox } from './AskBox'
-import { AutoAnswerButton } from './AutoAnswerButton'
+import { CloudTimeBanner } from './CloudTimeBanner'
+import { AttachmentTray, DropZone } from './Attachments'
+import { AutoAnswerButton, CodingModeButton } from './AutoAnswerButton'
 import { LevelMeter } from './LevelMeter'
 import { MicButton } from './MicButton'
 import { ShortcutToast } from './ShortcutToast'
+import { EndSessionButton } from './EndSessionButton'
+import { SessionBadge } from './SessionBadge'
 import { StatusDot } from './StatusDot'
 import { StealthMarker } from './StealthMarker'
 import { OverlayTabs } from './OverlayTabs'
+import { QuickActionBar } from './QuickActionBar'
 
 function BarButton({
   label,
@@ -60,10 +65,13 @@ export function OverlayApp() {
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold tracking-wide">{APP_NAME}</span>
             <StatusDot status={status} />
+            <SessionBadge />
+            <EndSessionButton />
             {capturing && <LevelMeter source="system" />}
             {capturing && mic.enabled && !mic.muted && <LevelMeter source="mic" />}
           </div>
           <div className="flex items-center gap-0.5">
+            <CodingModeButton />
             <AutoAnswerButton />
             {mic.enabled && <MicButton muted={mic.muted} />}
             <BarButton label="Hide overlay" onClick={() => void bridge().invoke('overlay:hide')}>
@@ -83,8 +91,13 @@ export function OverlayApp() {
         </header>
 
         <main className="relative flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3 pb-4">
-          <OverlayTabs />
-          <AskBox />
+          <DropZone>
+            <CloudTimeBanner />
+            <OverlayTabs />
+            <QuickActionBar />
+            <AttachmentTray />
+            <AskBox />
+          </DropZone>
           <ShortcutToast />
         </main>
         <StealthMarker />

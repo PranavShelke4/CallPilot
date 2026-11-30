@@ -6,7 +6,13 @@
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron'
 import { APP_NAME } from '@shared/constants'
 import type { OverlayStatus } from '@shared/types'
-import { getAppState, onAppStateChanged, startNewSession, toggleListening } from './appState'
+import {
+  endSessionWithNotes,
+  getAppState,
+  onAppStateChanged,
+  startNewSession,
+  toggleListening
+} from './appState'
 import { getMicState, saveDebugRecording, setMicMuted } from './audio'
 import { createLogger } from './logger'
 import { getSettings, updateSettings } from './settings'
@@ -85,6 +91,7 @@ function buildMenu(): Menu {
         ]
       : []),
     { label: 'New session', click: () => startNewSession() },
+    { label: 'End session and write notes', click: () => void endSessionWithNotes() },
     { type: 'separator' },
     {
       label: 'Stealth mode',

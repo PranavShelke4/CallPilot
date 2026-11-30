@@ -23,6 +23,8 @@ type AnthropicFactory = (options: ConstructorParameters<typeof Anthropic>[0]) =>
 export interface TesterDeps {
   fetch: FetchLike
   createAnthropic: AnthropicFactory
+  /** Connects to MongoDB and pings it (nothing is written). */
+  pingMongo?: (uri: string) => Promise<TestOutcome>
 }
 
 const VALID: TestOutcome = { ok: true, message: 'Key works.' }
@@ -132,6 +134,9 @@ export async function testApiKey(
         undefined,
         { method: 'POST', body: JSON.stringify({ product: 'streaming', expires_in_seconds: 60 }) }
       )
+    case 'mongodb':
+      if (!deps.pingMongo) return { ok: false, message: 'MongoDB test unavailable.' }
+      return deps.pingMongo(key)
     case 'speechmatics':
       // Minting a 60 s real-time temporary key is free and needs a valid key.
       return testWithFetch(

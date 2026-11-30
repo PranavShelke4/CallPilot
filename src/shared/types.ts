@@ -1,6 +1,9 @@
 /** Shared, serialisable types used across main, preload and renderer. */
+import { DEFAULT_QUICK_ACTIONS, type QuickAction } from './actions'
 import type { AnswerFormat, AnswerLength, AnswerTone, SessionMode } from './answers'
-import type { LlmProviderId } from './llmModels'
+import type { CloudMode } from './cloud'
+import type { CodingLanguage } from './coding'
+import type { EmbeddingProviderId, LlmProviderId } from './llmModels'
 import type { SttProviderId } from './stt'
 
 export type Platform = 'win32' | 'darwin' | 'linux' | 'other'
@@ -46,6 +49,28 @@ export interface AppSettings {
   ignoreSmallTalk: boolean
   /** Answer every detected question automatically (max one per 5 s). */
   autoAnswer: boolean
+  /** Buttons under the answer panel: the built-ins, then the user's own actions. */
+  quickActions: QuickAction[]
+  /** Screenshot and ask: drag a region first (Esc = full screen). Off: the full display. */
+  screenshotSelectRegion: boolean
+  /** Also write screenshots to disk (userData/screenshots). Off: memory only. */
+  saveScreenshots: boolean
+  /** Coding questions and screenshots get the coding / system design answer structure. */
+  codingMode: boolean
+  /** Language for code in Coding mode. */
+  codingLanguage: CodingLanguage
+  /** Embeddings for document retrieval (Anthropic has none: OpenAI or Gemini). */
+  embeddingProvider: EmbeddingProviderId
+  /** '' = the provider's default embedding model. */
+  embeddingModel: string
+  /** Save transcripts to session history (answers and notes are saved either way). */
+  saveTranscripts: boolean
+  /** Delete sessions older than this many days; 0 = keep them. */
+  autoDeleteDays: number
+  /** "Use my own API keys" or "Use CallPilot cloud (account)". */
+  cloudMode: CloudMode
+  /** CallPilot cloud server URL ('' = not set). */
+  cloudUrl: string
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -67,5 +92,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   answerLength: 'medium',
   answerTone: 'professional',
   ignoreSmallTalk: true,
-  autoAnswer: false
+  autoAnswer: false,
+  quickActions: DEFAULT_QUICK_ACTIONS,
+  screenshotSelectRegion: true,
+  saveScreenshots: false,
+  codingMode: false,
+  codingLanguage: 'python',
+  embeddingProvider: 'openai',
+  embeddingModel: '',
+  saveTranscripts: true,
+  autoDeleteDays: 0,
+  cloudMode: 'own-keys',
+  cloudUrl: ''
 }

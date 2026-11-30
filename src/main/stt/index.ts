@@ -30,8 +30,9 @@ import { getApiKey } from '../keys'
 import { createLogger } from '../logger'
 import { getSettings, onSettingsChanged } from '../settings'
 import { sendToOverlay } from '../windows'
+import { cloud, CloudError } from '../cloud'
 import { createSttProvider } from './providers'
-import type { StreamingDeps } from './streaming'
+import { FatalCredentialsError, type StreamingDeps } from './streaming'
 import { TranscriptManager } from './transcript'
 import type { SttProvider, SttStatus } from './types'
 
@@ -91,8 +92,21 @@ export function setTranscriptionFatalListener(listener: (message: string) => voi
 /** Dev only: CALLPILOT_STT_URL=ws://... points the selected provider at a local server. */
 function devDeps(): StreamingDeps {
   const url = app.isPackaged ? undefined : process.env['CALLPILOT_STT_URL']
+  const id = providerId
   return {
     ...(url ? { baseUrl: url } : {}),
+    ...(getSettings().cloudMode === 'cloud'
+      ? {
+          credentials: () =>
+            cloud.sttCredentials(id).catch((error: unknown) => {
+              // Out of credits or signed out: retrying won't help.
+              if (error instanceof CloudError && (error.status === 401 || error.status === 402)) {
+                throw new FatalCredentialsError(error.message)
+              }
+              throw error
+            })
+        }
+      : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) }
   }
 }
@@ -129,7 +143,8 @@ function providerFor(source: AudioSource): SttProvider | null {
   })
   providers.set(source, provider)
 
-  const { transcriptionLanguage, vocabulary } = getSettings()
+  const { transcriptionLanguage } = getSettings()
+  const vocabulary = effectiveVocabulary()
   void provider.start({ language: transcriptionLanguage, keywords: vocabulary, source })
   log.info(
     `Transcribing ${source} with ${STT_PROVIDER_INFO[providerId].label} ` +
@@ -162,6 +177,13 @@ export function startTranscription(): void {
   if (active) return
   providerId = getSettings().sttProvider
   const label = STT_PROVIDER_INFO[providerId].label
+  if (getSettings().cloudMode === 'cloud') {
+    // CallPilot cloud: credentials are fetched per connection (see devDeps).
+    apiKey = 'cloud'
+    active = true
+    setStatus({ state: 'connecting' })
+    return
+  }
   try {
     apiKey = keyFor(providerId)
   } catch (error) {
@@ -186,6 +208,24 @@ export async function stopTranscription(): Promise<void> {
   apiKey = null
   await stopProviders()
   if (listening()) setStatus({ state: 'off', reason: 'not-listening' })
+}
+
+/** Terms from the user's documents (names, products, technical terms), added to the vocabulary. */
+let documentTerms: string[] = []
+
+/** The user's vocabulary first, then document terms; up to 100 in total. */
+function effectiveVocabulary(): string[] {
+  const own = getSettings().vocabulary
+  const seen = new Set(own.map((t) => t.toLowerCase()))
+  const extra = documentTerms.filter((t) => !seen.has(t.toLowerCase()))
+  return [...own, ...extra].slice(0, 100)
+}
+
+/** Sets the document terms; reconnects if listening so the provider picks them up. */
+export function setDocumentVocabulary(terms: string[]): void {
+  if (terms.join('\n') === documentTerms.join('\n')) return
+  documentTerms = terms
+  if (active) void restartTranscription('document vocabulary changed')
 }
 
 /** Provider/language/vocabulary changed: reconnect with the new settings, no restart needed. */
@@ -313,7 +353,7 @@ export async function runTranscriptionTest(progressTo?: WebContents): Promise<St
     log.info(`Transcription test with ${label}`)
     await provider.start({
       language: getSettings().transcriptionLanguage,
-      keywords: getSettings().vocabulary,
+      keywords: effectiveVocabulary(),
       source: 'mic'
     })
     startTestCapture('mic')

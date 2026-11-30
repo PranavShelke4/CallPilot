@@ -6,7 +6,7 @@
  *   - the settings page (Stealth test live view): screen video only, never audio
  * Every other page gets nothing.
  */
-import { desktopCapturer, screen, session, type Display } from 'electron'
+import { desktopCapturer, screen, session, type Display, type NativeImage } from 'electron'
 import { createLogger } from './logger'
 import { getOverlayWindow } from './windows'
 import { pageOf } from './windows/common'
@@ -59,4 +59,15 @@ export function isCapturePermissionAllowed(
   if (page === 'audio') return true
   if (page === 'settings') return !wantsAudio
   return false
+}
+
+/** The whole display at full resolution (physical pixels). Content-protected windows are left out. */
+export async function captureDisplay(display: Display): Promise<NativeImage> {
+  const size = {
+    width: Math.round(display.size.width * display.scaleFactor),
+    height: Math.round(display.size.height * display.scaleFactor)
+  }
+  const image = (await screenSourceFor(display, size)).thumbnail
+  if (image.isEmpty()) throw new Error('The screen capture came back empty')
+  return image
 }

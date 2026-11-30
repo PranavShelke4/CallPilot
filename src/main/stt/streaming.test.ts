@@ -4,11 +4,13 @@ import { DeepgramAdapter } from './providers/deepgram'
 import { SpeechmaticsAdapter } from './providers/speechmatics'
 import {
   CLOSE_TIMEOUT_MS,
+  FatalCredentialsError,
   MAX_BUFFER_SECONDS,
   READY_TIMEOUT_MS,
   StreamingSttProvider,
   type SocketLike,
-  type SttAdapter
+  type SttAdapter,
+  type SttCredentials
 } from './streaming'
 import type { SttEvents } from './types'
 
@@ -211,5 +213,56 @@ describe('StreamingSttProvider readiness timeout', () => {
     expect(resolved).toBe(true)
     await vi.advanceTimersByTimeAsync(1000)
     expect(sockets).toHaveLength(2)
+  })
+})
+
+describe('per-connection credentials (CallPilot cloud)', () => {
+  const opened: { url: string; headers: Record<string, string> }[] = []
+  const fake = () => ({
+    createSocket: (url: string, headers: Record<string, string>) => {
+      opened.push({ url, headers })
+      return new FakeSocket()
+    },
+    random: () => 0.5
+  })
+  const start = async (credentials: () => Promise<SttCredentials>) => {
+    opened.length = 0
+    const provider = new StreamingSttProvider(new DeepgramAdapter(), 'unused', {
+      ...fake(),
+      credentials
+    })
+    const errors: SttEvents['error'][] = []
+    provider.on('error', (e) => errors.push(e))
+    void provider.start({ language: 'en', keywords: [], source: 'system' })
+    await new Promise((r) => setTimeout(r, 0))
+    return { provider, errors }
+  }
+
+  it('a short-lived token goes in a Bearer header', async () => {
+    await start(async () => ({ apiKey: 'dg-temp', auth: 'bearer' }))
+    expect(opened[0]!.headers).toEqual({ Authorization: 'Bearer dg-temp' })
+  })
+
+  it('a query token goes in the URL, with no auth header', async () => {
+    await start(async () => ({ apiKey: 'aai-temp', auth: 'query' }))
+    expect(new URL(opened[0]!.url).searchParams.get('token')).toBe('aai-temp')
+    expect(opened[0]!.headers).toEqual({})
+  })
+
+  it('the proxy gets the CallPilot token in the provider’s usual header', async () => {
+    await start(async () => ({
+      apiKey: 'callpilot-access',
+      baseUrl: 'wss://cloud.example/stt/proxy/deepgram'
+    }))
+    expect(opened[0]!.url.startsWith('wss://cloud.example/stt/proxy/deepgram?')).toBe(true)
+    expect(opened[0]!.headers).toEqual({ Authorization: 'Token callpilot-access' })
+  })
+
+  it('out of credits is fatal: no connection and no retries', async () => {
+    const { errors } = await start(async () => {
+      throw new FatalCredentialsError('Out of credits')
+    })
+    expect(opened).toEqual([])
+    expect(errors).toEqual([{ message: 'Out of credits', fatal: true }])
   })
 })

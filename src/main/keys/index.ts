@@ -12,7 +12,9 @@ const log = createLogger('keys')
 const liveDeps: TesterDeps = {
   // Chromium's network stack: honours the system proxy, unlike Node's fetch.
   fetch: (url, init) => net.fetch(url, init),
-  createAnthropic: (options) => new Anthropic(options)
+  createAnthropic: (options) => new Anthropic(options),
+  // Lazy: the driver only loads when a MongoDB connection string is tested.
+  pingMongo: async (uri) => (await import('../db/mongo')).pingMongo(uri)
 }
 
 /** Verifies the saved key for `provider` with a minimal real API call. */

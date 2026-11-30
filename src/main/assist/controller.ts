@@ -20,21 +20,55 @@ import {
   type LengthAdjust
 } from '@shared/assist'
 import { ANSWER_LENGTHS, type AnswerLength } from '@shared/answers'
+import { detectCodingKind, type CodingLanguage } from '@shared/coding'
 import type { TranscriptSegment } from '@shared/transcript'
-import { buildPrompt, type BuiltPrompt, type PromptInput } from '../llm/promptBuilder'
-import { LlmError, type ChatMsg } from '../llm/types'
-import { detectQuestion, formatTranscript, recentSegments } from './context'
+import {
+  buildPrompt,
+  type ActionTemplate,
+  type BuiltPrompt,
+  type DocSnippet,
+  type PromptInput
+} from '../llm/promptBuilder'
+import type { Attachment } from '../attachments'
+import type { AnswerUsage } from '../llm/service'
+import { LlmError, type ChatMsg, type PdfDocument } from '../llm/types'
+import { detectQuestion, formatTranscript, recentSegments, sessionTranscript } from './context'
 
-/** Everything the prompt needs besides the transcript and question. */
-export type PromptSettings = Omit<PromptInput, 'transcript' | 'question'>
+/** Everything the prompt needs besides the transcript and question, plus Coding mode. */
+export type PromptSettings = Omit<PromptInput, 'transcript' | 'question' | 'coding'> & {
+  codingMode?: { enabled: boolean; language: CodingLanguage } | undefined
+}
+
+/** The last `n` lines of a formatted transcript, as a search query. */
+function lastLines(transcript: string, n: number): string {
+  return transcript.split('\n').slice(-n).join('\n')
+}
+
+/** The last thing Them said in a formatted transcript (for spotting coding questions). */
+function lastThemLine(transcript: string): string {
+  const lines = transcript.split('\n').filter((l) => l.startsWith('Them: '))
+  return lines[lines.length - 1]?.slice('Them: '.length) ?? ''
+}
 
 export interface AssistDeps {
   /** Streams an answer (LlmService.assist: starting one cancels the previous). */
-  stream(req: { system: string; messages: ChatMsg[]; maxTokens: number }): AsyncIterable<string>
+  stream(req: {
+    system: string
+    messages: ChatMsg[]
+    maxTokens: number
+    images?: Buffer[]
+    documents?: PdfDocument[]
+    onUsage?: (usage: AnswerUsage) => void
+  }): AsyncIterable<string>
   cancel(): void
   transcript(): readonly TranscriptSegment[]
   settings(): PromptSettings
   emit(event: AssistEvent): void
+  /**
+   * Document search: the most relevant document chunks for a query, or null when it can't
+   * run (then the documents from settings() are used as they are).
+   */
+  retrieve?(query: string): Promise<DocSnippet[] | null>
   /** The question detector's latest question, if recent enough to answer. */
   detectedQuestion?(): string | null
   /** Called when an answer starts or the last running one ends. */
@@ -46,6 +80,9 @@ export interface AssistDeps {
 interface Snapshot {
   transcript: string
   question: string | null
+  action?: ActionTemplate | undefined
+  /** Screenshots and files sent with it (kept so Regenerate sends them again). */
+  attachments?: Attachment[] | undefined
 }
 
 const ACTIVE: ReadonlySet<AnswerState> = new Set(['thinking', 'streaming'])
@@ -59,12 +96,20 @@ export function stepLength(length: AnswerLength, adjust: LengthAdjust): AnswerLe
 export class AssistController {
   private entries: AnswerEntry[] = []
   private snapshots = new Map<string, Snapshot>()
+  private usage = new Map<string, AnswerUsage>()
+  /** The answer started last; an older one still searching documents must not start. */
+  private latestId: string | null = null
   private busy = false
 
   constructor(private readonly deps: AssistDeps) {}
 
   history(): AnswerEntry[] {
     return this.entries.map((e) => ({ ...e }))
+  }
+
+  /** Model and tokens of a finished answer (for saving it). */
+  usageFor(id: string): AnswerUsage | undefined {
+    return this.usage.get(id)
   }
 
   /**
@@ -75,6 +120,7 @@ export class AssistController {
     options: {
       question?: string | undefined
       source?: 'ask' | 'detected' | 'auto' | undefined
+      attachments?: Attachment[] | undefined
     } = {}
   ): string {
     const now = this.deps.now?.() ?? Date.now()
@@ -85,10 +131,31 @@ export class AssistController {
       question:
         typed ||
         this.deps.detectedQuestion?.() ||
-        detectQuestion(segments, this.deps.settings().language)
+        detectQuestion(segments, this.deps.settings().language),
+      attachments: options.attachments
     }
     const source: AnswerSource = typed ? (options.source ?? 'ask') : 'assist'
     return this.start(snapshot, this.deps.settings().answer.length, source)
+  }
+
+  /** Runs a quick action on the transcript it needs (recent minutes or the whole session). */
+  runAction(
+    action: ActionTemplate,
+    attachments?: Attachment[],
+    source: 'action' | 'screenshot' = 'action'
+  ): string {
+    const all = this.deps.transcript()
+    const transcript =
+      action.context.kind === 'session'
+        ? sessionTranscript(all)
+        : formatTranscript(
+            recentSegments(all, this.deps.now?.() ?? Date.now(), action.context.seconds * 1000)
+          )
+    return this.start(
+      { transcript, question: null, action, attachments },
+      this.deps.settings().answer.length,
+      source
+    )
   }
 
   /** Re-answers entry `id` from the same transcript; null if the length can't step further. */
@@ -110,15 +177,36 @@ export class AssistController {
     this.deps.cancel()
     this.entries = []
     this.snapshots.clear()
+    this.usage.clear()
     this.deps.emit({ type: 'reset' })
     this.updateBusy()
   }
 
+  /**
+   * Coding mode applies to questions (typed, detected, Ctrl+Enter) that look like coding or
+   * system design, and to screenshots (the model picks from what's on screen); not to quick
+   * actions such as Recap.
+   */
+  private codingFor(snapshot: Snapshot, settings: PromptSettings): PromptInput['coding'] {
+    const mode = settings.codingMode
+    if (!mode?.enabled) return undefined
+    if (snapshot.action?.screenshot) return { kind: 'auto', language: mode.language }
+    if (snapshot.action) return undefined
+    const kind = detectCodingKind(snapshot.question ?? lastThemLine(snapshot.transcript))
+    return kind ? { kind, language: mode.language } : undefined
+  }
+
   private start(snapshot: Snapshot, length: AnswerLength, source: AnswerSource): string {
-    const settings = this.deps.settings()
+    const { codingMode, ...settings } = this.deps.settings()
+    const coding = this.codingFor(snapshot, { ...settings, codingMode })
     const entry: AnswerEntry = {
       id: this.deps.newId?.() ?? randomUUID(),
       question: snapshot.question,
+      action: snapshot.action?.name,
+      ...(snapshot.attachments?.length
+        ? { attachments: snapshot.attachments.map((a) => ({ ...a.info })) }
+        : {}),
+      ...(coding ? { coding: coding.kind } : {}),
       text: '',
       state: 'thinking',
       length,
@@ -130,27 +218,74 @@ export class AssistController {
     while (this.entries.length > ANSWER_HISTORY_LIMIT) {
       const old = this.entries.shift()!
       this.snapshots.delete(old.id)
+      this.usage.delete(old.id)
     }
     this.deps.emit({ type: 'started', entry: { ...entry } })
     this.updateBusy()
-
-    const prompt = buildPrompt({
-      ...settings,
-      answer: { ...settings.answer, length },
-      transcript: snapshot.transcript,
-      question: snapshot.question
-    })
-    void this.consume(entry, prompt)
+    this.latestId = entry.id
+    void this.prepareAndConsume(entry, snapshot, length, settings, coding)
     return entry.id
   }
 
-  private async consume(entry: AnswerEntry, prompt: BuiltPrompt): Promise<void> {
+  /** Searches the documents (if available), builds the prompt, then streams. */
+  private async prepareAndConsume(
+    entry: AnswerEntry,
+    snapshot: Snapshot,
+    length: AnswerLength,
+    settings: Omit<PromptSettings, 'codingMode'>,
+    coding: PromptInput['coding']
+  ): Promise<void> {
+    let docs = settings.docs
+    const query = snapshot.question ?? lastLines(snapshot.transcript, 3)
+    if (this.deps.retrieve && query) {
+      const found = await this.deps.retrieve(query).catch(() => null)
+      if (found) docs = found
+    }
+    // A newer answer started meanwhile: this one is superseded (and must not cancel that one).
+    if (this.latestId !== entry.id) {
+      this.setState(entry, 'cancelled')
+      return
+    }
+    const prompt = buildPrompt({
+      ...settings,
+      docs,
+      answer: { ...settings.answer, length },
+      transcript: snapshot.transcript,
+      question: snapshot.question,
+      action: snapshot.action,
+      coding,
+      attachments: snapshot.attachments?.map((a) => ({
+        kind: a.info.kind,
+        name: a.info.name,
+        text: a.text,
+        truncated: a.info.truncated,
+        pages: a.info.pages,
+        screenshot: a.screenshot
+      }))
+    })
+    await this.consume(entry, prompt, snapshot.attachments ?? [])
+  }
+
+  private async consume(
+    entry: AnswerEntry,
+    prompt: BuiltPrompt,
+    attachments: Attachment[]
+  ): Promise<void> {
+    const images = attachments.flatMap((a) => (a.image ? [a.image] : []))
+    const documents = attachments.flatMap((a) =>
+      a.pdf ? [{ name: a.info.name, data: a.pdf }] : []
+    )
     try {
       // Starting the stream cancels the previous answer synchronously.
       const stream = this.deps.stream({
         system: prompt.system,
         messages: prompt.messages,
-        maxTokens: prompt.maxTokens
+        maxTokens: prompt.maxTokens,
+        ...(images.length ? { images } : {}),
+        ...(documents.length ? { documents } : {}),
+        onUsage: (usage) => {
+          this.usage.set(entry.id, usage)
+        }
       })
       for await (const chunk of stream) {
         if (entry.state === 'thinking') this.setState(entry, 'streaming')

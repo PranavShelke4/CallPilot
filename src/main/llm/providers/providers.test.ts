@@ -425,3 +425,62 @@ describe('GeminiProvider (official SDK, mock server)', () => {
     expect(server.requests).toHaveLength(2) // SDK retries are off
   })
 })
+
+// --- PDF documents -----------------------------------------------------------------------
+
+describe('PDF documents (each provider’s own format)', () => {
+  const server = new MockHttp()
+  beforeEach(() => server.start())
+  afterEach(() => server.stop())
+  const PDF = Buffer.from('%PDF-1.7 test')
+  const documents = [{ name: 'spec.pdf', data: PDF }]
+  const lastContent = (body: Record<string, unknown>, key: string) => {
+    const list = body[key] as { content?: unknown; parts?: unknown }[]
+    const last = list[list.length - 1]!
+    return (last.content ?? last.parts) as Record<string, unknown>[]
+  }
+
+  it('Anthropic: a base64 document block before the text', async () => {
+    server.handler = (_r, res) => sse(res, anthropicStream(['ok']))
+    await run(new AnthropicProvider('k', { baseURL: server.base }), {
+      model: 'claude-opus-5-5',
+      documents
+    })
+    expect(lastContent(server.requests[0]!.body, 'messages')[0]).toEqual({
+      type: 'document',
+      title: 'spec.pdf',
+      source: { type: 'base64', media_type: 'application/pdf', data: PDF.toString('base64') }
+    })
+  })
+
+  it('OpenAI: an input_file part with a data URL', async () => {
+    server.handler = (_r, res) =>
+      sse(res, [
+        {
+          event: 'response.output_text.delta',
+          data: { type: 'response.output_text.delta', delta: 'ok', sequence_number: 0 }
+        }
+      ])
+    await run(new OpenAiProvider('k', { baseURL: `${server.base}/v1` }), {
+      model: 'gpt-6.2-sol',
+      documents
+    })
+    expect(lastContent(server.requests[0]!.body, 'input')[0]).toEqual({
+      type: 'input_file',
+      filename: 'spec.pdf',
+      file_data: `data:application/pdf;base64,${PDF.toString('base64')}`
+    })
+  })
+
+  it('Gemini: inline PDF data', async () => {
+    server.handler = (_r, res) =>
+      sse(res, [{ data: { candidates: [{ content: { parts: [{ text: 'ok' }] } }] } }])
+    await run(new GeminiProvider('k', { baseURL: server.base }), {
+      model: 'gemini-3.8-flash',
+      documents
+    })
+    expect(lastContent(server.requests[0]!.body, 'contents')[0]).toEqual({
+      inlineData: { mimeType: 'application/pdf', data: PDF.toString('base64') }
+    })
+  })
+})

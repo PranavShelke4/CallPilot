@@ -14,6 +14,7 @@ import {
   SESSION_MODE_LABELS,
   SESSION_MODES
 } from '@shared/answers'
+import { CODING_LANGUAGE_LABELS, CODING_LANGUAGES, type CodingLanguage } from '@shared/coding'
 import type { AppSettings, AppSettingsPatch } from '@shared/types'
 import { bridge } from '../lib/bridge'
 
@@ -230,6 +231,42 @@ export function AnswersSection({
           </select>
         </div>
       ))}
+
+      <label className="mt-4 flex items-start justify-between gap-6 text-sm">
+        <span>
+          <span className="font-medium">Coding mode</span>
+          <span className="mt-0.5 block text-xs text-neutral-500">
+            Coding questions and screenshots get the problem in one line, the approach, code,
+            complexity, two edge cases and what to say while coding. System design questions also
+            get a diagram. Also in the overlay header (&ldquo;Code&rdquo;).
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          checked={settings?.codingMode ?? false}
+          disabled={!settings}
+          onChange={(e) => void update({ codingMode: e.target.checked })}
+          className="mt-1 h-4 w-4 accent-neutral-900"
+        />
+      </label>
+      <div className="mt-3 flex items-center justify-between gap-6 text-sm">
+        <label htmlFor="coding-language" className="font-medium">
+          Code language
+        </label>
+        <select
+          id="coding-language"
+          value={settings?.codingLanguage ?? 'python'}
+          disabled={!settings}
+          onChange={(e) => void update({ codingLanguage: e.target.value as CodingLanguage })}
+          className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm disabled:opacity-50"
+        >
+          {CODING_LANGUAGES.map((id) => (
+            <option key={id} value={id}>
+              {CODING_LANGUAGE_LABELS[id]}
+            </option>
+          ))}
+        </select>
+      </div>
 
       <label className="mt-4 flex items-start justify-between gap-6 text-sm">
         <span>

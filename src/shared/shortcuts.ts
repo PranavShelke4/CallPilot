@@ -89,6 +89,8 @@ export type ShortcutStatus =
 export interface ShortcutsState {
   bindings: ShortcutBindings
   status: Record<ShortcutAction, ShortcutStatus>
+  /** Registration of quick-action shortcuts, by action id (only actions with a shortcut). */
+  quickActions?: Record<string, ShortcutStatus> | undefined
 }
 
 export type ShortcutPlatform = 'win32' | 'darwin' | 'linux' | 'other'

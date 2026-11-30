@@ -71,11 +71,16 @@ export class OpenAiProvider implements LlmProvider {
     const info = modelInfo('openai', req.model)
     const lastUser = req.messages.map((m) => m.role).lastIndexOf('user')
     const input: OpenAI.Responses.ResponseInputItem[] = req.messages.map((m, i) => {
-      if (i === lastUser && req.images?.length) {
+      if (i === lastUser && (req.images?.length || req.documents?.length)) {
         return {
           role: 'user',
           content: [
-            ...req.images.map((img): OpenAI.Responses.ResponseInputImage => ({
+            ...(req.documents ?? []).map((doc): OpenAI.Responses.ResponseInputFile => ({
+              type: 'input_file',
+              filename: doc.name,
+              file_data: `data:application/pdf;base64,${doc.data.toString('base64')}`
+            })),
+            ...(req.images ?? []).map((img): OpenAI.Responses.ResponseInputImage => ({
               type: 'input_image',
               image_url: `data:${imageMimeType(img)};base64,${img.toString('base64')}`,
               detail: 'auto'

@@ -3,13 +3,13 @@
  * is served by displayMedia.ts.
  */
 import os from 'node:os'
-import { screen, type Display, type NativeImage } from 'electron'
+import { screen, type NativeImage } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { CaptureTestResult, StealthInfo } from '@shared/stealth'
 import { createLogger } from '../logger'
 import { captureExclusionSupport, parseWindowsBuild } from '../platform/windowsBuild'
 import { getSettings } from '../settings'
-import { screenSourceFor } from '../displayMedia'
+import { captureDisplay } from '../displayMedia'
 import { createOverlayWindow, getOverlayWindow, sendToOverlay } from '../windows'
 import {
   captureVerdict,
@@ -37,16 +37,6 @@ export function getStealthInfo(): StealthInfo {
     stealthMode: getSettings().stealthMode,
     overlayVisible: getOverlayWindow()?.isVisible() ?? false
   }
-}
-
-async function captureDisplay(display: Display): Promise<NativeImage> {
-  const size = {
-    width: Math.round(display.size.width * display.scaleFactor),
-    height: Math.round(display.size.height * display.scaleFactor)
-  }
-  const image = (await screenSourceFor(display, size)).thumbnail
-  if (image.isEmpty()) throw new Error('The screen capture came back empty')
-  return image
 }
 
 function toBitmap(image: NativeImage): Bitmap {

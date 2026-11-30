@@ -1,5 +1,7 @@
 /** Answers shown in the overlay's Answer tab (main keeps the session history). */
 import type { AnswerLength } from './answers'
+import type { AttachmentInfo } from './attachments'
+import type { CodingKind } from './coding'
 
 /** thinking: waiting for the first token · streaming: tokens arriving · then a final state. */
 export type AnswerState = 'thinking' | 'streaming' | 'done' | 'cancelled' | 'error'
@@ -10,6 +12,8 @@ export type AnswerSource =
   | 'ask' // typed in the Ask box
   | 'detected' // "Answer this" on a detected question
   | 'auto' // Auto Answer
+  | 'action' // a quick action (Recap, Fact check, custom...)
+  | 'screenshot' // Screenshot and ask (Ctrl+Shift+S)
   | 'regenerate'
   | 'shorter'
   | 'longer'
@@ -21,6 +25,12 @@ export interface AnswerEntry {
   text: string
   state: AnswerState
   error?: string | undefined
+  /** Quick action name (e.g. "Recap"), shown instead of a question. */
+  action?: string | undefined
+  /** Screenshots and files sent with it (thumbnails in the answer panel). */
+  attachments?: AttachmentInfo[] | undefined
+  /** Answered with the Coding mode structure. */
+  coding?: CodingKind | undefined
   /** Length setting used for this answer (Shorter/Longer step from it). */
   length: AnswerLength
   source: AnswerSource

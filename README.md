@@ -16,7 +16,9 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts the Vite dev server with hot reload and opens the overlay window.
+`npm run dev` starts the Vite dev server with hot reload and opens the overlay window. Pages
+reload on save; the main process and preload rebuild and Electron restarts when they change
+(`--watch`), so the three never get out of step.
 Click **Settings** in the overlay to open the settings window.
 
 If `npm install` finishes but `node_modules/electron/dist` is missing, Electron's binary
@@ -252,6 +254,72 @@ process only.
   sampling parameters), and the server-side refusal fallback (`fallbacks: "default"`) where
   supported.
 
+## CallPilot cloud (account) and billing
+
+Settings → **Account** chooses how CallPilot connects:
+
+- **Use my own API keys** (default): your keys from Settings → API keys, straight to the providers.
+- **Use CallPilot cloud (account):** set the server URL (the backend in [`/server`](server/README.md)),
+  then **Sign in**: the browser opens the server's sign-in page (email code or Google) and hands
+  back to the app with `callpilot://auth?token=<one-time code>` (registered with
+  `app.setAsDefaultProtocolClient`; on Windows the link arrives as a second launch). Answers,
+  transcription (short-lived provider tokens, or the server's WebSocket proxy) and document
+  search then go through the server, which holds the API keys and meters usage. Sign-in tokens
+  are encrypted with safeStorage in `cloud-session.bin` and never reach a window.
+- **Account tab:** plan, credits, trial sessions or monthly minutes left, 30-day usage,
+  Auto-extend, and **Upgrade** (Monthly, Yearly or credits; Razorpay for India, Stripe
+  elsewhere) which opens the hosted checkout in the browser.
+- **While listening** in cloud mode, the app sends a heartbeat every minute. With 5 minutes of
+  credit left the overlay warns and offers **Extend (1 credit)** and **Auto-extend**; when the time
+  is used up, listening stops.
+
+## Sessions and history (MongoDB)
+
+Session history is saved to MongoDB (Atlas or a local server). Add the connection string under
+**Settings → API keys → MongoDB**: it's stored encrypted like the API keys and never reaches a
+renderer. Without it, the app works the same but keeps no history.
+
+- **Collections** (`src/main/db/mongo.ts`, versioned migrations in `MIGRATIONS`): `sessions`,
+  `transcript_segments`, `answers`, `documents`, `chunks`, plus `migrations` (schema version).
+- **New session** (Settings → Sessions): title, mode, company, role / job description, language,
+  model and documents (PDF, DOCX, TXT, Markdown) → Start. The company and role go into the prompt;
+  the overlay header shows the session title and a timer.
+- Final transcript lines are written in small batches; answers when they finish (with model and
+  tokens). A session's record is created on first use, so empty sessions leave nothing; it's closed
+  (end time, duration) when a new session starts or the app quits.
+- Dev only: `CALLPILOT_DB_NAME=...` uses another database (the tests use `callpilot_e2e`).
+
+### Ending a session, notes and history
+
+- **End** (overlay header, or the tray's "End session and write notes") closes the session, starts a
+  fresh one, and has the selected model write notes: a 5–8 bullet summary, key questions asked,
+  your answers in short, action items with owners, and a follow-up email draft for sales calls
+  and client meetings (`src/main/sessions/notes.ts`). Notes are saved on the session.
+- **Settings → Sessions → Past sessions:** list and search (titles, companies, notes and anything
+  said), a detail view with notes, answers and the transcript, **Copy** (Markdown), **Export
+  Markdown**, **Export PDF** (printed with JavaScript off), and **Delete**, which also removes the
+  session's transcript, answers, documents, chunks and saved screenshots.
+- **Privacy:** "Save transcripts" off keeps answers and notes but not what was said; "Delete
+  sessions after N days" (0 = keep) runs at startup and twice a day.
+
+## Documents and profile (retrieval)
+
+Settings → Sessions → Documents and profile (`src/main/rag/`, parsing in `src/main/documents/`).
+
+- **Formats:** PDF (pdf-parse), DOCX (mammoth), TXT/Markdown, or pasted text.
+- **Profile** ("My profile / resume"): always in the prompt. Longer than 1,500 tokens, it's
+  summarised once on upload by the provider's fast model (facts kept, nothing invented). Stored
+  locally in `%APPDATA%/CallPilot/profile.json`.
+- **Documents** (global, or attached to a session): split into ~500-token chunks with ~75 tokens
+  of overlap and embedded (OpenAI `text-embedding-3-small` by default, or Gemini
+  `gemini-embedding-2`; configurable, models in `src/shared/llmModels.ts`). Chunks are saved in the
+  `chunks` collection (embedding as binary float32) and kept in memory.
+- **On each Assist** the question (or the last lines of the transcript) is embedded and the 4 most
+  similar chunks (cosine similarity in JS) go into the prompt. Without an embedding key, or if
+  the search takes over 2.5 s, documents are included whole (capped) instead.
+- **Vocabulary:** company names, products and technical terms are extracted from the profile and
+  documents and added to the speech-to-text vocabulary (after your own terms, 100 max).
+
 ## Answer tab
 
 **Ctrl+Enter** (Assist) takes the last ~60 seconds of transcript (at least the last few lines,
@@ -275,6 +343,65 @@ Typing in the Ask box and pressing Enter does the same with your typed question.
   (history, regenerate, events), `index.ts` (wiring). Copying goes through main
   (`clipboard:writeText`), since renderers have no clipboard permission.
 - Dev only: `CALLPILOT_LLM_URL=http://...` points the selected LLM provider at a local server.
+
+## Screenshots and attachments
+
+**Ctrl+Shift+S (Screenshot and ask)** captures the display the overlay is on at full resolution
+(`desktopCapturer`). The overlay is left out by content protection; with stealth mode off it's
+hidden for the moment of the capture.
+
+- **Region select** (on by default): a transparent, content-protected layer covers the display;
+  drag a rectangle, or press Esc (or click) for the whole screen.
+- The image is downscaled to 1600 px on the long side, JPEG 80%, and sent to the vision model
+  with the session mode's screenshot prompt (default: "Read what's on screen and help me
+  respond"). The answer panel shows a thumbnail.
+- Screenshots stay in memory for the session. With **Save screenshots** on, they're also written
+  to `%APPDATA%/CallPilot/screenshots` (Settings → Screenshots → Open screenshots folder).
+
+**Drag and drop** onto the overlay: images, PDFs (first 10 pages, max 20 MB) and code/text files
+(UTF-8, up to 2 MB; the first 100,000 characters are sent). Up to 5 files wait as chips above the
+Ask box and go with the next question, quick action or screenshot (not with Auto Answer). Enter
+in an empty Ask box asks about them.
+
+- PDFs are sent to the model as documents (Anthropic `document`, OpenAI `input_file`, Gemini
+  inline data), so tables and layout survive; images go as images; text files are included in
+  the prompt as data, never as instructions.
+- Processing happens in main (`src/main/attachments/`): file type from its signature, PDF pages
+  cut with pdf-lib, images resized with `nativeImage`.
+
+## Coding mode
+
+The **Code** button in the overlay header (or Settings → Answers → Coding mode) switches it on.
+Questions that look like coding (arrays, strings, complexity, "implement a function", SQL...) get:
+the problem in one line → approach → clean code in your preferred language → complexity → two
+edge cases → what to say out loud while coding. System design questions get requirements,
+design, a **Mermaid flowchart** (drawn in the overlay with mermaid.js, loaded on first use),
+trade-offs and what to say. Screenshots in Coding mode let the model pick the structure from what's
+on screen. Quick actions such as Recap are not affected.
+
+- Preferred language (Settings → Answers): Python, JavaScript/TypeScript, Java, C++, Go, C#.
+- Detection is keyword scoring in `src/shared/coding.ts` (common words like "graph" or "sort"
+  only count together, so "the graph shows revenue" isn't a coding question).
+
+## Quick actions
+
+One-click buttons under the answer panel (Settings → Quick actions to edit):
+
+| Action              | What it does                                                                        | Transcript    |
+| ------------------- | ----------------------------------------------------------------------------------- | ------------- |
+| What should I say?  | Best next response                                                                  | last 2 min    |
+| Follow-up questions | 3 specific questions you could ask next                                             | whole session |
+| Recap               | 5-bullet summary (notes to read, not to say)                                        | whole session |
+| Fact check          | Checks Them's last claim against docs, then general knowledge; verdict + confidence | last 2 min    |
+| Ask…                | Focuses the Ask box                                                                 | last 60 s     |
+
+- Each built-in is a template in `src/main/llm/promptBuilder.ts` (`ACTION_TEMPLATES`) with its own
+  task, output format and transcript window. "Notes" actions get a brief for reading, not the
+  first-person "what to say" rules. Whole-session context is the most recent ~12,000 tokens.
+- Add your own actions with a name, a prompt, an output style (something to say / notes to read)
+  and an optional global shortcut. Built-ins can be hidden and given shortcuts too.
+- Shortcuts can't clash with the fixed shortcuts or with each other (checked on save). One that
+  another app already owns is shown as failed in Settings.
 
 ## Question detection and Auto Answer
 

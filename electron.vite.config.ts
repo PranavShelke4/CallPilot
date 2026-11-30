@@ -28,7 +28,8 @@ export default defineConfig({
         input: {
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
-          audio: resolve(__dirname, 'src/renderer/audio.html')
+          audio: resolve(__dirname, 'src/renderer/audio.html'),
+          select: resolve(__dirname, 'src/renderer/select.html')
         }
       }
     }

@@ -79,13 +79,22 @@ export class AnthropicProvider implements LlmProvider {
       role: m.role,
       content: m.content
     }))
-    // Images go on the last user message.
-    if (req.images?.length) {
+    // Documents and images go on the last user message, before its text.
+    if (req.images?.length || req.documents?.length) {
       const lastUser = messages.findLastIndex((m) => m.role === 'user')
       const target = messages[lastUser]
       if (target) {
         target.content = [
-          ...req.images.map((img): Anthropic.Beta.BetaImageBlockParam => ({
+          ...(req.documents ?? []).map((doc): Anthropic.Beta.BetaRequestDocumentBlock => ({
+            type: 'document',
+            title: doc.name,
+            source: {
+              type: 'base64',
+              media_type: 'application/pdf',
+              data: doc.data.toString('base64')
+            }
+          })),
+          ...(req.images ?? []).map((img): Anthropic.Beta.BetaImageBlockParam => ({
             type: 'image',
             source: { type: 'base64', media_type: imageMimeType(img), data: img.toString('base64') }
           })),

@@ -9,7 +9,8 @@ export const KEY_PROVIDERS = [
   'gemini',
   'deepgram',
   'assemblyai',
-  'speechmatics'
+  'speechmatics',
+  'mongodb'
 ] as const
 export type KeyProvider = (typeof KEY_PROVIDERS)[number]
 
@@ -52,6 +53,12 @@ export const PROVIDER_INFO: Record<
     purpose: 'Speech-to-text (alternative)',
     placeholder: 'API key',
     consoleUrl: 'https://portal.speechmatics.com/settings/api-keys'
+  },
+  mongodb: {
+    label: 'MongoDB',
+    purpose: 'Session history (connection string, stored encrypted)',
+    placeholder: 'mongodb+srv://user:password@cluster…',
+    consoleUrl: 'https://cloud.mongodb.com'
   }
 }
 

@@ -12,9 +12,11 @@
  */
 import { app, BrowserWindow, globalShortcut, type WebContents } from 'electron'
 import { OVERLAY_WINDOW } from '@shared/constants'
+import { validateQuickActions } from '@shared/actions'
 import { IpcChannels } from '@shared/ipc'
 import {
   DEFAULT_SHORTCUTS,
+  parseAccelerator,
   SHORTCUT_ACTIONS,
   resolveRegistrations,
   validateBindings,
@@ -26,7 +28,8 @@ import {
   type ShortcutsState
 } from '@shared/shortcuts'
 import { panic, toggleListening } from './appState'
-import { runAssist } from './assist'
+import { runAssist, runQuickAction, runScreenshot } from './assist'
+import { getSettings, onSettingsChanged } from './settings'
 import { getShortcutsStore } from './db/stores'
 import { sendEvent } from './ipc/events'
 import { createLogger } from './logger'
@@ -41,7 +44,7 @@ import {
 
 const log = createLogger('shortcuts')
 
-const PLATFORM: ShortcutPlatform =
+export const SHORTCUT_PLATFORM: ShortcutPlatform =
   process.platform === 'win32' || process.platform === 'darwin' || process.platform === 'linux'
     ? process.platform
     : 'other'
@@ -51,7 +54,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
 
 /**
  * Main-process effect of each action. The return value is shown in the toast.
- * Actions without a main-side effect (screenshot, clear, copy answer) are handled
+ * Actions without a main-side effect (clear, copy answer) are handled
  * by the overlay renderer, which also gets every action as `shortcut:action`.
  */
 const handlers: Record<ShortcutAction, () => string | void> = {
@@ -59,7 +62,12 @@ const handlers: Record<ShortcutAction, () => string | void> = {
     runAssist()
   },
   toggleOverlay: () => (toggleOverlayVisibility() ? 'Shown' : 'Hidden'),
-  screenshot: () => {},
+  screenshot: () => {
+    runScreenshot().catch((error: unknown) => {
+      log.error('Screenshot failed', error)
+      sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Screenshot failed' })
+    })
+  },
   toggleClickThrough: () => (toggleClickThrough() ? 'On' : 'Off'),
   toggleListening: () => (toggleListening() ? 'Listening' : 'Stopped'),
   moveUp: () => moveOverlayBy(0, -STEP),
@@ -79,6 +87,9 @@ let status: Record<ShortcutAction, ShortcutStatus> = Object.fromEntries(
   SHORTCUT_ACTIONS.map((a) => [a, { state: 'disabled' }])
 ) as Record<ShortcutAction, ShortcutStatus>
 let recordingFor: WebContents | null = null
+/** Quick-action shortcuts: registration per action id, and the accelerators we hold. */
+let quickStatus: Record<string, ShortcutStatus> = {}
+let quickAccelerators: string[] = []
 
 function fire(action: ShortcutAction): void {
   let detail: string | undefined
@@ -103,7 +114,69 @@ export function getBindings(): ShortcutBindings {
 }
 
 export function getShortcutsState(): ShortcutsState {
-  return { bindings: getBindings(), status: { ...status } }
+  return { bindings: getBindings(), status: { ...status }, quickActions: { ...quickStatus } }
+}
+
+/**
+ * Registers the quick actions' shortcuts (after the fixed ones, which take precedence).
+ * There's no fallback: a shortcut another app owns is reported as failed in Settings.
+ */
+function registerQuickActionShortcuts(): void {
+  for (const accelerator of quickAccelerators) globalShortcut.unregister(accelerator)
+  quickAccelerators = []
+  quickStatus = {}
+  const taken = new Set(
+    Object.values(status).flatMap((s) => ('accelerator' in s ? [s.accelerator] : []))
+  )
+  for (const action of getSettings().quickActions) {
+    if (!action.shortcut) continue
+    if (!action.enabled) {
+      quickStatus[action.id] = { state: 'disabled' }
+      continue
+    }
+    const parsed = parseAccelerator(action.shortcut, SHORTCUT_PLATFORM)
+    if (!parsed.ok) {
+      quickStatus[action.id] = { state: 'failed', reason: parsed.error }
+      continue
+    }
+    if (taken.has(parsed.canonical)) {
+      quickStatus[action.id] = {
+        state: 'failed',
+        reason: `${parsed.canonical} is used by another CallPilot shortcut`
+      }
+      continue
+    }
+    let ok: boolean
+    try {
+      ok = globalShortcut.register(parsed.canonical, () => fireQuickAction(action.id))
+    } catch {
+      ok = false
+    }
+    if (ok) {
+      taken.add(parsed.canonical)
+      quickAccelerators.push(parsed.canonical)
+      quickStatus[action.id] = { state: 'registered', accelerator: parsed.canonical }
+    } else {
+      quickStatus[action.id] = {
+        state: 'failed',
+        reason: `${parsed.canonical} is in use by another app or the system`
+      }
+      log.warn(`Quick action "${action.name}": ${parsed.canonical} could not be registered`)
+    }
+  }
+}
+
+function fireQuickAction(id: string): void {
+  const action = getSettings().quickActions.find((a) => a.id === id)
+  if (!action) return
+  try {
+    runQuickAction(id)
+  } catch (error) {
+    log.error(`Quick action "${action.name}" failed`, error)
+    return
+  }
+  log.debug(`Fired quick action ${id}`)
+  sendToOverlay(IpcChannels.events.OverlayToast, { text: action.name })
 }
 
 function broadcast(): void {
@@ -125,7 +198,7 @@ function logProblems(): void {
 /** Unregisters everything, then registers the current bindings. */
 export function registerShortcuts(): void {
   globalShortcut.unregisterAll()
-  status = resolveRegistrations(getBindings(), PLATFORM, (action, accelerator) =>
+  status = resolveRegistrations(getBindings(), SHORTCUT_PLATFORM, (action, accelerator) =>
     globalShortcut.register(accelerator, () => fire(action))
   )
   const registered = Object.values(status).filter(
@@ -133,6 +206,7 @@ export function registerShortcuts(): void {
   ).length
   log.info(`Registered ${registered}/${SHORTCUT_ACTIONS.length} global shortcuts`)
   logProblems()
+  registerQuickActionShortcuts()
   broadcast()
 }
 
@@ -150,7 +224,9 @@ export function updateShortcutBindings(patch: ShortcutBindingsPatch): ShortcutsS
     const value = patch[action]
     if (value !== undefined) next[action] = value
   }
-  const error = validateBindings(next, PLATFORM)
+  const error =
+    validateBindings(next, SHORTCUT_PLATFORM) ??
+    validateQuickActions(getSettings().quickActions, next, SHORTCUT_PLATFORM)
   if (error) throw new Error(error)
 
   const store = getShortcutsStore()
@@ -185,6 +261,10 @@ export function setRecording(recording: boolean, sender: WebContents): void {
       if (recordingFor === sender) setRecording(false, sender)
     })
     globalShortcut.unregisterAll()
+    quickAccelerators = []
+    quickStatus = Object.fromEntries(
+      Object.keys(quickStatus).map((id) => [id, { state: 'suspended' } as const])
+    )
     status = Object.fromEntries(SHORTCUT_ACTIONS.map((a) => [a, { state: 'suspended' }])) as Record<
       ShortcutAction,
       ShortcutStatus
@@ -202,6 +282,13 @@ export function setRecording(recording: boolean, sender: WebContents): void {
 /** Registers shortcuts now and unregisters them all when the app quits. */
 export function initShortcuts(): void {
   registerShortcuts()
+  // Quick actions edited in Settings: re-register their shortcuts.
+  onSettingsChanged((next, previous) => {
+    if (recordingFor) return
+    if (JSON.stringify(next.quickActions) === JSON.stringify(previous.quickActions)) return
+    registerQuickActionShortcuts()
+    broadcast()
+  })
   app.on('will-quit', () => {
     unregisterShortcuts()
     log.info('Unregistered all global shortcuts')

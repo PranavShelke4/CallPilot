@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AssistEvent } from '@shared/assist'
 import type { TranscriptSegment } from '@shared/transcript'
 import { LlmError, type ChatMsg } from '../llm/types'
+import { ACTION_TEMPLATES, screenshotTemplate } from '../llm/promptBuilder'
 import { AssistController, stepLength, type AssistDeps } from './controller'
 
 const NOW = 1_000_000
@@ -19,7 +20,7 @@ function setup(script: (req: Req, call: number) => AsyncIterable<string>) {
   const requests: Req[] = []
   const busy: boolean[] = []
   let transcript: TranscriptSegment[] = [
-    segment('them', 'This was two minutes ago.', 120_000),
+    segment('them', 'This was two minutes ago.', 150_000),
     segment('them', 'Thanks for joining.', 50_000),
     segment('me', 'Happy to be here.', 40_000),
     segment('them', 'How would you design a rate limiter?', 30_000),
@@ -210,5 +211,166 @@ describe('AssistController', () => {
     t.controller.run({ question: 'Why Rust?', source: 'detected' })
     await settle()
     expect(t.controller.history().map((e) => e.source)).toEqual(['auto', 'detected'])
+  })
+
+  it('runs a quick action on the transcript it needs', async () => {
+    const t = setup(() => chunks('- point'))
+    t.controller.runAction(ACTION_TEMPLATES.recap) // whole session
+    t.controller.runAction(ACTION_TEMPLATES.factcheck) // last 2 minutes
+    await settle()
+    expect(t.requests[0]!.messages[0]!.content).toContain('This was two minutes ago.')
+    expect(t.requests[0]!.messages[0]!.content).toContain('Task (Recap):')
+    expect(t.requests[1]!.messages[0]!.content).not.toContain('This was two minutes ago.')
+    expect(t.controller.history().map((e) => [e.source, e.action, e.question])).toEqual([
+      ['action', 'Recap', null],
+      ['action', 'Fact check', null]
+    ])
+  })
+
+  it('regenerating a quick action keeps the action', async () => {
+    const t = setup(() => chunks('x'))
+    const id = t.controller.runAction(ACTION_TEMPLATES.followups)
+    await settle()
+    t.controller.regenerate(id, 'shorter')
+    await settle()
+    expect(t.controller.history()[1]).toMatchObject({
+      action: 'Follow-up questions',
+      length: 'short'
+    })
+    expect(t.requests[1]!.system).toContain('exactly 3 questions')
+  })
+
+  it('sends attachments with the request and keeps them for Regenerate', async () => {
+    const t = setup(() => chunks('ok'))
+    const image = Buffer.from('jpeg')
+    const pdf = Buffer.from('%PDF')
+    const attachments = [
+      {
+        info: {
+          id: 'a1',
+          kind: 'image' as const,
+          name: 'Screenshot',
+          bytes: 4,
+          thumbnail: 'data:x'
+        },
+        image,
+        screenshot: true
+      },
+      {
+        info: {
+          id: 'a2',
+          kind: 'pdf' as const,
+          name: 'spec.pdf',
+          bytes: 4,
+          pages: { sent: 2, total: 2 }
+        },
+        pdf
+      },
+      { info: { id: 'a3', kind: 'text' as const, name: 'a.ts', bytes: 9 }, text: 'const a=1' }
+    ]
+    const id = t.controller.runAction(ACTION_TEMPLATES.say, attachments, 'screenshot')
+    await settle()
+    const req = t.requests[0]! as Req & { images?: Buffer[]; documents?: { name: string }[] }
+    expect(req.images).toEqual([image])
+    expect(req.documents?.map((d) => d.name)).toEqual(['spec.pdf'])
+    expect(req.messages[0]!.content).toContain('<file name="a.ts">')
+    expect(t.controller.history()[0]).toMatchObject({
+      source: 'screenshot',
+      attachments: [{ id: 'a1' }, { id: 'a2' }, { id: 'a3' }]
+    })
+
+    t.controller.regenerate(id)
+    await settle()
+    expect((t.requests[1] as typeof req).images).toEqual([image])
+  })
+
+  describe('Coding mode', () => {
+    const withCoding = (t: ReturnType<typeof setup>, enabled: boolean) => {
+      const base = t.deps.settings()
+      t.deps.settings = () => ({ ...base, codingMode: { enabled, language: 'go' } })
+    }
+
+    it('uses the coding structure for coding questions only when it is on', async () => {
+      const t = setup(() => chunks('x'))
+      withCoding(t, true)
+      t.controller.run({ question: 'Implement a function to reverse a linked list.' })
+      t.controller.run({ question: 'Tell me about yourself.' })
+      await settle()
+      expect(t.requests[0]!.system).toContain('in Go, in a fenced ```go block')
+      expect(t.requests[1]!.system).not.toContain('**Approach:**')
+      expect(t.controller.history().map((e) => e.coding)).toEqual(['coding', undefined])
+    })
+
+    it('reads the last thing Them said when there is no question', async () => {
+      const t = setup(() => chunks('x'))
+      withCoding(t, true)
+      t.setTranscript([
+        segment('them', 'Okay, design a URL shortener for millions of users.', 1000)
+      ])
+      t.deps.detectedQuestion = () => null
+      t.controller.run()
+      await settle()
+      expect(t.controller.history()[0]!.coding).toBe('system-design')
+    })
+
+    it('screenshots let the model pick the structure; quick actions and Coding mode off are untouched', async () => {
+      const t = setup(() => chunks('x'))
+      withCoding(t, true)
+      t.controller.runAction(screenshotTemplate('interview'), [], 'screenshot')
+      t.controller.runAction(ACTION_TEMPLATES.recap)
+      await settle()
+      expect(t.controller.history().map((e) => e.coding)).toEqual(['auto', undefined])
+      withCoding(t, false)
+      t.controller.run({ question: 'Implement binary search.' })
+      await settle()
+      expect(t.controller.history()[2]!.coding).toBeUndefined()
+    })
+  })
+
+  describe('document search', () => {
+    it('adds the passages found for the question, or falls back to the given documents', async () => {
+      const t = setup(() => chunks('ok'))
+      const base = t.deps.settings()
+      t.deps.settings = () => ({
+        ...base,
+        docs: [{ source: 'whole.txt', text: 'Whole document text.' }]
+      })
+      const queries: string[] = []
+      let answer: { source: string; text: string }[] | null = [
+        { source: 'pricing.pdf (part 2)', text: 'Scale plan: 299 euros a month.' }
+      ]
+      t.deps.retrieve = async (q) => {
+        queries.push(q)
+        return answer
+      }
+      t.controller.run({ question: 'How much is the Scale plan?' })
+      await settle()
+      expect(queries).toEqual(['How much is the Scale plan?'])
+      expect(t.requests[0]!.system).toContain('299 euros')
+      expect(t.requests[0]!.system).not.toContain('Whole document text.')
+
+      answer = null // e.g. no embedding key
+      t.controller.run({ question: 'Anything else?' })
+      await settle()
+      expect(t.requests[1]!.system).toContain('Whole document text.')
+    })
+
+    it('an answer still searching when a newer one starts is cancelled, not streamed', async () => {
+      const t = setup(() => chunks('ok'))
+      let release: () => void = () => {}
+      let calls = 0
+      t.deps.retrieve = () =>
+        ++calls === 1 ? new Promise((r) => (release = () => r(null))) : Promise.resolve(null)
+      t.controller.run({ question: 'First?' })
+      t.controller.run({ question: 'Second?' })
+      await settle()
+      release()
+      await settle()
+      expect(t.controller.history().map((e) => [e.question, e.state])).toEqual([
+        ['First?', 'cancelled'],
+        ['Second?', 'done']
+      ])
+      expect(t.requests).toHaveLength(1)
+    })
   })
 })

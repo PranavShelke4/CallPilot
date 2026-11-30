@@ -8,6 +8,14 @@ import { applySecurityPolicies } from './security'
 import { getSettings, onSettingsChanged } from './settings'
 import { applyLaunchAtStartup, launchedAtStartup } from './startup'
 import { createTray } from './tray'
+import { deepLinkFrom, handleDeepLink, registerDeepLinkProtocol } from './cloud'
+import { initSession } from './appState'
+import { closeDb } from './db/mongo'
+import { IpcChannels } from '@shared/ipc'
+import { sendEvent } from './ipc/events'
+import { initKnowledge, onKnowledgeChanged } from './rag'
+import { currentSession, endCurrentSession } from './sessions'
+import { deleteSessionsOlderThan } from './sessions/history'
 import { initShortcuts } from './shortcuts'
 import { installDisplayMediaHandler } from './displayMedia'
 import { createOverlayWindow, showOverlay } from './windows'
@@ -23,10 +31,27 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   // Single instance: launching CallPilot again just shows the running overlay.
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    // Windows delivers callpilot:// sign-in links as a second launch with the link in argv.
+    const link = deepLinkFrom(argv)
+    if (link) {
+      logger.info('Sign-in link received')
+      void handleDeepLink(link)
+      return
+    }
     logger.info('Second launch: showing the existing overlay')
     showOverlay()
   })
+  // macOS delivers them as an event.
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    void handleDeepLink(url)
+  })
+
+  /** Privacy: delete sessions older than the configured number of days. */
+  const runAutoDelete = () => {
+    void deleteSessionsOlderThan(getSettings().autoDeleteDays, currentSession().id).catch(() => {})
+  }
 
   void app.whenReady().then(() => {
     if (process.platform === 'win32') app.setAppUserModelId('com.callpilot.app')
@@ -37,6 +62,19 @@ if (!app.requestSingleInstanceLock()) {
     createOverlayWindow({ startHidden: launchedAtStartup() })
     initShortcuts()
     createTray()
+    initSession()
+    registerDeepLinkProtocol()
+    // Started by a sign-in link (cold start): handle it once the app is ready.
+    const startupLink = deepLinkFrom(process.argv)
+    if (startupLink) void handleDeepLink(startupLink)
+    // Connects to the database (if configured), then loads the profile and global documents.
+    void initKnowledge().then(() => runAutoDelete())
+    setInterval(runAutoDelete, 12 * 60 * 60 * 1000).unref()
+    onKnowledgeChanged((info) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        sendEvent(win.webContents, IpcChannels.events.DocsChanged, info)
+      }
+    })
 
     // Keep the OS login item in sync with the setting.
     if (app.isPackaged) applyLaunchAtStartup(getSettings().launchAtStartup)
@@ -54,6 +92,21 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
+  })
+
+  // Close the session record before exiting (waits at most 3 s for the database).
+  let ending = false
+  app.on('before-quit', (event) => {
+    if (ending) return
+    ending = true
+    event.preventDefault()
+    const timeout = new Promise((resolve) => setTimeout(resolve, 3000))
+    void Promise.race([endCurrentSession(), timeout])
+      .catch(() => {})
+      .finally(() => {
+        void closeDb()
+        app.quit()
+      })
   })
 
   app.on('will-quit', () => {

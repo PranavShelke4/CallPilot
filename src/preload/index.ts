@@ -50,7 +50,10 @@ function off<C extends IpcEventChannel>(channel: C, listener: IpcEventListener<C
 
 function on<C extends IpcEventChannel>(channel: C, listener: IpcEventListener<C>): () => void {
   if (!isEventChannel(channel)) {
-    throw new Error(`Unknown IPC event channel: ${String(channel)}`)
+    // Never subscribe to an unknown channel, but don't break the page either (e.g. a page
+    // newer than this preload in development): warn and hand back a no-op.
+    console.warn(`Unknown IPC event channel: ${String(channel)}`)
+    return () => {}
   }
   const key = listener as IpcEventListener<IpcEventChannel>
   let byListener = listeners.get(channel)

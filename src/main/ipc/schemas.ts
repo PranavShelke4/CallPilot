@@ -3,9 +3,30 @@ import type { IpcInvokeChannel, IpcRequest } from '@shared/ipc'
 import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE, AUDIO_SOURCES } from '@shared/audio'
 import { KEY_PROVIDERS, MAX_KEY_LENGTH } from '@shared/keys'
 import { STT_PROVIDERS } from '@shared/stt'
-import { LLM_PROVIDERS } from '@shared/llmModels'
+import { MAX_PDF_BYTES } from '@shared/attachments'
+import { CODING_LANGUAGES } from '@shared/coding'
+import { MAX_SESSION_FILE_BYTES, MAX_SESSION_FILES } from '@shared/sessions'
+import { EMBEDDING_PROVIDERS, LLM_PROVIDERS } from '@shared/llmModels'
+import {
+  BUILTIN_ACTIONS,
+  MAX_ACTION_NAME,
+  MAX_ACTION_PROMPT,
+  MAX_CUSTOM_ACTIONS
+} from '@shared/actions'
 import { ANSWER_FORMATS, ANSWER_LENGTHS, ANSWER_TONES, SESSION_MODES } from '@shared/answers'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
+
+/** A document as a file (bytes) or pasted text. */
+const documentInput = z
+  .strictObject({
+    name: z.string().min(1).max(260),
+    data: z
+      .instanceof(Uint8Array)
+      .refine((d) => d.length > 0 && d.length <= MAX_SESSION_FILE_BYTES)
+      .optional(),
+    text: z.string().min(1).max(500_000).optional()
+  })
+  .refine((d) => !!d.data !== !!d.text, { message: 'Send a file or pasted text' })
 
 /**
  * Runtime validation for every request payload coming from a renderer.
@@ -105,7 +126,43 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     answerLength: z.enum(ANSWER_LENGTHS).optional(),
     answerTone: z.enum(ANSWER_TONES).optional(),
     ignoreSmallTalk: z.boolean().optional(),
-    autoAnswer: z.boolean().optional()
+    autoAnswer: z.boolean().optional(),
+    screenshotSelectRegion: z.boolean().optional(),
+    saveScreenshots: z.boolean().optional(),
+    codingMode: z.boolean().optional(),
+    codingLanguage: z.enum(CODING_LANGUAGES).optional(),
+    embeddingProvider: z.enum(EMBEDDING_PROVIDERS).optional(),
+    saveTranscripts: z.boolean().optional(),
+    cloudMode: z.enum(['own-keys', 'cloud']).optional(),
+    cloudUrl: z
+      .string()
+      .trim()
+      .max(200)
+      .regex(
+        /^$|^https?:\/\/[^\s/]+(:\d+)?\/?$/,
+        'Use the server address, e.g. https://api.example.com'
+      )
+      .optional(),
+    autoDeleteDays: z.number().int().min(0).max(3650).optional(),
+    embeddingModel: z
+      .string()
+      .max(100)
+      .regex(/^$|^[\w.:/-]+$/)
+      .optional(),
+    quickActions: z
+      .array(
+        z.strictObject({
+          id: z.string().regex(/^(say|followups|recap|factcheck|ask|custom-[a-z0-9-]{1,40})$/),
+          builtin: z.enum(BUILTIN_ACTIONS).nullable(),
+          name: z.string().trim().max(MAX_ACTION_NAME),
+          prompt: z.string().max(MAX_ACTION_PROMPT),
+          style: z.enum(['speak', 'notes']),
+          shortcut: z.string().max(60).nullable(),
+          enabled: z.boolean()
+        })
+      )
+      .max(BUILTIN_ACTIONS.length + MAX_CUSTOM_ACTIONS)
+      .optional()
   }),
   'shortcuts:get': z.undefined(),
   'shortcuts:update': shortcutBindingsPatch,
@@ -126,6 +183,74 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     adjust: z.enum(['shorter', 'longer']).optional()
   }),
   'assist:getHistory': z.undefined(),
+  'assist:runAction': z.strictObject({ id: z.string().max(60) }),
+  'attachments:add': z.strictObject({
+    name: z.string().min(1).max(260),
+    data: z.instanceof(Uint8Array).refine((d) => d.length > 0 && d.length <= MAX_PDF_BYTES, {
+      message: 'File is empty or over 20 MB'
+    })
+  }),
+  'attachments:remove': z.strictObject({ id: z.uuid() }),
+  'attachments:list': z.undefined(),
+  'screenshot:selection': z.strictObject({
+    rect: z
+      .strictObject({
+        x: z.number().finite(),
+        y: z.number().finite(),
+        width: z.number().finite().nonnegative(),
+        height: z.number().finite().nonnegative()
+      })
+      .nullable()
+  }),
+  'screenshot:openFolder': z.undefined(),
+  'session:start': z.strictObject({
+    setup: z.strictObject({
+      title: z.string().max(120),
+      mode: z.enum(SESSION_MODES),
+      company: z.string().max(200),
+      role: z.string().max(20_000),
+      language: z.string().regex(/^(multi|[a-z]{2,3}(-[A-Za-z]{2,4})?)$/),
+      model: z
+        .string()
+        .max(100)
+        .regex(/^$|^[\w.:/-]+$/)
+    }),
+    files: z
+      .array(
+        z.strictObject({
+          name: z.string().min(1).max(260),
+          data: z
+            .instanceof(Uint8Array)
+            .refine((d) => d.length > 0 && d.length <= MAX_SESSION_FILE_BYTES)
+        })
+      )
+      .max(MAX_SESSION_FILES)
+  }),
+  'session:get': z.undefined(),
+  'session:end': z.undefined(),
+  'cloud:getState': z.undefined(),
+  'cloud:signIn': z.undefined(),
+  'cloud:signOut': z.undefined(),
+  'cloud:account': z.undefined(),
+  'cloud:checkout': z.strictObject({
+    product: z.enum(['monthly', 'yearly', 'credits']),
+    quantity: z.number().int().min(1).max(100).optional(),
+    gateway: z.enum(['stripe', 'razorpay'])
+  }),
+  'cloud:setAutoExtend': z.strictObject({ enabled: z.boolean() }),
+  'cloud:extend': z.undefined(),
+  'history:list': z.strictObject({ query: z.string().max(200) }),
+  'history:detail': z.strictObject({ id: z.uuid() }),
+  'history:delete': z.strictObject({ id: z.uuid() }),
+  'history:markdown': z.strictObject({ id: z.uuid() }),
+  'history:exportMarkdown': z.strictObject({ id: z.uuid() }),
+  'history:exportPdf': z.strictObject({ id: z.uuid(), html: z.string().max(5_000_000) }),
+  'docs:list': z.undefined(),
+  'docs:setProfile': documentInput,
+  'docs:clearProfile': z.undefined(),
+  'docs:add': documentInput,
+  'docs:delete': z.strictObject({ id: z.uuid() }),
+  'db:status': z.undefined(),
   'clipboard:writeText': z.strictObject({ text: z.string().max(200_000) }),
   'stealth:runCaptureTest': z.undefined(),
   'window:openSettings': z.undefined(),

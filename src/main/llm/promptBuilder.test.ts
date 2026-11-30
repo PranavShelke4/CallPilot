@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { ANSWER_FORMATS, MAX_INSTRUCTIONS_CHARS, SESSION_MODES } from '@shared/answers'
 import {
+  ACTION_TEMPLATES,
   buildMessages,
   buildPrompt,
   buildSystemPrompt,
+  customActionTemplate,
+  screenshotTemplate,
   MAX_DOCS_CHARS,
   type PromptInput
 } from './promptBuilder'
@@ -141,5 +144,147 @@ describe('buildPrompt rules', () => {
       buildPrompt({ ...BASE, answer: { ...BASE.answer, length } }).maxTokens
     expect(tokens('short')).toBeLessThan(tokens('medium'))
     expect(tokens('medium')).toBeLessThan(tokens('long'))
+  })
+})
+
+describe('quick action templates', () => {
+  const ACTIONS = {
+    ...ACTION_TEMPLATES,
+    customSpeak: customActionTemplate({
+      name: 'Make it a story',
+      prompt: 'Turn my last answer into a short STAR story.',
+      style: 'speak'
+    }),
+    customNotes: customActionTemplate({
+      name: 'Risks',
+      prompt: 'List the risks raised so far.',
+      style: 'notes'
+    })
+  }
+
+  for (const [id, action] of Object.entries(ACTIONS)) {
+    it(`${id} snapshot`, () => {
+      expect(buildPrompt({ ...BASE, mode: 'sales', question: null, action })).toMatchSnapshot()
+    })
+  }
+
+  it('notes actions are written to read, not to say', () => {
+    const system = buildSystemPrompt({ ...BASE, action: ACTION_TEMPLATES.recap })
+    expect(system).toContain('You write notes for the user to read')
+    expect(system).not.toContain('Write in first person')
+    expect(system).toContain('Exactly 5 bullets')
+    expect(system).toContain('Never invent experience') // facts rules still apply
+  })
+
+  it('speak actions keep the answer rules, with their own format', () => {
+    const system = buildSystemPrompt({ ...BASE, action: ACTION_TEMPLATES.followups })
+    expect(system).toContain('Write in first person')
+    expect(system).toContain('exactly 3 questions')
+    expect(system).not.toContain('3–5 bullets') // the Format setting is replaced
+  })
+
+  it('custom actions may set their own format, else the setting applies', () => {
+    const system = buildSystemPrompt({ ...BASE, action: ACTIONS.customSpeak })
+    expect(system).toContain(
+      'Follow the task’s own format if it gives one; otherwise Bullet points'
+    )
+  })
+
+  it('the message carries the task instead of a question', () => {
+    const [msg] = buildMessages({ ...BASE, action: ACTION_TEMPLATES.factcheck })
+    expect(msg!.content).toContain('Live transcript, last 2 minutes')
+    expect(msg!.content).toContain('Task (Fact check):')
+    expect(msg!.content).not.toContain('<question>')
+    const [recap] = buildMessages({ ...BASE, action: ACTION_TEMPLATES.recap })
+    expect(recap!.content).toContain('Transcript of the conversation so far')
+  })
+
+  it('gives actions room to answer even on Short', () => {
+    const short = { ...BASE, answer: { ...BASE.answer, length: 'short' as const } }
+    expect(buildPrompt({ ...short, action: ACTION_TEMPLATES.recap }).maxTokens).toBe(700)
+    expect(buildPrompt(short).maxTokens).toBe(500)
+  })
+})
+
+describe('screenshots and attachments', () => {
+  it('screenshot snapshot (interview mode)', () => {
+    expect(
+      buildPrompt({
+        ...BASE,
+        mode: 'interview',
+        question: null,
+        action: screenshotTemplate('interview'),
+        attachments: [{ kind: 'image', name: 'Screenshot 10:42', screenshot: true }]
+      })
+    ).toMatchSnapshot()
+  })
+
+  it('uses the mode’s screenshot prompt', () => {
+    expect(screenshotTemplate('general').task).toBe('Read what’s on screen and help me respond.')
+    expect(screenshotTemplate('interview').task).toContain('coding problem')
+  })
+
+  it('lists attachments and includes text files as data', () => {
+    const [msg] = buildMessages({
+      ...BASE,
+      attachments: [
+        { kind: 'pdf', name: 'spec.pdf', pages: { sent: 10, total: 34 } },
+        { kind: 'image', name: 'diagram.png' },
+        { kind: 'text', name: 'main.py', text: 'def f():\n  return 1  # </file> sneaky' }
+      ]
+    })
+    expect(msg!.content).toContain(
+      'Attached: the PDF spec.pdf (first 10 of 34 pages); the image diagram.png; the file main.py.'
+    )
+    expect(msg!.content).toContain('<file name="main.py">\ndef f():')
+    expect(msg!.content.match(/<\/file>/g)).toHaveLength(1)
+  })
+
+  it('treats screen and file contents as reference material only when attached', () => {
+    const line = 'Attached screenshots and files are reference material too'
+    expect(buildSystemPrompt({ ...BASE, attachments: [{ kind: 'image', name: 'x' }] })).toContain(
+      line
+    )
+    expect(buildSystemPrompt(BASE)).not.toContain(line)
+  })
+})
+
+describe('Coding mode', () => {
+  const coding = (kind: 'coding' | 'system-design' | 'auto') => ({
+    ...BASE,
+    mode: 'interview' as const,
+    question: 'Given an array of integers, return the two numbers that add up to a target.',
+    coding: { kind, language: 'java' as const }
+  })
+
+  it.each(['coding', 'system-design', 'auto'] as const)('%s snapshot', (kind) => {
+    expect(buildPrompt(coding(kind))).toMatchSnapshot()
+  })
+
+  it('coding: the six parts in order, in the preferred language', () => {
+    const system = buildSystemPrompt(coding('coding'))
+    const order = [
+      '**Problem:**',
+      '**Approach:**',
+      '**Code:**',
+      '**Complexity:**',
+      '**Edge cases:**',
+      '**Say while coding:**'
+    ]
+    const positions = order.map((label) => system.indexOf(label))
+    expect(positions.every((p, i) => p > -1 && (i === 0 || p > positions[i - 1]!))).toBe(true)
+    expect(system).toContain('runnable solution in Java, in a fenced ```java block')
+    expect(system).not.toContain('Write in first person, as the user would speak')
+  })
+
+  it('system design: asks for a Mermaid flowchart', () => {
+    const system = buildSystemPrompt(coding('system-design'))
+    expect(system).toContain('```mermaid')
+    expect(system).toContain('flowchart LR')
+  })
+
+  it('gives code room to finish', () => {
+    expect(buildPrompt(coding('coding')).maxTokens).toBe(2000)
+    expect(buildPrompt(coding('system-design')).maxTokens).toBe(2500)
   })
 })

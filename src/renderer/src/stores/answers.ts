@@ -1,5 +1,9 @@
 import { create } from 'zustand'
 import type { AnswerEntry, AssistEvent, DetectedQuestion } from '@shared/assist'
+import type { QuickAction } from '@shared/actions'
+import type { AttachmentInfo } from '@shared/attachments'
+import type { ShortcutsState } from '@shared/shortcuts'
+import type { AppSettings } from '@shared/types'
 import { bridge } from '../lib/bridge'
 
 interface AnswersState {
@@ -12,6 +16,18 @@ interface AnswersState {
   detected: DetectedQuestion | null
   /** Auto Answer setting (mirrors main's settings). */
   autoAnswer: boolean
+  /** Coding mode setting (mirrors main's settings). */
+  codingMode: boolean
+  setCodingMode: (on: boolean) => void
+  /** Quick actions shown under the answer panel (enabled ones), in order. */
+  quickActions: QuickAction[]
+  /** Registered shortcut per quick action id (for button tooltips). */
+  quickShortcuts: Record<string, string>
+  /** Files dropped on the overlay, waiting for the next request. */
+  pending: AttachmentInfo[]
+  /** Last problem attaching a file (cleared after a few seconds). */
+  attachError: string | null
+  setAttachError: (message: string | null) => void
   setAutoAnswer: (on: boolean) => void
   apply: (event: AssistEvent) => void
   view: (index: number | null) => void
@@ -69,12 +85,48 @@ export function applyAssistEvent(
   }
 }
 
+function fromSettings(
+  settings: AppSettings
+): Pick<AnswersState, 'autoAnswer' | 'codingMode' | 'quickActions'> {
+  return {
+    autoAnswer: settings.autoAnswer,
+    codingMode: settings.codingMode,
+    quickActions: settings.quickActions.filter((a) => a.enabled)
+  }
+}
+
+function shortcutLabels(state: ShortcutsState): Record<string, string> {
+  const labels: Record<string, string> = {}
+  for (const [id, status] of Object.entries(state.quickActions ?? {})) {
+    if ('accelerator' in status) labels[id] = status.accelerator
+  }
+  return labels
+}
+
+let attachErrorTimer: ReturnType<typeof setTimeout> | undefined
+
 export const useAnswersStore = create<AnswersState>()((set, get) => ({
   entries: [],
   viewIndex: null,
   startedCount: 0,
   detected: null,
   autoAnswer: false,
+  codingMode: false,
+  setCodingMode: (on) => {
+    set({ codingMode: on })
+    void bridge()
+      .invoke('settings:update', { codingMode: on })
+      .catch(() => set({ codingMode: !on }))
+  },
+  quickActions: [],
+  quickShortcuts: {},
+  pending: [],
+  attachError: null,
+  setAttachError: (attachError) => {
+    clearTimeout(attachErrorTimer)
+    set({ attachError })
+    if (attachError) attachErrorTimer = setTimeout(() => set({ attachError: null }), 5000)
+  },
   apply: (event) =>
     set((state) => ({
       ...applyAssistEvent(state, event),
@@ -97,11 +149,21 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
     const offs = [
       bridge().on('assist:event', (event) => get().apply(event)),
       bridge().on('assist:questionDetected', (detected) => set({ detected })),
-      bridge().on('settings:changed', (settings) => set({ autoAnswer: settings.autoAnswer }))
+      bridge().on('settings:changed', (settings) => set(fromSettings(settings))),
+      bridge().on('shortcuts:changed', (state) => set({ quickShortcuts: shortcutLabels(state) })),
+      bridge().on('attachments:changed', (pending) => set({ pending }))
     ]
     void bridge()
+      .invoke('attachments:list')
+      .then((pending) => set({ pending }))
+      .catch(() => {})
+    void bridge()
       .invoke('settings:get')
-      .then((settings) => set({ autoAnswer: settings.autoAnswer }))
+      .then((settings) => set(fromSettings(settings)))
+      .catch(() => {})
+    void bridge()
+      .invoke('shortcuts:get')
+      .then((state) => set({ quickShortcuts: shortcutLabels(state) }))
       .catch(() => {})
     void bridge()
       .invoke('assist:getHistory')

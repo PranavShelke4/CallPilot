@@ -5,12 +5,24 @@
  */
 import { randomUUID } from 'node:crypto'
 import { IpcChannels } from '@shared/ipc'
+import type { SessionMode } from '@shared/answers'
+import { effectiveModel } from '@shared/llmModels'
+import type { SessionEndResult, SessionInfo, SessionSetup } from '@shared/sessions'
 import type { OverlayStatus } from '@shared/types'
-import { resetAnswers, setAssistBusyListener } from './assist'
+import { getAnswerHistory, resetAnswers, setAssistBusyListener } from './assist'
+import { sessionTranscript } from './assist/context'
+import { cloud } from './cloud'
+import { completeLlm } from './llm'
+import { buildNotesPrompt } from './sessions/notes'
+import { saveNotes } from './sessions/history'
 import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } from './audio'
 import { resetLlmSession } from './llm'
+import type { ParsedDocument } from './documents/parse'
 import { createLogger } from './logger'
+import { beginSession, currentSession, endCurrentSession, sessionInfo } from './sessions'
+import { getSettings, updateSettings } from './settings'
 import {
+  getSessionTranscript,
   resetTranscript,
   setTranscriptionFatalListener,
   startTranscription,
@@ -97,11 +109,20 @@ export function setListening(listening: boolean): void {
   if (state.listening === listening) return
   state.listening = listening
   if (listening) {
+    if (getSettings().cloudMode === 'cloud') {
+      // Metered listening: stops when the time is used up (unless Auto-extend adds more).
+      void cloud.startListening((message) => {
+        sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Session time used up' })
+        setAppStatus('error', message)
+        setListening(false)
+      })
+    }
     startCapture()
     startTranscription()
   } else {
     stopCapture()
     void stopTranscription()
+    void cloud.stopListening()
   }
   log.info(listening ? 'Listening started' : 'Listening stopped')
   setAppStatus(listening ? 'listening' : 'idle')
@@ -113,20 +134,89 @@ export function toggleListening(): boolean {
   return state.listening
 }
 
-/** Ends the current session (stops listening) and starts an empty one. */
-export function startNewSession(): void {
+function sessionDefaults(): { mode: SessionMode; language: string; model: string } {
+  const s = getSettings()
+  return { mode: s.sessionMode, language: s.transcriptionLanguage, model: s.llmModel }
+}
+
+/** The session the app starts with (untitled; saved only once something happens in it). */
+export function initSession(): void {
+  beginSession(state.sessionId, sessionDefaults())
+}
+
+/**
+ * Ends the current session (stops listening) and starts a new one: from the New session
+ * form (`setup`: its mode, language and model become the current settings) or empty.
+ */
+export function startNewSession(
+  setup?: SessionSetup,
+  documents: ParsedDocument[] = []
+): SessionInfo {
   setListening(false)
+  void endCurrentSession()
+  if (setup) {
+    updateSettings({
+      sessionMode: setup.mode,
+      transcriptionLanguage: setup.language,
+      llmModel: setup.model
+    })
+  }
   state.sessionId = randomUUID()
+  beginSession(state.sessionId, sessionDefaults(), setup, documents)
   resetTranscript(state.sessionId)
   resetAnswers()
   resetLlmSession()
   setAppStatus('idle')
-  sendToOverlay(IpcChannels.events.SessionStarted, {
-    id: state.sessionId,
-    startedAt: new Date().toISOString()
+  const info = sessionInfo()
+  sendToOverlay(IpcChannels.events.SessionStarted, info)
+  sendToOverlay(IpcChannels.events.OverlayToast, {
+    text: setup ? 'Session started' : 'New session'
   })
-  sendToOverlay(IpcChannels.events.OverlayToast, { text: 'New session' })
   log.info('New session started')
+  return info
+}
+
+/**
+ * Ends the session: a fresh session starts right away, and AI notes for the ended one are
+ * written (summary, questions, answers, action items, follow-up email) and saved.
+ */
+export async function endSessionWithNotes(): Promise<SessionEndResult> {
+  const ended = currentSession()
+  const transcript = sessionTranscript(getSessionTranscript().segments, 15_000)
+  const answers = getAnswerHistory()
+    .filter((e) => e.state === 'done' && e.text.trim())
+    .map((e) => ({ question: e.question ?? e.action ?? '', answer: e.text }))
+  startNewSession()
+  if (!transcript && answers.length === 0) {
+    return { id: ended.id, notes: null, saved: false, problem: 'Nothing was said in that session.' }
+  }
+  sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Writing session notes…' })
+  try {
+    const s = getSettings()
+    const model = effectiveModel(s.llmProvider, s.llmModel)
+    const { system, messages } = buildNotesPrompt({
+      title: ended.title,
+      mode: ended.mode,
+      company: ended.company,
+      role: ended.role,
+      transcript,
+      answers
+    })
+    const notes = (
+      await completeLlm({ system, messages, model, maxTokens: 2500, timeoutMs: 120_000 })
+    ).trim()
+    const saved = await saveNotes(ended.id, notes, model).catch(() => false)
+    sendToOverlay(IpcChannels.events.OverlayToast, {
+      text: saved ? 'Session notes saved' : 'Notes written (not saved: no database)'
+    })
+    log.info(`Session notes written${saved ? ' and saved' : ''}`)
+    return { id: ended.id, notes, saved }
+  } catch (error) {
+    const problem = error instanceof Error ? error.message : String(error)
+    log.warn(`Session notes failed: ${problem}`)
+    sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Session notes failed' })
+    return { id: ended.id, notes: null, saved: false, problem }
+  }
 }
 
 /** Panic: hide the overlay and stop all audio capture immediately. */

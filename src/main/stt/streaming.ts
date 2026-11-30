@@ -90,10 +90,27 @@ export interface SttAdapter {
   describeHttpError?(status: number): { message: string; fatal: boolean }
 }
 
+/** What one connection authenticates with (CallPilot cloud: fetched per connection). */
+export interface SttCredentials {
+  apiKey: string
+  /** Connect here instead of the provider (e.g. the CallPilot cloud proxy). */
+  baseUrl?: string | undefined
+  /**
+   * A short-lived provider token: sent as `Authorization: Bearer` ('bearer') or as
+   * `?token=` in the URL ('query'). Unset: the adapter's normal key header.
+   */
+  auth?: 'bearer' | 'query' | undefined
+}
+
+/** Thrown by `credentials()` when retrying can't help (e.g. out of credits). */
+export class FatalCredentialsError extends Error {}
+
 export interface StreamingDeps {
   createSocket?: SocketFactory
   /** Override the endpoint (tests, local servers). */
   baseUrl?: string
+  /** Fetches credentials before every connection attempt (instead of the fixed key). */
+  credentials?: () => Promise<SttCredentials>
   random?: () => number
   log?: { info(m: string): void; warn(m: string): void }
 }
@@ -202,12 +219,42 @@ export class StreamingSttProvider implements SttProvider {
     if (!this.options || this.stopping) return
     this.ready = false
     this.emit('status', { state: 'connecting' })
+    if (!this.deps.credentials) {
+      this.open({ apiKey: this.apiKey })
+      return
+    }
+    this.deps.credentials().then(
+      (credentials) => this.open(credentials),
+      (error: unknown) => {
+        if (this.stopping) return
+        const message = error instanceof Error ? error.message : String(error)
+        if (error instanceof FatalCredentialsError) {
+          this.fatal = true
+          this.emit('error', { message, fatal: true })
+          this.emit('status', { state: 'closed' })
+          this.settleStart()
+          return
+        }
+        this.handleDrop(`${this.adapter.name}: ${message}`)
+      }
+    )
+  }
+
+  private open(credentials: SttCredentials): void {
+    if (!this.options || this.stopping) return
+    let url = this.adapter.url(this.options, credentials.baseUrl ?? this.deps.baseUrl)
+    let headers = this.adapter.headers(credentials.apiKey)
+    if (credentials.auth === 'bearer') {
+      headers = { Authorization: `Bearer ${credentials.apiKey}` }
+    } else if (credentials.auth === 'query') {
+      const withToken = new URL(url)
+      withToken.searchParams.set('token', credentials.apiKey)
+      url = withToken.toString()
+      headers = {}
+    }
     let socket: SocketLike
     try {
-      socket = this.createSocket(
-        this.adapter.url(this.options, this.deps.baseUrl),
-        this.adapter.headers(this.apiKey)
-      )
+      socket = this.createSocket(url, headers)
     } catch (error) {
       this.handleDrop(`Could not connect to ${this.adapter.name}: ${(error as Error).message}`)
       return

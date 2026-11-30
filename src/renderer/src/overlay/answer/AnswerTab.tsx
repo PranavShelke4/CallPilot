@@ -3,7 +3,9 @@ import type { AnswerEntry, AnswerState } from '@shared/assist'
 import type { ShortcutsState } from '@shared/shortcuts'
 import { bridge } from '../../lib/bridge'
 import { currentIndex, pendingQuestion, useAnswersStore } from '../../stores/answers'
-import { AnswerMarkdown, CopyButton } from './Markdown'
+import { AttachmentChip } from '../Attachments'
+import { CopyButton } from './CopyButton'
+import { AnswerMarkdown } from './Markdown'
 
 const STATE_UI: Record<AnswerState, { label: string; dot: string }> = {
   thinking: { label: 'Thinking…', dot: 'bg-amber-400 animate-pulse' },
@@ -156,6 +158,11 @@ export function AnswerTab() {
         <span className="flex items-center gap-1.5 text-[11px] text-neutral-400" role="status">
           <span className={`h-2 w-2 rounded-full ${ui.dot}`} aria-hidden />
           {ui.label}
+          {entry.coding && (
+            <span className="rounded bg-violet-400/20 px-1 text-[10px] text-violet-200">
+              {entry.coding === 'system-design' ? 'system design' : 'coding'}
+            </span>
+          )}
           {entry.source === 'auto' && (
             <span className="rounded bg-white/10 px-1 text-[10px] text-neutral-300">auto</span>
           )}
@@ -187,8 +194,15 @@ export function AnswerTab() {
         className="line-clamp-2 text-[11px] leading-snug text-neutral-500"
         title={entry.question ?? undefined}
       >
-        {entry.question ?? 'No question detected: suggesting what to say next.'}
+        {entry.action ?? entry.question ?? 'No question detected: suggesting what to say next.'}
       </p>
+      {entry.attachments?.length ? (
+        <div className="overlay-scroll flex shrink-0 gap-1 overflow-x-auto pb-0.5">
+          {entry.attachments.map((info) => (
+            <AttachmentChip key={info.id} info={info} large />
+          ))}
+        </div>
+      ) : null}
 
       <div
         ref={scrollRef}
