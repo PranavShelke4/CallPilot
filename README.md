@@ -224,7 +224,8 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
     (the built-in display if there is one), so your eyes stay near the lens.
   - **Width:** Compact 560 / Normal 760 / Wide 960.
   - **Text size:** 13–22 px.
-  - **Opacity:** 30–100%.
+  - **Opacity:** 30–100% (also Ctrl+Shift+Up / Down). It sets how solid the glass panels
+    are: 100% is fully solid. Text is never faded; the window itself stays at full opacity.
 - **Teleprompter** (⋮ menu) hides the chrome and shows the answer in large text. It scrolls at
   ~150 words a minute (80–260, saved) and pauses while you hover. The controls (speed, Restart,
   Exit) appear on hover.
@@ -543,26 +544,26 @@ until Them has been silent for ~800 ms, so a multi-sentence question is judged w
 
 Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. They work system-wide.
 
-| Shortcut                  | Action                                                         |
-| ------------------------- | -------------------------------------------------------------- |
-| Ctrl+Enter                | Answer now                                                     |
-| Ctrl+Shift+Enter          | Screenshot + answer (with any queued screenshots)              |
-| Ctrl+Shift+Space          | Chat: focus the Ask box                                        |
-| Ctrl+\                    | Show / hide the overlay                                        |
-| Ctrl+Alt+Left / Right     | Previous / next answer                                         |
-| Ctrl+Alt+Up / Down        | Scroll the answer (also in Teleprompter)                       |
-| Ctrl+Shift+E              | Expand the answer                                              |
-| Ctrl+Shift+D              | Deeper answer                                                  |
-| Ctrl+Shift+Backspace      | Clear the live transcript strip                                |
-| Ctrl+Alt+Backspace        | Clear the answer                                               |
-| Ctrl+Shift+L              | Start / pause listening                                        |
-| Ctrl+Shift+M              | Mute / unmute the mic                                          |
-| Ctrl+Shift+T              | Click-through (mouse passes through; the top bar stays usable) |
-| Ctrl+Shift+S              | Add a screenshot to the queue (multi-screenshot)               |
-| Ctrl+Alt+Shift+Arrow keys | Move the overlay 40px (crosses onto other monitors)            |
-| Ctrl+Shift+= / -          | Opacity up / down (30% to 100%)                                |
-| Ctrl+Shift+Q              | PANIC: hide everything and stop all capture at once            |
-| (off by default)          | Previous / next display, copy the answer                       |
+| Shortcut              | Action                                                         |
+| --------------------- | -------------------------------------------------------------- |
+| Ctrl+Enter            | Answer now                                                     |
+| Ctrl+Shift+Enter      | Screenshot + answer (with any queued screenshots)              |
+| Ctrl+Shift+Space      | Chat: focus the Ask box                                        |
+| Ctrl+\                | Show / hide the overlay                                        |
+| Ctrl+Alt+Left / Right | Previous / next answer                                         |
+| Ctrl+Alt+Up / Down    | Scroll the answer (also in Teleprompter)                       |
+| Ctrl+Shift+E          | Expand the answer                                              |
+| Ctrl+Shift+D          | Deeper answer                                                  |
+| Ctrl+Shift+Backspace  | Clear the live transcript strip                                |
+| Ctrl+Alt+Backspace    | Clear the answer                                               |
+| Ctrl+Shift+L          | Start / pause listening                                        |
+| Ctrl+Alt+M            | Mute / unmute the mic                                          |
+| Ctrl+Shift+M          | Click-through (mouse passes through; the top bar stays usable) |
+| Ctrl+Shift+S          | Add a screenshot to the queue (multi-screenshot)               |
+| Ctrl+Arrow keys       | Move the overlay 40px (crosses onto other monitors)            |
+| Ctrl+Shift+Up / Down  | Opacity up / down (30% to 100%)                                |
+| Ctrl+Shift+Q          | PANIC: hide everything and stop all capture at once            |
+| (off by default)      | Previous / next display, copy the answer                       |
 
 - **Configurable:** you can rebind or turn off any shortcut in Settings. Changes are saved to
   `shortcuts.json` in the userData folder. Only your changes are stored; untouched actions
@@ -570,7 +571,7 @@ Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. The
 - **Conflicts:** two actions can't share a shortcut. Settings rejects it with a message.
 - **Typing combos:** shortcuts used while typing or switching apps can't be bound, because a
   global shortcut would steal them from every app. Examples: Ctrl or Alt + Backspace/Delete,
-  Ctrl/Alt (+Shift) + arrows/Home/End, Ctrl+A/C/V/X/Z/Y, Alt+Tab.
+  Ctrl+Shift+Left/Right, Alt (+Shift) + arrows, Ctrl (+Shift) + Home/End, Ctrl+A/C/V/X/Z/Y, Alt+Tab.
 - **Fallback:** if another app already owns a shortcut, CallPilot tries the default, then the
   default with Alt added (Ctrl+Enter -> Ctrl+Alt+Enter). Settings shows which one is active
   ("Taken by another app, using …") or that it isn't ("Not active"). The log records every

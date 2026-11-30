@@ -2,7 +2,7 @@
 import { DEFAULT_QUICK_ACTIONS, type QuickAction } from './actions'
 import type { AnswerFormat, AnswerLength, AnswerTone, SessionMode } from './answers'
 import type { CloudMode } from './cloud'
-import { OVERLAY_FONT_SIZE, TELEPROMPTER_WPM, type ThemeSetting } from './tokens'
+import { OVERLAY_FONT_SIZE, OVERLAY_OPACITY, TELEPROMPTER_WPM, type ThemeSetting } from './tokens'
 import type { CodingLanguage } from './coding'
 import type { EmbeddingProviderId, LlmProviderId } from './llmModels'
 import type { SttProviderId } from './stt'
@@ -80,6 +80,8 @@ export interface AppSettings {
   overlayFontSize: number
   /** Teleprompter scroll speed, words per minute. */
   teleprompterWpm: number
+  /** Overlay panels' opacity, 0.3 to 1 (1 = solid). */
+  overlayOpacity: number
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -116,5 +118,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cloudUrl: '',
   theme: 'dark',
   overlayFontSize: OVERLAY_FONT_SIZE.default,
-  teleprompterWpm: TELEPROMPTER_WPM.default
+  teleprompterWpm: TELEPROMPTER_WPM.default,
+  overlayOpacity: OVERLAY_OPACITY.default
 }

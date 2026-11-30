@@ -20,3 +20,15 @@ describe('design tokens', () => {
     expect(fontScale(4)).toBeCloseTo(13 / 14, 3)
   })
 })
+
+describe('overlay opacity', () => {
+  it('is fully solid at 100% and clamped to 30%', async () => {
+    const { glassColors } = await import('./tokens')
+    expect(glassColors('dark', 1)).toEqual({
+      glass: 'rgba(24, 25, 30, 1)',
+      strong: 'rgba(32, 33, 40, 1)'
+    })
+    expect(glassColors('dark', 0.1).glass).toBe('rgba(24, 25, 30, 0.3)')
+    expect(glassColors('light', 0.5).strong).toBe('rgba(255, 255, 255, 0.62)')
+  })
+})

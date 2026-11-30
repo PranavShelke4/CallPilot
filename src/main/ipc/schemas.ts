@@ -16,7 +16,7 @@ import {
 import { ANSWER_FORMATS, ANSWER_LENGTHS, ANSWER_TONES, SESSION_MODES } from '@shared/answers'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 import { STREAM_NAMES, type StreamName } from '@shared/streams'
-import { OVERLAY_FONT_SIZE, TELEPROMPTER_WPM } from '@shared/tokens'
+import { OVERLAY_FONT_SIZE, OVERLAY_OPACITY, TELEPROMPTER_WPM } from '@shared/tokens'
 
 /** A document as a file (bytes) or pasted text. */
 const documentInput = z
@@ -153,6 +153,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
       .optional(),
     autoDeleteDays: z.number().int().min(0).max(3650).optional(),
     theme: z.enum(['system', 'dark', 'light']).optional(),
+    overlayOpacity: z.number().min(OVERLAY_OPACITY.min).max(OVERLAY_OPACITY.max).optional(),
     teleprompterWpm: z
       .number()
       .int()

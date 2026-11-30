@@ -4,12 +4,13 @@ import { APP_NAME, OVERLAY_WINDOW } from '@shared/constants'
 import { IpcChannels, type IpcEventChannel, type IpcEventPayload } from '@shared/ipc'
 import type { OverlayStatus } from '@shared/types'
 import { effectiveStealth } from '@shared/stealth'
+import { OVERLAY_OPACITY } from '@shared/tokens'
 import { getWindowStateStore } from '../db/stores'
 import { sendEvent } from '../ipc/events'
 import { createLogger } from '../logger'
 import { forgetForeground, rememberForeground, restoreForeground } from '../platform/foreground'
 import { captureExclusionSupport } from '../platform/windowsBuild'
-import { getSettings, onSettingsChanged } from '../settings'
+import { getSettings, onSettingsChanged, updateSettings } from '../settings'
 import { loadPage, secureWebPreferences } from './common'
 import {
   adjacentDisplay,
@@ -501,29 +502,30 @@ export function moveOverlayToAdjacentDisplay(direction: 1 | -1): string {
   return `Display ${index + 1} of ${displays.length}`
 }
 
-/** Changes opacity by `delta`, kept between minOpacity and maxOpacity. Returns the new value. */
+/**
+ * Opacity is the glass panels' fill (a setting the overlay applies as CSS), not the window's:
+ * at 100% the panels are solid, and lowering it never fades the text.
+ */
+function clampOpacity(value: number): number {
+  return Math.round(Math.min(OVERLAY_OPACITY.max, Math.max(OVERLAY_OPACITY.min, value)) * 100) / 100
+}
+
+/** Changes opacity by `delta` (30% to 100%). Returns the new value. */
 export function adjustOverlayOpacity(delta: number): number {
-  const win = liveOverlay()
-  if (!win) return OVERLAY_WINDOW.maxOpacity
-  const next = Math.min(
-    OVERLAY_WINDOW.maxOpacity,
-    Math.max(OVERLAY_WINDOW.minOpacity, Math.round((win.getOpacity() + delta) * 10) / 10)
-  )
-  win.setOpacity(next)
+  const next = clampOpacity(getSettings().overlayOpacity + delta)
+  updateSettings({ overlayOpacity: next })
   return next
 }
 
-/** Sets the overlay's opacity (kept between minOpacity and maxOpacity). Returns it. */
+/** Sets the overlay's opacity (30% to 100%). Returns the value applied. */
 export function setOverlayOpacity(value: number): number {
-  const win = liveOverlay()
-  if (!win) return OVERLAY_WINDOW.maxOpacity
-  const next = Math.min(OVERLAY_WINDOW.maxOpacity, Math.max(OVERLAY_WINDOW.minOpacity, value))
-  win.setOpacity(next)
+  const next = clampOpacity(value)
+  updateSettings({ overlayOpacity: next })
   return next
 }
 
 export function getOverlayOpacity(): number {
-  return liveOverlay()?.getOpacity() ?? OVERLAY_WINDOW.maxOpacity
+  return getSettings().overlayOpacity
 }
 
 // ---------------------------------------------------------------------------

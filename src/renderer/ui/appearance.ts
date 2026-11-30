@@ -4,7 +4,7 @@
  * multiplies by.
  */
 import { useEffect } from 'react'
-import { fontScale, type ThemeName, type ThemeSetting } from '@shared/tokens'
+import { fontScale, glassColors, type ThemeName, type ThemeSetting } from '@shared/tokens'
 
 export function resolveTheme(setting: ThemeSetting, prefersLight: boolean): ThemeName {
   if (setting === 'system') return prefersLight ? 'light' : 'dark'
@@ -14,11 +14,19 @@ export function resolveTheme(setting: ThemeSetting, prefersLight: boolean): Them
 export function applyAppearance(
   setting: ThemeSetting,
   fontSizePx: number,
-  root: HTMLElement = document.documentElement
+  root: HTMLElement = document.documentElement,
+  /** The overlay's opacity setting: sets the glass fills (1 = solid). */
+  glassOpacity?: number
 ): () => void {
   const media = window.matchMedia('(prefers-color-scheme: light)')
   const apply = () => {
-    root.dataset['theme'] = resolveTheme(setting, media.matches)
+    const theme = resolveTheme(setting, media.matches)
+    root.dataset['theme'] = theme
+    if (glassOpacity !== undefined) {
+      const { glass, strong } = glassColors(theme, glassOpacity)
+      root.style.setProperty('--cp-glass', glass)
+      root.style.setProperty('--cp-glass-strong', strong)
+    }
   }
   apply()
   root.style.setProperty('--cp-font-scale', String(fontScale(fontSizePx)))
@@ -28,9 +36,13 @@ export function applyAppearance(
 }
 
 /** React hook form of applyAppearance. */
-export function useAppearance(setting: ThemeSetting | undefined, fontSizePx: number | undefined) {
+export function useAppearance(
+  setting: ThemeSetting | undefined,
+  fontSizePx: number | undefined,
+  glassOpacity?: number
+) {
   useEffect(() => {
     if (!setting) return
-    return applyAppearance(setting, fontSizePx ?? 14)
-  }, [setting, fontSizePx])
+    return applyAppearance(setting, fontSizePx ?? 14, document.documentElement, glassOpacity)
+  }, [setting, fontSizePx, glassOpacity])
 }

@@ -56,15 +56,15 @@ export const DEFAULT_SHORTCUTS: ShortcutBindings = {
   clearLive: 'CommandOrControl+Shift+Backspace',
   clearAnswer: 'CommandOrControl+Alt+Backspace',
   toggleListening: 'CommandOrControl+Shift+L',
-  toggleMic: 'CommandOrControl+Shift+M',
-  toggleClickThrough: 'CommandOrControl+Shift+T',
+  toggleMic: 'CommandOrControl+Alt+M',
+  toggleClickThrough: 'CommandOrControl+Shift+M',
   queueScreenshot: 'CommandOrControl+Shift+S',
-  moveUp: 'CommandOrControl+Alt+Shift+Up',
-  moveDown: 'CommandOrControl+Alt+Shift+Down',
-  moveLeft: 'CommandOrControl+Alt+Shift+Left',
-  moveRight: 'CommandOrControl+Alt+Shift+Right',
-  opacityUp: 'CommandOrControl+Shift+=',
-  opacityDown: 'CommandOrControl+Shift+-',
+  moveUp: 'CommandOrControl+Up',
+  moveDown: 'CommandOrControl+Down',
+  moveLeft: 'CommandOrControl+Left',
+  moveRight: 'CommandOrControl+Right',
+  opacityUp: 'CommandOrControl+Shift+Up',
+  opacityDown: 'CommandOrControl+Shift+Down',
   panic: 'CommandOrControl+Shift+Q',
   // Off by default (the move shortcuts cross onto other monitors); can be set in Settings.
   prevDisplay: null,
@@ -201,14 +201,14 @@ export const TYPING_COMBOS: ReadonlySet<string> = new Set([
   // Word delete (Ctrl/Alt + Backspace/Delete) and word / line moves, with or without Shift
   // to select.
   ...['Backspace', 'Delete'].flatMap((k) => [`Ctrl+${k}`, `Cmd+${k}`, `Alt+${k}`]),
-  ...['Left', 'Right', 'Up', 'Down', 'Home', 'End'].flatMap((k) => [
-    `Ctrl+${k}`,
-    `Ctrl+Shift+${k}`,
-    `Cmd+${k}`,
-    `Cmd+Shift+${k}`,
-    `Alt+${k}`,
-    `Alt+Shift+${k}`
-  ]),
+  // (Ctrl+arrows and Ctrl+Shift+Up/Down are allowed: they move the overlay and change its
+  // opacity by default.)
+  ...['Home', 'End'].flatMap((k) => [`Ctrl+${k}`, `Ctrl+Shift+${k}`, `Cmd+${k}`, `Cmd+Shift+${k}`]),
+  'Ctrl+Shift+Left',
+  'Ctrl+Shift+Right',
+  'Cmd+Shift+Left',
+  'Cmd+Shift+Right',
+  ...['Left', 'Right', 'Up', 'Down'].flatMap((k) => [`Alt+${k}`, `Alt+Shift+${k}`]),
   ...['A', 'C', 'V', 'X', 'Z', 'Y', 'F', 'S', 'P', 'N', 'T', 'W', 'R', 'Tab'].flatMap((k) => [
     `Ctrl+${k}`,
     `Cmd+${k}`

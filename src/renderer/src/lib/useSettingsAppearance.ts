@@ -3,11 +3,12 @@ import type { AppSettings } from '@shared/types'
 import { useAppearance } from '@ui'
 import { bridge } from './bridge'
 
-/** Applies the theme and overlay font size settings to this window, live. */
+/** Applies the theme, overlay font size and opacity settings to this window, live. */
 export function useSettingsAppearance(): void {
-  const [settings, setSettings] = useState<Pick<AppSettings, 'theme' | 'overlayFontSize'> | null>(
-    null
-  )
+  const [settings, setSettings] = useState<Pick<
+    AppSettings,
+    'theme' | 'overlayFontSize' | 'overlayOpacity'
+  > | null>(null)
   useEffect(() => {
     let alive = true
     void bridge()
@@ -20,5 +21,5 @@ export function useSettingsAppearance(): void {
       off()
     }
   }, [])
-  useAppearance(settings?.theme, settings?.overlayFontSize)
+  useAppearance(settings?.theme, settings?.overlayFontSize, settings?.overlayOpacity)
 }

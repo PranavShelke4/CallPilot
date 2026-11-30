@@ -145,6 +145,26 @@ export const OVERLAY_FONT_SIZE = { min: 13, max: 22, default: 14 } as const
 /** Teleprompter speed, words per minute (speaking pace is about 150). */
 export const TELEPROMPTER_WPM = { min: 80, max: 260, default: 150, step: 10 } as const
 
+/** Overlay opacity (the glass panels' fill): 30% to 100%; 100% is fully solid. */
+export const OVERLAY_OPACITY = { min: 0.3, max: 1, default: 0.9, step: 0.1 } as const
+
+const GLASS_RGB: Record<ThemeName, { glass: string; strong: string }> = {
+  dark: { glass: '24, 25, 30', strong: '32, 33, 40' },
+  light: { glass: '255, 255, 255', strong: '255, 255, 255' }
+}
+
+/**
+ * Glass fills for an opacity setting. At 100% both are solid (nothing shows through); below
+ * that the background shows through while the text stays fully crisp (the window itself is
+ * never faded).
+ */
+export function glassColors(theme: ThemeName, opacity: number): { glass: string; strong: string } {
+  const a = Math.min(OVERLAY_OPACITY.max, Math.max(OVERLAY_OPACITY.min, opacity))
+  const strong = Math.min(1, a + 0.12)
+  const rgb = GLASS_RGB[theme]
+  return { glass: `rgba(${rgb.glass}, ${a})`, strong: `rgba(${rgb.strong}, ${strong})` }
+}
+
 /** Overlay width presets (px). */
 export const OVERLAY_WIDTHS = { compact: 560, normal: 760, wide: 960 } as const
 
