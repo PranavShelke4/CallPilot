@@ -15,9 +15,11 @@ export function LevelMeter({ source }: { source: AudioSource }) {
 
   useEffect(
     () =>
-      bridge().on('audio:level', (level) => {
-        if (level.source === source) setLit(levelToBars(level.rms))
-      }),
+      bridge()
+        .stream('level')
+        .onMessage((level) => {
+          if (level.source === source) setLit(levelToBars(level.rms))
+        }),
     [source]
   )
 

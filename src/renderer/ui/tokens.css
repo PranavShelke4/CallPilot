@@ -1,0 +1,135 @@
+/* Generated from src/shared/tokens.ts by `npm run tokens`. Do not edit by hand. */
+
+:root {
+  --cp-font-family: 'Inter Variable', Inter, 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --cp-font-scale: 1;
+  --cp-blur-glass: 24px;
+  --cp-blur-strong: 36px;
+  --cp-radius-key: 6px;
+  --cp-radius-control: 10px;
+  --cp-radius-card: 12px;
+  --cp-radius-pop: 14px;
+  --cp-radius-panel: 18px;
+  --cp-radius-pill: 999px;
+  --cp-text-caption: calc(0.6875rem * var(--cp-font-scale));
+  --cp-text-label: calc(0.75rem * var(--cp-font-scale));
+  --cp-text-body: calc(0.875rem * var(--cp-font-scale));
+  --cp-text-title: calc(1rem * var(--cp-font-scale));
+  --cp-text-heading: calc(1.25rem * var(--cp-font-scale));
+  --cp-weight-regular: 400;
+  --cp-weight-medium: 500;
+  --cp-weight-semibold: 600;
+  --cp-bg: #0b0c0f;
+  --cp-glass: rgba(24, 25, 30, 0.72);
+  --cp-glass-strong: rgba(32, 33, 40, 0.92);
+  --cp-glass-border: rgba(255, 255, 255, 0.09);
+  --cp-surface: #1c1d23;
+  --cp-hover: rgba(255, 255, 255, 0.08);
+  --cp-fg: #f5f6f8;
+  --cp-muted: #a4a7b0;
+  --cp-subtle: #6b6e78;
+  --cp-keycap: rgba(235, 237, 242, 0.16);
+  --cp-keycap-fg: #e9ebf0;
+  --cp-keycap-border: rgba(255, 255, 255, 0.14);
+  --cp-accent: #5b8cff;
+  --cp-accent-fg: #ffffff;
+  --cp-danger: #e5484d;
+  --cp-danger-hover: #f2555a;
+  --cp-danger-fg: #ffffff;
+  --cp-success: #3dd68c;
+  --cp-warning: #f5b445;
+  --cp-jargon: rgba(91, 140, 255, 0.18);
+  --cp-jargon-fg: #b9ccff;
+  --cp-ring: rgba(91, 140, 255, 0.6);
+  --cp-shadow-glass: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --cp-shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --cp-shadow-key: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --cp-bg: #f3f4f7;
+    --cp-glass: rgba(255, 255, 255, 0.72);
+    --cp-glass-strong: rgba(255, 255, 255, 0.94);
+    --cp-glass-border: rgba(15, 18, 30, 0.08);
+    --cp-surface: #ffffff;
+    --cp-hover: rgba(15, 18, 30, 0.06);
+    --cp-fg: #15171c;
+    --cp-muted: #5c616d;
+    --cp-subtle: #9196a1;
+    --cp-keycap: rgba(15, 18, 30, 0.06);
+    --cp-keycap-fg: #30343d;
+    --cp-keycap-border: rgba(15, 18, 30, 0.12);
+    --cp-accent: #3d6ff5;
+    --cp-accent-fg: #ffffff;
+    --cp-danger: #dc3e42;
+    --cp-danger-hover: #c9363a;
+    --cp-danger-fg: #ffffff;
+    --cp-success: #1f9d63;
+    --cp-warning: #c98510;
+    --cp-jargon: rgba(61, 111, 245, 0.12);
+    --cp-jargon-fg: #2f58c8;
+    --cp-ring: rgba(61, 111, 245, 0.5);
+    --cp-shadow-glass: 0 12px 40px rgba(20, 24, 40, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    --cp-shadow-pop: 0 8px 24px rgba(20, 24, 40, 0.16);
+    --cp-shadow-key: inset 0 -1px 0 rgba(15, 18, 30, 0.12);
+  }
+}
+
+:root[data-theme="dark"] {
+  --cp-bg: #0b0c0f;
+  --cp-glass: rgba(24, 25, 30, 0.72);
+  --cp-glass-strong: rgba(32, 33, 40, 0.92);
+  --cp-glass-border: rgba(255, 255, 255, 0.09);
+  --cp-surface: #1c1d23;
+  --cp-hover: rgba(255, 255, 255, 0.08);
+  --cp-fg: #f5f6f8;
+  --cp-muted: #a4a7b0;
+  --cp-subtle: #6b6e78;
+  --cp-keycap: rgba(235, 237, 242, 0.16);
+  --cp-keycap-fg: #e9ebf0;
+  --cp-keycap-border: rgba(255, 255, 255, 0.14);
+  --cp-accent: #5b8cff;
+  --cp-accent-fg: #ffffff;
+  --cp-danger: #e5484d;
+  --cp-danger-hover: #f2555a;
+  --cp-danger-fg: #ffffff;
+  --cp-success: #3dd68c;
+  --cp-warning: #f5b445;
+  --cp-jargon: rgba(91, 140, 255, 0.18);
+  --cp-jargon-fg: #b9ccff;
+  --cp-ring: rgba(91, 140, 255, 0.6);
+  --cp-shadow-glass: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --cp-shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --cp-shadow-key: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --cp-bg: #f3f4f7;
+  --cp-glass: rgba(255, 255, 255, 0.72);
+  --cp-glass-strong: rgba(255, 255, 255, 0.94);
+  --cp-glass-border: rgba(15, 18, 30, 0.08);
+  --cp-surface: #ffffff;
+  --cp-hover: rgba(15, 18, 30, 0.06);
+  --cp-fg: #15171c;
+  --cp-muted: #5c616d;
+  --cp-subtle: #9196a1;
+  --cp-keycap: rgba(15, 18, 30, 0.06);
+  --cp-keycap-fg: #30343d;
+  --cp-keycap-border: rgba(15, 18, 30, 0.12);
+  --cp-accent: #3d6ff5;
+  --cp-accent-fg: #ffffff;
+  --cp-danger: #dc3e42;
+  --cp-danger-hover: #c9363a;
+  --cp-danger-fg: #ffffff;
+  --cp-success: #1f9d63;
+  --cp-warning: #c98510;
+  --cp-jargon: rgba(61, 111, 245, 0.12);
+  --cp-jargon-fg: #2f58c8;
+  --cp-ring: rgba(61, 111, 245, 0.5);
+  --cp-shadow-glass: 0 12px 40px rgba(20, 24, 40, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --cp-shadow-pop: 0 8px 24px rgba(20, 24, 40, 0.16);
+  --cp-shadow-key: inset 0 -1px 0 rgba(15, 18, 30, 0.12);
+  color-scheme: light;
+}

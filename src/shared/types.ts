@@ -2,6 +2,7 @@
 import { DEFAULT_QUICK_ACTIONS, type QuickAction } from './actions'
 import type { AnswerFormat, AnswerLength, AnswerTone, SessionMode } from './answers'
 import type { CloudMode } from './cloud'
+import { OVERLAY_FONT_SIZE, type ThemeSetting } from './tokens'
 import type { CodingLanguage } from './coding'
 import type { EmbeddingProviderId, LlmProviderId } from './llmModels'
 import type { SttProviderId } from './stt'
@@ -71,6 +72,10 @@ export interface AppSettings {
   cloudMode: CloudMode
   /** CallPilot cloud server URL ('' = not set). */
   cloudUrl: string
+  /** Colour theme: follow the OS, or force dark / light. */
+  theme: ThemeSetting
+  /** Overlay text size in px (answers and transcript; other text scales with it). */
+  overlayFontSize: number
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -103,5 +108,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   saveTranscripts: true,
   autoDeleteDays: 0,
   cloudMode: 'own-keys',
-  cloudUrl: ''
+  cloudUrl: '',
+  theme: 'dark',
+  overlayFontSize: OVERLAY_FONT_SIZE.default
 }

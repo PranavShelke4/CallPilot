@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '../ui/theme.css';
 
 @layer base {
   html,
@@ -9,13 +10,7 @@
 
   body {
     @apply antialiased;
-    font-family:
-      'Segoe UI Variable',
-      'Segoe UI',
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      sans-serif;
+    font-family: var(--cp-font-family);
   }
 }
 

@@ -20,6 +20,8 @@ import type { TranscriptSegment, TranscriptUpdate } from '@shared/transcript'
 import type { ChatMsg } from '../llm/types'
 
 export const SILENCE_MS = 800
+/** An utterance still waiting for its question check after this long is dropped. */
+export const STALE_UTTERANCE_MS = 15_000
 /** Extra waits allowed while a Them segment is still mid-utterance (no final text yet). */
 const MAX_PARTIAL_WAITS = 3
 export const DUPLICATE_WINDOW_MS = 3 * 60_000
@@ -427,8 +429,18 @@ export class QuestionDetector {
     const context = this.context.slice(-CONTEXT_LINES)
     this.addContext(`Them: ${utterance}`)
     const generation = this.generation
+    const queuedAt = Date.now()
     this.chain = this.chain
-      .then(() => this.process(utterance, context, generation))
+      .then(() => {
+        // Checks run one at a time. When the LLM check is slow, skip what's gone stale (or
+        // belongs to an old session) instead of building a backlog that fires minutes late.
+        if (generation !== this.generation) return
+        if (Date.now() - queuedAt > STALE_UTTERANCE_MS) {
+          this.deps.log?.debug('Question check skipped: the utterance is stale')
+          return
+        }
+        return this.process(utterance, context, generation)
+      })
       .catch((error: unknown) => this.deps.log?.warn(`Question check failed: ${String(error)}`))
   }
 

@@ -4,6 +4,7 @@ import type { IpcInvokeChannel, IpcRequest, IpcResponse } from '@shared/ipc'
 import { createLogger } from '../logger'
 import { trustedOrigins } from '../windows/common'
 import { requestSchemas } from './schemas'
+import { ipcStats } from './stats'
 
 const log = createLogger('ipc')
 
@@ -53,6 +54,7 @@ export function registerHandler<C extends IpcInvokeChannel>(
   const schema = schemas[channel]
 
   ipcMain.handle(channel, async (event, rawPayload: unknown) => {
+    ipcStats.invokes++
     if (!isTrustedSender(event)) {
       log.warn(
         `Rejected "${channel}" from untrusted sender: ${event.senderFrame?.url ?? 'unknown'}`

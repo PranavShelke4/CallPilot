@@ -248,8 +248,17 @@ export class CloudClient {
    * out (and Auto-extend couldn't add more). Resolves to the session id, or null on failure.
    */
   startListening(onExpired: (message: string) => void): Promise<string | null> {
-    this.starting = this.json<SessionStartResponse>('POST', '/usage/session/start').then(
+    const starting: Promise<string | null> = this.json<SessionStartResponse>(
+      'POST',
+      '/usage/session/start'
+    ).then(
       ({ sessionId }) => {
+        // Listening stopped (or restarted) while the start was in flight: end this session
+        // on the server instead of leaving it billed with heartbeats running.
+        if (this.starting !== starting) {
+          void this.json('POST', '/usage/session/end', { sessionId }).catch(() => {})
+          return null
+        }
         this.stopHeartbeat()
         const timer = setInterval(
           () => void this.beat(onExpired),
@@ -264,7 +273,8 @@ export class CloudClient {
         return null
       }
     )
-    return this.starting
+    this.starting = starting
+    return starting
   }
 
   private async beat(onExpired: (message: string) => void): Promise<void> {

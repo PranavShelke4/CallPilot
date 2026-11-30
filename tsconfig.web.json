@@ -7,8 +7,15 @@
     "types": [],
     "paths": {
       "@shared/*": ["./src/shared/*"],
-      "@renderer/*": ["./src/renderer/src/*"]
+      "@renderer/*": ["./src/renderer/src/*"],
+      "@ui": ["./src/renderer/ui/index.ts"],
+      "@ui/*": ["./src/renderer/ui/*"]
     }
   },
-  "include": ["src/renderer/src/**/*", "src/preload/*.d.ts", "src/shared/**/*"]
+  "include": [
+    "src/renderer/src/**/*",
+    "src/renderer/ui/**/*",
+    "src/preload/*.d.ts",
+    "src/shared/**/*"
+  ]
 }

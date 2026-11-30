@@ -61,6 +61,9 @@ import {
 } from '../rag'
 import { currentSession, sessionInfo } from '../sessions'
 import { registerHandler } from './registry'
+import { openGalleryWindow } from '../windows/galleryWindow'
+import { audioChunkSchema } from './schemas'
+import { onStream, openStream, setStreamValidator } from './streams'
 
 const { invoke: ch } = IpcChannels
 
@@ -77,14 +80,20 @@ function fromAudioWorker(event: Electron.IpcMainInvokeEvent): void {
 }
 
 export function registerIpcHandlers(): void {
-  registerHandler(
-    ch.AudioChunk,
-    (chunk, event) => {
-      fromAudioWorker(event)
-      handleAudioChunk(chunk)
-    },
-    { quiet: true } // 10 per second
-  )
+  // MessagePort streams: audio frames in, transcript and answer tokens out.
+  setStreamValidator('audio', (data) => {
+    const parsed = audioChunkSchema.safeParse(data)
+    return parsed.success ? parsed.data : null
+  })
+  onStream('audio', (chunk) => handleAudioChunk(chunk))
+  registerHandler(ch.StreamOpen, ({ name }, event) => {
+    const page = pageOf(event.senderFrame?.url)
+    // Audio only comes from the hidden audio worker; it receives nothing else.
+    if ((name === 'audio') !== (page === 'audio')) {
+      throw new Error(`The "${name}" stream isn't available to this window`)
+    }
+    openStream(name, event.sender)
+  })
 
   registerHandler(ch.AudioStatus, (status, event) => {
     fromAudioWorker(event)
@@ -264,6 +273,8 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.WindowOpenSettings, () => {
     openSettingsWindow()
   })
+
+  registerHandler(ch.WindowOpenGallery, () => openGalleryWindow())
 
   registerHandler(ch.WindowCloseSelf, (_payload, event) => {
     BrowserWindow.fromWebContents(event.sender)?.close()

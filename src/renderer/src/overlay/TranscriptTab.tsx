@@ -220,7 +220,7 @@ export function TranscriptTab() {
         <div
           ref={scroller}
           onScroll={onScroll}
-          className={`overlay-scroll h-full space-y-1 pr-1 text-[13px] leading-snug ${compact && !searching ? 'overflow-hidden' : 'overflow-y-auto'}`}
+          className={`overlay-scroll h-full space-y-1 pr-1 text-body leading-snug ${compact && !searching ? 'overflow-hidden' : 'overflow-y-auto'}`}
           aria-live="polite"
           aria-label="Live transcript"
         >

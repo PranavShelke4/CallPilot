@@ -1,5 +1,10 @@
 import { create } from 'zustand'
-import type { AnswerEntry, AssistEvent, DetectedQuestion } from '@shared/assist'
+import {
+  ANSWER_HISTORY_LIMIT,
+  type AnswerEntry,
+  type AssistEvent,
+  type DetectedQuestion
+} from '@shared/assist'
 import type { QuickAction } from '@shared/actions'
 import type { AttachmentInfo } from '@shared/attachments'
 import type { ShortcutsState } from '@shared/shortcuts'
@@ -62,7 +67,8 @@ export function applyAssistEvent(
     case 'started':
       // A new answer always comes into view.
       return {
-        entries: [...state.entries, event.entry],
+        // Same limit as the main process, so a long session doesn't keep every answer.
+        entries: [...state.entries, event.entry].slice(-ANSWER_HISTORY_LIMIT),
         viewIndex: null,
         startedCount: state.startedCount + 1
       }
@@ -147,7 +153,9 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
   },
   subscribe: () => {
     const offs = [
-      bridge().on('assist:event', (event) => get().apply(event)),
+      bridge()
+        .stream('assist')
+        .onMessage((event) => get().apply(event)),
       bridge().on('assist:questionDetected', (detected) => set({ detected })),
       bridge().on('settings:changed', (settings) => set(fromSettings(settings))),
       bridge().on('shortcuts:changed', (state) => set({ quickShortcuts: shortcutLabels(state) })),

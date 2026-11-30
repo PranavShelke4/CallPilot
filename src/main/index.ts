@@ -19,6 +19,7 @@ import { deleteSessionsOlderThan } from './sessions/history'
 import { initShortcuts } from './shortcuts'
 import { installDisplayMediaHandler } from './displayMedia'
 import { createOverlayWindow, showOverlay } from './windows'
+import { installPerfHooks } from './perf'
 
 initLogger()
 
@@ -83,6 +84,7 @@ if (!app.requestSingleInstanceLock()) {
         applyLaunchAtStartup(next.launchAtStartup)
       }
     })
+    installPerfHooks() // dev only, CALLPILOT_PERF=1
     logger.info(`CallPilot ${app.getVersion()} started`)
 
     app.on('activate', () => {

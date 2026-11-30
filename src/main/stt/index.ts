@@ -8,6 +8,7 @@
  * speech. A source's connection opens on its first speech, so a muted or disabled mic
  * never opens one.
  */
+import { broadcast } from '../ipc/streams'
 import { app, type WebContents } from 'electron'
 import type { AudioSource } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
@@ -45,7 +46,7 @@ const SPEAKER: Record<AudioSource, Speaker> = { system: 'them', mic: 'me' }
 const updateListeners = new Set<(update: TranscriptUpdate) => void>()
 
 const manager = new TranscriptManager((update) => {
-  sendToOverlay(IpcChannels.events.TranscriptUpdate, update)
+  broadcast('transcript', update)
   for (const listener of updateListeners) listener(update)
 })
 
@@ -164,17 +165,24 @@ onVoiceActivity((source, event) => {
   if (active && event.type === 'speech-end') providers.get(source)?.flush?.()
 })
 
-async function stopProviders(): Promise<void> {
+/** Bumped by every start: a stop that finishes after a newer start leaves that one alone. */
+let runGeneration = 0
+
+async function stopProviders(): Promise<boolean> {
+  const generation = runGeneration
   const stopping = [...providers.values()].map((p) => p.stop().catch(() => {}))
   providers.clear()
   providerStatus.clear()
   await Promise.all(stopping)
+  if (generation !== runGeneration) return false // restarted meanwhile
   manager.closeAll()
+  return true
 }
 
 /** Start transcribing (called when listening starts). */
 export function startTranscription(): void {
   if (active) return
+  runGeneration++
   providerId = getSettings().sttProvider
   const label = STT_PROVIDER_INFO[providerId].label
   if (getSettings().cloudMode === 'cloud') {
@@ -206,7 +214,9 @@ export function startTranscription(): void {
 export async function stopTranscription(): Promise<void> {
   active = false
   apiKey = null
-  await stopProviders()
+  // Restarted while the old sockets were closing (up to 3 s): don't close the new session's
+  // segments or overwrite its status.
+  if (!(await stopProviders())) return
   if (listening()) setStatus({ state: 'off', reason: 'not-listening' })
 }
 

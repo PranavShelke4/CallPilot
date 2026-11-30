@@ -207,7 +207,7 @@ export function AnswerTab() {
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        className="overlay-scroll min-h-0 flex-1 overflow-y-auto pr-1 text-sm leading-relaxed text-neutral-100"
+        className="overlay-scroll min-h-0 flex-1 overflow-y-auto pr-1 text-body leading-relaxed text-neutral-100"
       >
         {entry.text ? (
           <AnswerMarkdown text={entry.text} />

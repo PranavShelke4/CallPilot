@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { APP_NAME } from '@shared/constants'
 import { CloseIcon, HideIcon, SettingsIcon } from '../components/icons'
 import { bridge } from '../lib/bridge'
+import { useSettingsAppearance } from '../lib/useSettingsAppearance'
 import { useOverlayStore } from '../stores/overlay'
 import { AskBox } from './AskBox'
 import { CloudTimeBanner } from './CloudTimeBanner'
@@ -51,6 +52,8 @@ export function OverlayApp() {
   const subscribe = useOverlayStore((s) => s.subscribe)
 
   useEffect(() => subscribe(), [subscribe])
+  // Theme and the overlay font size setting (answers and transcript text).
+  useSettingsAppearance()
 
   return (
     // 1px inset so the OS resize handles at the window edges stay reachable.

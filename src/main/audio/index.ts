@@ -26,6 +26,7 @@ import {
 } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
 import { sendEvent } from '../ipc/events'
+import { broadcast } from '../ipc/streams'
 import { createLogger, logDirectory } from '../logger'
 import { getSettings, onSettingsChanged } from '../settings'
 import { sendToOverlay } from '../windows'
@@ -64,6 +65,11 @@ function ensureWorker(): Promise<void> {
     log.warn(`Audio worker process gone (${reason})`)
     for (const source of AUDIO_SOURCES) streams[source].capture.handleWorkerGone()
   }).ready
+}
+
+/** Starts the hidden audio worker without capturing (tests: the perf hooks). */
+export function prepareAudioWorker(): Promise<void> {
+  return ensureWorker()
 }
 
 // Dev only: CALLPILOT_FAKE_AUDIO=<file.wav> replaces system audio with that file (silent tests).
@@ -123,7 +129,7 @@ function logVadStats(stream: StreamState): void {
 }
 
 function zeroLevel(source: AudioSource): void {
-  sendToOverlay(IpcChannels.events.AudioLevel, { source, rms: 0, peak: 0 })
+  broadcast('level', { source, rms: 0, peak: 0 })
 }
 
 function makeStream(source: AudioSource): StreamState {
@@ -223,11 +229,7 @@ export function handleAudioChunk(chunk: AudioChunk): void {
 
   stream.dump?.write(chunk.pcm)
   stream.ring?.push(chunk.pcm)
-  sendToOverlay(IpcChannels.events.AudioLevel, {
-    source: chunk.source,
-    rms: chunk.rms,
-    peak: chunk.peak
-  })
+  broadcast('level', { source: chunk.source, rms: chunk.rms, peak: chunk.peak })
   for (const listener of chunkListeners) listener(chunk)
 
   const { forward, event } = stream.vad.process(chunk)

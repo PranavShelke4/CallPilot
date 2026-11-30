@@ -281,6 +281,12 @@ export function setRecording(recording: boolean, sender: WebContents): void {
 
 /** Registers shortcuts now and unregisters them all when the app quits. */
 export function initShortcuts(): void {
+  // Dev only: the performance harness runs a second copy of the app; it must not take your
+  // global shortcuts (key presses meant for your own CallPilot would land in the test copy).
+  if (!app.isPackaged && process.env['CALLPILOT_PERF'] === '1') {
+    log.warn('Global shortcuts off (CALLPILOT_PERF=1)')
+    return
+  }
   registerShortcuts()
   // Quick actions edited in Settings: re-register their shortcuts.
   onSettingsChanged((next, previous) => {

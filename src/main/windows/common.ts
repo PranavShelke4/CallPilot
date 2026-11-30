@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { BrowserWindow, WebPreferences } from 'electron'
 
-export type PageName = 'overlay' | 'settings' | 'audio' | 'select'
+export type PageName = 'overlay' | 'settings' | 'audio' | 'select' | 'home' | 'wizard' | 'report'
 
 const RENDERER_DIR = join(__dirname, '../renderer')
 const PRELOAD_PATH = join(__dirname, '../preload/index.js')
@@ -37,7 +37,7 @@ export function trustedOrigins(): string[] {
 /** Which of the app's pages a URL belongs to, or null for anything else. */
 export function pageOf(url: string | undefined): PageName | null {
   if (!url || !trustedOrigins().some((origin) => url.startsWith(origin))) return null
-  const match = /\/(overlay|settings|audio|select)\.html(?:[?#]|$)/.exec(url)
+  const match = /\/(overlay|settings|audio|select|home|wizard|report)\.html(?:[?#]|$)/.exec(url)
   return (match?.[1] as PageName | undefined) ?? null
 }
 

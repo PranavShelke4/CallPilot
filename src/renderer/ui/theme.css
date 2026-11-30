@@ -1,0 +1,89 @@
+/*
+ * CallPilot design system: Inter, the token variables, and their Tailwind utilities.
+ * Imported by every page (src/renderer/src/styles.css).
+ */
+@import '@fontsource-variable/inter';
+@import './tokens.css';
+
+/* Token variables -> Tailwind utilities (inline: utilities follow the live variables, so the
+   theme and the overlay font size switch without a rebuild). */
+@theme inline {
+  --font-ui: var(--cp-font-family);
+
+  --color-canvas: var(--cp-bg);
+  --color-glass: var(--cp-glass);
+  --color-glass-strong: var(--cp-glass-strong);
+  --color-glass-border: var(--cp-glass-border);
+  --color-surface: var(--cp-surface);
+  --color-hover: var(--cp-hover);
+  --color-fg: var(--cp-fg);
+  --color-muted: var(--cp-muted);
+  --color-subtle: var(--cp-subtle);
+  --color-keycap: var(--cp-keycap);
+  --color-keycap-fg: var(--cp-keycap-fg);
+  --color-keycap-border: var(--cp-keycap-border);
+  --color-accent: var(--cp-accent);
+  --color-accent-fg: var(--cp-accent-fg);
+  --color-danger: var(--cp-danger);
+  --color-danger-hover: var(--cp-danger-hover);
+  --color-danger-fg: var(--cp-danger-fg);
+  --color-success: var(--cp-success);
+  --color-warning: var(--cp-warning);
+  --color-jargon: var(--cp-jargon);
+  --color-jargon-fg: var(--cp-jargon-fg);
+  --color-focus: var(--cp-ring);
+
+  --radius-key: var(--cp-radius-key);
+  --radius-control: var(--cp-radius-control);
+  --radius-card: var(--cp-radius-card);
+  --radius-pop: var(--cp-radius-pop);
+  --radius-panel: var(--cp-radius-panel);
+  --radius-pill: var(--cp-radius-pill);
+
+  --shadow-glass: var(--cp-shadow-glass);
+  --shadow-pop: var(--cp-shadow-pop);
+  --shadow-key: var(--cp-shadow-key);
+
+  --blur-glass: var(--cp-blur-glass);
+  --blur-strong: var(--cp-blur-strong);
+
+  --text-caption: var(--cp-text-caption);
+  --text-label: var(--cp-text-label);
+  --text-body: var(--cp-text-body);
+  --text-title: var(--cp-text-title);
+  --text-heading: var(--cp-text-heading);
+}
+
+@keyframes cp-level {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes cp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility cp-focus {
+  outline: none;
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--cp-ring);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-animate {
+    animation: none !important;
+  }
+}

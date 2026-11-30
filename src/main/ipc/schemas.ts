@@ -15,6 +15,8 @@ import {
 } from '@shared/actions'
 import { ANSWER_FORMATS, ANSWER_LENGTHS, ANSWER_TONES, SESSION_MODES } from '@shared/answers'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
+import { STREAM_NAMES, type StreamName } from '@shared/streams'
+import { OVERLAY_FONT_SIZE } from '@shared/tokens'
 
 /** A document as a file (bytes) or pasted text. */
 const documentInput = z
@@ -59,18 +61,21 @@ const shortcutBindingsPatch = z.strictObject(
   ) as Record<(typeof SHORTCUT_ACTIONS)[number], z.ZodOptional<z.ZodNullable<typeof accelerator>>>
 ) satisfies z.ZodType<ShortcutBindingsPatch>
 
-export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>> } = {
-  'audio:chunk': z.strictObject({
-    source: z.enum(AUDIO_SOURCES),
-    seq: z.number().int().nonnegative(),
-    sampleRate: z.literal(AUDIO_SAMPLE_RATE),
-    pcm: z.instanceof(Int16Array).refine((a) => a.length === AUDIO_CHUNK_SAMPLES, {
-      message: `Expected ${AUDIO_CHUNK_SAMPLES} samples`
-    }),
-    rms: level,
-    peak: level,
-    timestamp: z.number()
+/** One audio frame from the audio worker (checked on every message of the "audio" stream). */
+export const audioChunkSchema = z.strictObject({
+  source: z.enum(AUDIO_SOURCES),
+  seq: z.number().int().nonnegative(),
+  sampleRate: z.literal(AUDIO_SAMPLE_RATE),
+  pcm: z.instanceof(Int16Array).refine((a) => a.length === AUDIO_CHUNK_SAMPLES, {
+    message: `Expected ${AUDIO_CHUNK_SAMPLES} samples`
   }),
+  rms: level,
+  peak: level,
+  timestamp: z.number()
+})
+
+export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>> } = {
+  'stream:open': z.strictObject({ name: z.enum(STREAM_NAMES as [StreamName, ...StreamName[]]) }),
   'audio:status': z.discriminatedUnion('state', [
     z.strictObject({ source: z.enum(AUDIO_SOURCES), state: z.literal('capturing') }),
     z.strictObject({ source: z.enum(AUDIO_SOURCES), state: z.literal('stopped') }),
@@ -144,6 +149,13 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
       )
       .optional(),
     autoDeleteDays: z.number().int().min(0).max(3650).optional(),
+    theme: z.enum(['system', 'dark', 'light']).optional(),
+    overlayFontSize: z
+      .number()
+      .int()
+      .min(OVERLAY_FONT_SIZE.min)
+      .max(OVERLAY_FONT_SIZE.max)
+      .optional(),
     embeddingModel: z
       .string()
       .max(100)
@@ -254,5 +266,6 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'clipboard:writeText': z.strictObject({ text: z.string().max(200_000) }),
   'stealth:runCaptureTest': z.undefined(),
   'window:openSettings': z.undefined(),
+  'window:openGallery': z.undefined(),
   'window:closeSelf': z.undefined()
 }

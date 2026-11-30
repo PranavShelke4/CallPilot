@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AnswerEntry } from '@shared/assist'
+import { ANSWER_HISTORY_LIMIT, type AnswerEntry } from '@shared/assist'
 import { applyAssistEvent, currentIndex, pendingQuestion } from './answers'
 
 const entry = (id: string): AnswerEntry => ({
@@ -64,5 +64,17 @@ describe('pendingQuestion (the "Answer this" chip)', () => {
 
   it('shows nothing without a detected question', () => {
     expect(pendingQuestion({ entries: [answer(1)], detected: null })).toBeNull()
+  })
+})
+
+describe('answer history limit', () => {
+  it('keeps the same number of answers as the main process', () => {
+    let s = { entries: [] as AnswerEntry[], viewIndex: null as number | null, startedCount: 0 }
+    for (let i = 0; i < ANSWER_HISTORY_LIMIT + 5; i++) {
+      s = applyAssistEvent(s, { type: 'started', entry: entry(`a${i}`) })
+    }
+    expect(s.entries).toHaveLength(ANSWER_HISTORY_LIMIT)
+    expect(s.entries[0]?.id).toBe('a5')
+    expect(s.startedCount).toBe(ANSWER_HISTORY_LIMIT + 5)
   })
 })

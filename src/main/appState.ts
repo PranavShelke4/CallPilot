@@ -224,6 +224,8 @@ export function panic(): void {
   hideOverlay()
   pauseAllCapture()
   void stopTranscription()
+  // Stop metering too (CallPilot cloud): heartbeats and the server session.
+  void cloud.stopListening()
   if (state.listening) {
     state.listening = false
     log.info('Listening stopped (panic)')

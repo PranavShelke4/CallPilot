@@ -39,7 +39,9 @@ export const useTranscriptStore = create<TranscriptState>()((set, get) => ({
       .then(({ segments, status }) => set({ segments, status }))
       .catch(() => {})
     const offs = [
-      bridge().on('transcript:update', (update) => get().apply(update)),
+      bridge()
+        .stream('transcript')
+        .onMessage((update) => get().apply(update)),
       bridge().on('transcript:status', (status) => set({ status }))
     ]
     return () => offs.forEach((off) => off())

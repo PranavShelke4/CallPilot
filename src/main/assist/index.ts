@@ -5,7 +5,9 @@
  * The question detector watches Them's speech and reports questions as they're asked
  * (`assist:questionDetected`); Assist answers the latest one if it's recent.
  */
-import { ASSIST_WINDOW_SECONDS, type DetectedQuestion } from '@shared/assist'
+import { broadcast } from '../ipc/streams'
+import { mark } from '../latency'
+import { ASSIST_WINDOW_SECONDS, type AssistEvent, type DetectedQuestion } from '@shared/assist'
 import { IpcChannels } from '@shared/ipc'
 import { assist, cancelAssist, completeLlm, LlmError } from '../llm'
 import { createLogger } from '../logger'
@@ -62,6 +64,7 @@ const detector = new QuestionDetector({
     return { language: s.transcriptionLanguage, ignoreSmallTalk: s.ignoreSmallTalk }
   },
   emit: (question) => {
+    mark('question_detected', currentSession().id)
     lastDetected = question
     log.info(`Question detected (${question.source})`)
     sendToOverlay(IpcChannels.events.AssistQuestionDetected, question)
@@ -75,9 +78,27 @@ const detector = new QuestionDetector({
   log
 })
 onTranscriptUpdate((update) => {
+  if (update.type === 'upsert' && update.segment.isFinal && update.segment.speaker === 'them') {
+    mark('question_final', currentSession().id)
+  }
   detector.onUpdate(update)
   recordTranscriptUpdate(update)
 })
+
+/** Latency marks for an answer: started, first token, done (src/main/latency.ts). */
+const awaitingFirstToken = new Set<string>()
+function markAnswer(event: AssistEvent): void {
+  const session = currentSession().id
+  if (event.type === 'started') {
+    mark('answer_started', session, event.entry.id)
+    awaitingFirstToken.add(event.entry.id)
+  } else if (event.type === 'delta' && awaitingFirstToken.delete(event.id)) {
+    mark('first_token', session, event.id)
+  } else if (event.type === 'state' && ['done', 'cancelled', 'error'].includes(event.state)) {
+    awaitingFirstToken.delete(event.id)
+    mark('answer_done', session, event.id)
+  }
+}
 
 /** Saves a finished answer to the session history (best effort). */
 function saveAnswer(id: string): void {
@@ -132,7 +153,8 @@ const controller = new AssistController({
   emit: (event) => {
     if (event.type === 'state' && event.state === 'error') log.warn(`Answer failed: ${event.error}`)
     if (event.type === 'state' && event.state === 'done') saveAnswer(event.id)
-    sendToOverlay(IpcChannels.events.AssistEvent, event)
+    markAnswer(event)
+    broadcast('assist', event)
   },
   detectedQuestion: recentDetectedQuestion,
   retrieve: (query) => retrieve(query),

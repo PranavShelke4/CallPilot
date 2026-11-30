@@ -17,6 +17,10 @@ const PROCESSOR_NAME = 'callpilot-pcm16' // must match pcm-worklet.ts
 
 const bridge = () => window.callpilot
 
+/** Frames go to main over a MessagePort stream, not one IPC call each. Opened on first use. */
+let frames: ReturnType<typeof window.callpilot.stream<'audio'>> | null = null
+const audioStream = () => (frames ??= bridge().stream('audio'))
+
 function codeFor(error: unknown): CaptureErrorCode {
   const name = error instanceof DOMException ? error.name : ''
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no-audio'
@@ -98,17 +102,15 @@ class Pipeline {
       this.seq = 0
       node.port.onmessage = (event: MessageEvent<PcmChunk>) => {
         const { pcm, rms, peak } = event.data
-        void bridge()
-          .invoke('audio:chunk', {
-            source: this.source,
-            seq: this.seq++,
-            sampleRate: 16_000,
-            pcm,
-            rms,
-            peak,
-            timestamp: Date.now()
-          })
-          .catch(() => {})
+        audioStream().post({
+          source: this.source,
+          seq: this.seq++,
+          sampleRate: 16_000,
+          pcm,
+          rms,
+          peak,
+          timestamp: Date.now()
+        })
       }
       // The worklet outputs silence; connecting it to the destination keeps it pulling audio.
       input.connect(node).connect(ctx.destination)

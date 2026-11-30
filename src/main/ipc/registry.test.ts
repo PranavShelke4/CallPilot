@@ -136,3 +136,33 @@ describe('registerHandler options', () => {
     expect(mocks.log.debug).not.toHaveBeenCalled()
   })
 })
+
+describe('registerHandler: streams and counters', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    mocks.handlers.clear()
+  })
+
+  it('validates stream:open names', async () => {
+    const { registerHandler } = await loadRegistry()
+    const fn = vi.fn()
+    registerHandler('stream:open', fn)
+
+    await expect(call('stream:open', TRUSTED, { name: 'secrets' })).rejects.toThrow(
+      /Invalid payload/
+    )
+    await expect(call('stream:open', TRUSTED, { name: 'transcript' })).resolves.toBeUndefined()
+    expect(fn).toHaveBeenCalledOnce()
+  })
+
+  it('counts every invoke for the message-rate metrics', async () => {
+    const { registerHandler } = await loadRegistry()
+    const { ipcStats } = await import('./stats')
+    registerHandler('app:getVersion', () => ({ version: '1' }))
+    const before = ipcStats.invokes
+    await call('app:getVersion', TRUSTED)
+    await call('app:getVersion', TRUSTED)
+    expect(ipcStats.invokes - before).toBe(2)
+  })
+})

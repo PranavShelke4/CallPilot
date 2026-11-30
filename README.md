@@ -42,15 +42,17 @@ locally, either turn Smart App Control off or develop inside WSL2.
 
 ## Scripts
 
-| Script              | What it does                                                       |
-| ------------------- | ------------------------------------------------------------------ |
-| `npm run dev`       | Run the app in development with hot reload                         |
-| `npm run build`     | Typecheck, then build main, preload and renderer to `out/`         |
-| `npm run preview`   | Run the production build locally                                   |
-| `npm run lint`      | ESLint                                                             |
-| `npm run format`    | Prettier (write)                                                   |
-| `npm run test`      | Vitest (single run). `npm run test:watch` to watch                 |
-| `npm run typecheck` | `tsc` for the Node side (main/preload) and the web side (renderer) |
+| Script              | What it does                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run dev`       | Run the app in development with hot reload                                               |
+| `npm run build`     | Typecheck, then build main, preload and renderer to `out/`                               |
+| `npm run preview`   | Run the production build locally                                                         |
+| `npm run lint`      | ESLint                                                                                   |
+| `npm run format`    | Prettier (write)                                                                         |
+| `npm run test`      | Vitest (single run). `npm run test:watch` to watch                                       |
+| `npm run typecheck` | `tsc` for the Node side (main/preload) and the web side (renderer)                       |
+| `npm run test:e2e`  | Build, then launch the app (own data folder) and check the overlay and renderer security |
+| `npm run bench`     | Performance harness (same as `npm run perf`, see below)                                  |
 
 ## Project structure
 
@@ -74,12 +76,20 @@ src/
     db/          (empty) local persistence
   preload/     contextBridge only. Exposes window.callpilot = { invoke, on, off }
   renderer/    React UI
-    overlay.html, settings.html   Two entry pages
-    src/overlay/, src/settings/   One React root per page
+    overlay.html, settings.html   Overlay and settings
+    home.html, wizard.html,       Placeholder pages (empty, not opened yet):
+      report.html                   home screen, setup wizard, session report
+    select.html, audio.html       Screenshot region picker, hidden audio capture
+    src/<page>/                   One React root per page
     src/stores/                   Zustand stores
     src/lib/bridge.ts             Typed access to window.callpilot
   shared/      Types, IPC contract and constants used by every process
     ipc.ts       Channel names (IpcChannels) plus request/response types
+    tokens.ts    Design tokens (colors, type, spacing, radius)
+docs/
+  SPEC.md      Product spec (UI, flows, latency targets): paste Part A and Part B here
+e2e/           End-to-end tests (npm run test:e2e)
+scripts/perf/  Performance harness (npm run perf / bench)
 ```
 
 ## IPC
@@ -108,6 +118,42 @@ Steps 2 to 4 are enforced by the compiler: a missing type, schema or mismatched 
 Each call is checked twice: the preload rejects channels that aren't in `IpcChannels`, and
 `registerHandler` rejects senders outside the app's own pages and payloads that fail the zod
 schema. Failures reject the renderer's `invoke()` promise and are logged.
+
+### Streams (high-frequency data)
+
+Audio frames, audio levels, transcript updates and answer tokens don't use one IPC message
+each. They go over MessagePort streams (`src/shared/streams.ts`):
+
+```ts
+// renderer (preload bridge)
+const off = window.callpilot.stream('transcript').onMessage((update) => {})
+window.callpilot.stream('audio').post(chunk) // audio worker only
+
+// main (src/main/ipc/streams.ts)
+broadcast('assist', event) // to every window that opened the stream
+onStream('audio', (chunk) => {}) // from renderers, after zod validation
+```
+
+A window opens a stream once (`stream:open`). Main creates a `MessageChannelMain`, keeps one
+end and sends the other to the window's preload. Both sides wrap their port with
+`createStreamEndpoint()`, which provides `{ port, post, onMessage, close }`. Messages wait
+until the first subscriber. A reload replaces the window's stream, and closing the window
+closes it. Only the hidden audio worker may open `audio`, and main checks every frame with the
+same zod schema as before.
+
+| Stream       | Direction      | Rate while listening             |
+| ------------ | -------------- | -------------------------------- |
+| `audio`      | worker → main  | 10 per second per source         |
+| `level`      | main → overlay | 10 per second per source         |
+| `transcript` | main → windows | each partial and final           |
+| `assist`     | main → windows | each answer token, start and end |
+
+### Latency marks
+
+`mark(event, sessionId, answerId?)` in `src/main/latency.ts` records `performance.now()` for:
+`question_final`, `question_detected`, `answer_started`, `first_token` and `answer_done`.
+Question marks are linked to the answer that follows. Each finished answer logs its breakdown
+at debug level. `latencySummary()` gives p50/p95 per step.
 
 ## Logging
 
@@ -492,6 +538,44 @@ Settings → **Stealth test** helps verify the overlay really is invisible to sc
 size, its top-center placement, and that the size doesn't drift after moves, while idle, or
 across a relaunch. Close CallPilot first: its shortcuts would take the move keys. Other scales:
 `powershell -ExecutionPolicy Bypass -File scripts/windows/dpi-check.ps1 -Scales 1.25,1.75`.
+
+## Design system
+
+- **Tokens:** `src/shared/tokens.ts` defines colours (dark and light), radii (12–18 px for
+  cards and panels), shadows, blur, type sizes and the Inter font. `npm run tokens` writes
+  them to `src/renderer/ui/tokens.css` as `--cp-*` variables, and a test fails if the file is
+  out of date.
+- **Tailwind:** `src/renderer/ui/theme.css` maps the variables to utilities such as `bg-glass`,
+  `bg-glass-strong`, `text-fg`, `text-muted`, `bg-keycap`, `bg-danger`, `rounded-panel`,
+  `rounded-card`, `rounded-pill`, `shadow-glass`, `backdrop-blur-glass`, `text-body` and
+  `text-label`.
+- **Inter:** bundled from `@fontsource-variable/inter`, so there are no network requests.
+- **Components:** `src/renderer/ui/`, imported from `@ui`: GlassPanel, Card, PillButton,
+  DangerButton, IconButton, KeyCap, Chip, Toggle, Segmented, Select, TextArea, Tooltip, Toast,
+  Spinner, LevelMeter, StatusDot, SidebarNav and KbdRecorder.
+- **Theme and text size:** `data-theme="dark" | "light"` on `<html>` switches every variable.
+  The overlay text size setting (Settings > Answers, 12–20 px) sets `--cp-font-scale`, which
+  every `text-*` token multiplies by.
+- **Gallery (dev only):** run `npm run dev`, then open Settings > General > Component gallery,
+  or `http://localhost:5173/gallery` in a browser. It shows every component in every state, in
+  both themes, at any text size. Production builds don't include it.
+
+## Performance harness
+
+`npm run perf` (or `npm run bench`) builds the app and runs it with its own data folder against
+local fake providers: a looping WAV, a fake speech-to-text server and a fake AI. **Its answers
+are fake on purpose** (each starts with "CallPilot performance test: fake answer").
+
+- Default: 60 s idle, then 60 min listening. CPU %, RAM and the IPC message rate are logged
+  every 10 s. Targets: idle < 2% CPU, listening < 8%, RAM < 350 MB, no growth trend.
+- It measures the time from the end of each question to the first answer token on screen.
+- It drops the network twice for 10 s (connections cut, then a silent "blackhole") and checks
+  that speech-to-text reconnects and the transcript resumes.
+- `--minutes 5` gives a short run. `--real 20` measures latency for 20 questions with your
+  real AI provider (it copies your saved key read-only; costs a few cents). The targets with
+  real providers are p50 < 1.8 s and p95 < 3 s.
+
+Results go to `perf-results/<time>/`: `summary.md`, `samples.csv`, `latency.csv` and `heap.csv`.
 
 ## Security model
 

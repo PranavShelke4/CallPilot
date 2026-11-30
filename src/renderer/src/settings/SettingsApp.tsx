@@ -185,6 +185,15 @@ export function SettingsApp() {
                 <dt className="text-neutral-500">Platform</dt>
                 <dd>{info?.platform ?? '-'}</dd>
               </dl>
+              {import.meta.env.DEV && (
+                <button
+                  type="button"
+                  onClick={() => void bridge().invoke('window:openGallery')}
+                  className="mt-4 rounded-md border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-50"
+                >
+                  Component gallery (dev)
+                </button>
+              )}
             </section>
           </>
         )}

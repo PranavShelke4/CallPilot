@@ -14,7 +14,14 @@ export default defineConfig([
 
   // Main process, preload, shared code, and tooling configs run in Node.
   {
-    files: ['src/main/**/*.ts', 'src/preload/**/*.ts', 'src/shared/**/*.ts', '*.config.{ts,mjs}'],
+    files: [
+      'src/main/**/*.ts',
+      'src/preload/**/*.ts',
+      'src/shared/**/*.ts',
+      '*.config.{ts,mjs,mts}',
+      'scripts/**/*.mjs',
+      'e2e/**/*.ts'
+    ],
     languageOptions: { globals: globals.node }
   },
 

@@ -16,6 +16,7 @@ import {
 } from '@shared/answers'
 import { CODING_LANGUAGE_LABELS, CODING_LANGUAGES, type CodingLanguage } from '@shared/coding'
 import type { AppSettings, AppSettingsPatch } from '@shared/types'
+import { OVERLAY_FONT_SIZE } from '@shared/tokens'
 import { bridge } from '../lib/bridge'
 
 const fmt = (n: number) => n.toLocaleString()
@@ -211,6 +212,26 @@ export function AnswersSection({
         </p>
       )}
 
+      <div className="mt-3 flex items-center justify-between gap-6 text-sm">
+        <label htmlFor="overlay-font-size" className="font-medium">
+          Overlay text size
+        </label>
+        <span className="flex items-center gap-2">
+          <input
+            id="overlay-font-size"
+            type="range"
+            min={OVERLAY_FONT_SIZE.min}
+            max={OVERLAY_FONT_SIZE.max}
+            step={1}
+            value={settings?.overlayFontSize ?? OVERLAY_FONT_SIZE.default}
+            disabled={!settings}
+            onChange={(e) => void update({ overlayFontSize: Number(e.target.value) })}
+          />
+          <span className="w-10 text-right text-neutral-600 tabular-nums">
+            {settings?.overlayFontSize ?? OVERLAY_FONT_SIZE.default}px
+          </span>
+        </span>
+      </div>
       {CHOICES.map((choice) => (
         <div key={choice.key} className="mt-3 flex items-center justify-between gap-6 text-sm">
           <label htmlFor={`answer-${choice.key}`} className="font-medium">

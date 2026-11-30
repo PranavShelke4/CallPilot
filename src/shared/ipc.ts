@@ -14,15 +14,8 @@
  *
  * Keep this file free of runtime dependencies. It is bundled into the sandboxed preload.
  */
-import type {
-  AudioChunk,
-  AudioControl,
-  AudioLevel,
-  CaptureStatus,
-  DebugRecordingResult,
-  MicState
-} from './audio'
-import type { TranscriptSegment, TranscriptUpdate, TranscriptionStatus } from './transcript'
+import type { AudioControl, CaptureStatus, DebugRecordingResult, MicState } from './audio'
+import type { TranscriptSegment, TranscriptionStatus } from './transcript'
 import type { SttTestProgress, SttTestResult } from './stt'
 import type { AttachmentInfo, ScreenRect } from './attachments'
 import type {
@@ -37,7 +30,8 @@ import type {
 import type { DocumentInput, KnowledgeInfo } from './knowledge'
 import type { AccountResponse, CheckoutBody, CloudState, HeartbeatResponse } from './cloud'
 import type { LlmModelList, LlmProviderId, LlmUsageEntry } from './llmModels'
-import type { AnswerEntry, AssistEvent, DetectedQuestion, LengthAdjust } from './assist'
+import type { AnswerEntry, DetectedQuestion, LengthAdjust } from './assist'
+import type { RendererStream, StreamName } from './streams'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -46,7 +40,7 @@ import type { AppInfo, AppSettings, AppSettingsPatch, OverlayStatus } from './ty
 /** Every channel name in the app. */
 export const IpcChannels = {
   invoke: {
-    AudioChunk: 'audio:chunk',
+    StreamOpen: 'stream:open',
     AudioStatus: 'audio:status',
     AudioGetMicState: 'audio:getMicState',
     AudioSetMicMuted: 'audio:setMicMuted',
@@ -107,11 +101,11 @@ export const IpcChannels = {
     ClipboardWriteText: 'clipboard:writeText',
     StealthRunCaptureTest: 'stealth:runCaptureTest',
     WindowOpenSettings: 'window:openSettings',
+    WindowOpenGallery: 'window:openGallery',
     WindowCloseSelf: 'window:closeSelf'
   },
   events: {
     AudioControl: 'audio:control',
-    AudioLevel: 'audio:level',
     AudioMicStateChanged: 'audio:micStateChanged',
     SettingsChanged: 'settings:changed',
     OverlayStatusChanged: 'overlay:statusChanged',
@@ -120,10 +114,8 @@ export const IpcChannels = {
     OverlayStealthMarker: 'overlay:stealthMarker',
     OverlayToast: 'overlay:toast',
     SessionStarted: 'session:started',
-    TranscriptUpdate: 'transcript:update',
     TranscriptStatus: 'transcript:status',
     SttTestProgress: 'stt:testProgress',
-    AssistEvent: 'assist:event',
     AssistQuestionDetected: 'assist:questionDetected',
     OverlayFocusAsk: 'overlay:focusAsk',
     AttachmentsChanged: 'attachments:changed',
@@ -140,7 +132,8 @@ export type IpcEventChannel = (typeof IpcChannels.events)[keyof typeof IpcChanne
 /** Request (renderer -> main) and response (main -> renderer) payloads per invoke channel. */
 export interface IpcInvokeMap {
   /** Audio worker -> main: one 100 ms PCM16 chunk. Only accepted from the audio worker page. */
-  'audio:chunk': { request: AudioChunk; response: void }
+  /** Opens a MessagePort stream to this window (audio, transcript, assist): src/shared/streams.ts. */
+  'stream:open': { request: { name: StreamName }; response: void }
   /** Audio worker -> main: capture started, stopped or failed. Audio worker page only. */
   'audio:status': { request: CaptureStatus; response: void }
   'audio:getMicState': { request: void; response: MicState }
@@ -255,6 +248,8 @@ export interface IpcInvokeMap {
   /** Captures the screen with and without the overlay and checks it is invisible. */
   'stealth:runCaptureTest': { request: void; response: CaptureTestResult }
   'window:openSettings': { request: void; response: void }
+  /** Dev only: opens the component gallery (fails in packaged builds). */
+  'window:openGallery': { request: void; response: void }
   'window:closeSelf': { request: void; response: void }
 }
 
@@ -262,8 +257,6 @@ export interface IpcInvokeMap {
 export interface IpcEventMap {
   /** Main -> audio worker: start or stop capture. */
   'audio:control': AudioControl
-  /** Main -> overlay: audio level every 100 ms while capturing, for the level meter. */
-  'audio:level': AudioLevel
   /** Main -> overlay: mic enabled/muted changed (mute button). */
   'audio:micStateChanged': MicState
   /** Sent to every window after settings change. */
@@ -280,12 +273,9 @@ export interface IpcEventMap {
   /** A new session began: the overlay should clear the previous one. */
   'session:started': SessionInfo
   /** A transcript segment was added/changed/removed, or the transcript was reset. */
-  'transcript:update': TranscriptUpdate
   'transcript:status': TranscriptionStatus
   /** Main -> settings: live progress of the transcription test. */
   'stt:testProgress': SttTestProgress
-  /** Main -> overlay: answer started / streamed text / state change / history reset. */
-  'assist:event': AssistEvent
   /** Main -> overlay: Them asked a question (cleaned text). */
   'assist:questionDetected': DetectedQuestion
   /** Main -> overlay: focus the Ask box (the "Ask…" quick action's shortcut). */
@@ -319,6 +309,8 @@ export interface CallPilotBridge {
   /** Subscribe to a main -> renderer event. Returns an unsubscribe function. */
   on<C extends IpcEventChannel>(channel: C, listener: IpcEventListener<C>): () => void
   off<C extends IpcEventChannel>(channel: C, listener: IpcEventListener<C>): void
+  /** High-frequency stream over a MessagePort (audio frames, transcript, answer tokens). */
+  stream<N extends StreamName>(name: N): RendererStream<N>
 }
 
 export const INVOKE_CHANNELS: readonly IpcInvokeChannel[] = Object.values(IpcChannels.invoke)

@@ -144,6 +144,15 @@ describe('CloudClient against the server', () => {
     await fast.stopListening()
   })
 
+  it('stopping before the metered session has started ends it on the server', async () => {
+    await client.handleDeepLink(await browserSignIn('quick@example.com'))
+    const starting = client.startListening(() => {})
+    await client.stopListening() // before the server answered
+    expect(await starting).toBeNull()
+    await new Promise((r) => setTimeout(r, 100))
+    expect([...store.sessions.values()].every((s) => s.ended)).toBe(true)
+  })
+
   it('streams answers, embeds, and refreshes an expired access token', async () => {
     await client.handleDeepLink(await browserSignIn('sam@example.com'))
     const provider = new CloudLlmProvider(client, 'anthropic')
