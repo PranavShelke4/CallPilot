@@ -80,6 +80,11 @@ const service = new LlmService({
     const { llmProvider, llmModel } = getSettings()
     return { provider: llmProvider, model: effectiveModel(llmProvider, llmModel) }
   },
+  fastSelection: () => {
+    const s = getSettings()
+    const provider = s.fastLlmProvider || s.llmProvider
+    return { provider, model: s.fastLlmModel || LLM_CONFIG[provider].fastModel }
+  },
   log
 })
 
@@ -126,4 +131,23 @@ export async function listLlmModels(provider: LlmProviderId): Promise<LlmModelLi
     log.warn(`Listing ${provider} models failed: ${message}`)
     return { ok: false, error: message }
   }
+}
+
+/**
+ * Warm-up (Settings > Speed): one tiny request on the fast lane when a session starts, so the
+ * connection is open (TLS, DNS) before the first real answer. Failures are ignored.
+ */
+let warmedFor: string | null = null
+export function warmUpLlm(sessionId: string): void {
+  if (!getSettings().warmUpOnStart || warmedFor === sessionId) return
+  warmedFor = sessionId
+  void service
+    .complete({
+      system: 'Reply with OK.',
+      messages: [{ role: 'user', content: 'OK' }],
+      maxTokens: 1,
+      timeoutMs: 10_000
+    })
+    .then(() => log.info('AI connection warmed up'))
+    .catch(() => {})
 }

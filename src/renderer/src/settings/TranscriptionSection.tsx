@@ -45,11 +45,11 @@ function TranscriptionTest({ provider }: { provider: string }) {
     : 10
 
   return (
-    <div className="mt-4 border-t border-neutral-100 pt-4">
+    <div className="mt-4 border-t border-glass-border pt-4">
       <div className="flex items-center justify-between gap-4">
         <span className="text-sm">
           <span className="font-medium">Test transcription</span>
-          <span className="mt-0.5 block text-xs text-neutral-500">
+          <span className="mt-0.5 block text-xs text-muted">
             Records 10 seconds from your microphone with {provider}. Say a sentence or two.
           </span>
         </span>
@@ -57,23 +57,23 @@ function TranscriptionTest({ provider }: { provider: string }) {
           type="button"
           disabled={running}
           onClick={() => void run()}
-          className="shrink-0 rounded-md border border-neutral-300 px-3 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50"
+          className="shrink-0 rounded-md border border-glass-border px-3 py-1 text-xs font-medium hover:bg-hover disabled:opacity-50"
         >
           {running ? `Recording… ${remaining}s` : 'Test transcription'}
         </button>
       </div>
       {running && (
-        <p className="mt-2 min-h-5 rounded-md bg-neutral-50 px-2.5 py-1.5 text-xs text-neutral-600 italic">
+        <p className="mt-2 min-h-5 rounded-md bg-glass px-2.5 py-1.5 text-xs text-muted italic">
           {progress?.text || 'Listening…'}
         </p>
       )}
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
       {result && (
-        <div className="mt-2 rounded-md bg-neutral-50 px-3 py-2 text-xs">
-          <p className={result.transcript ? 'text-neutral-800' : 'text-neutral-400 italic'}>
+        <div className="mt-2 rounded-md bg-glass px-3 py-2 text-xs">
+          <p className={result.transcript ? 'text-fg' : 'text-subtle italic'}>
             {result.transcript || '(nothing recognised)'}
           </p>
-          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-neutral-500">
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-muted">
             <dt>Connected in</dt>
             <dd>{ms(result.connectMs)}</dd>
             <dt>Partial latency</dt>
@@ -87,7 +87,7 @@ function TranscriptionTest({ provider }: { provider: string }) {
             <dt>Audio sent</dt>
             <dd>{result.seconds}s</dd>
           </dl>
-          {result.error && <p className="mt-2 text-red-600">{result.error}</p>}
+          {result.error && <p className="mt-2 text-danger">{result.error}</p>}
         </div>
       )}
     </div>
@@ -134,9 +134,9 @@ export function TranscriptionSection({
   }
 
   return (
-    <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
-      <h2 className="text-sm font-semibold text-neutral-700">Transcription</h2>
-      <p className="mt-1 text-xs text-neutral-500">
+    <section className="rounded-card border border-glass-border bg-surface p-5">
+      <h2 className="text-sm font-semibold text-fg">Transcription</h2>
+      <p className="mt-1 text-xs text-muted">
         Only speech is sent; silence is skipped. Switching providers takes effect immediately, even
         while listening.
       </p>
@@ -150,7 +150,7 @@ export function TranscriptionSection({
           value={providerId}
           disabled={!settings}
           onChange={(e) => void update({ sttProvider: e.target.value as SttProviderId })}
-          className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm disabled:opacity-50"
+          className="rounded-md border border-glass-border bg-surface px-2 py-1 text-sm disabled:opacity-50"
         >
           {STT_PROVIDERS.map((id) => (
             <option key={id} value={id}>
@@ -160,7 +160,7 @@ export function TranscriptionSection({
         </select>
       </div>
       {keyMissing && (
-        <p className="mt-1.5 text-right text-xs text-amber-700">
+        <p className="mt-1.5 text-right text-xs text-warning">
           No {providerLabel} key saved: add one under API keys.
         </p>
       )}
@@ -174,7 +174,7 @@ export function TranscriptionSection({
           value={settings?.transcriptionLanguage ?? 'en'}
           disabled={!settings}
           onChange={(e) => void update({ transcriptionLanguage: e.target.value })}
-          className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm disabled:opacity-50"
+          className="rounded-md border border-glass-border bg-surface px-2 py-1 text-sm disabled:opacity-50"
         >
           {TRANSCRIPTION_LANGUAGES.map((l) => (
             <option key={l.code} value={l.code}>
@@ -188,7 +188,7 @@ export function TranscriptionSection({
         <label htmlFor="stt-vocabulary" className="font-medium">
           Vocabulary
         </label>
-        <span className="mt-0.5 block text-xs text-neutral-500">
+        <span className="mt-0.5 block text-xs text-muted">
           Names, companies and jargon to recognise better, one per line (up to 100 are used).
         </span>
         <textarea
@@ -200,7 +200,7 @@ export function TranscriptionSection({
           rows={4}
           spellCheck={false}
           placeholder={'Acme Corp\nPriya Raman\nKubernetes'}
-          className="mt-1.5 w-full rounded-md border border-neutral-300 px-2.5 py-1.5 font-mono text-xs focus:border-neutral-500 focus:outline-none disabled:opacity-50"
+          className="mt-1.5 w-full rounded-md border border-glass-border px-2.5 py-1.5 font-mono text-xs focus:border-subtle focus:outline-none disabled:opacity-50"
         />
       </div>
 

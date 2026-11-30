@@ -14,7 +14,7 @@ import type { OverlayStatus } from '@shared/types'
 import { getAnswerHistory, resetAnswers, setAssistBusyListener } from './assist'
 import { sessionTranscript } from './assist/context'
 import { cloud } from './cloud'
-import { completeLlm } from './llm'
+import { completeLlm, warmUpLlm } from './llm'
 import { buildNotesPrompt } from './sessions/notes'
 import { saveNotes } from './sessions/history'
 import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } from './audio'
@@ -139,7 +139,10 @@ export function setListening(listening: boolean): void {
   // resuming (Pause / Resume, or the shortcut) keep the same session.
   if (listening && currentSession().endedAt !== null) startNewSession()
   // Listening needs the overlay: show it (it starts hidden behind the Home dashboard).
-  if (listening) showOverlay()
+  if (listening) {
+    showOverlay()
+    warmUpLlm(currentSession().id)
+  }
   state.listening = listening
   broadcastListening()
   setSessionLive(listening) // stealth is locked on while listening

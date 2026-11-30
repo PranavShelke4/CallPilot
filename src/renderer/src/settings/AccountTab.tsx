@@ -8,9 +8,9 @@ function message(error: unknown): string {
   return text.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
 }
 
-const card = 'max-w-lg rounded-xl border border-neutral-200 bg-white p-5'
+const card = 'rounded-card border border-glass-border bg-surface p-5'
 const button =
-  'rounded-md border border-neutral-300 px-3 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50'
+  'rounded-md border border-glass-border px-3 py-1 text-xs font-medium hover:bg-hover disabled:opacity-50'
 const PLAN_LABEL: Record<string, string> = {
   none: 'No plan',
   trial: 'Free trial',
@@ -93,13 +93,13 @@ export function AccountTab({
   return (
     <div className="space-y-4">
       <section className={card}>
-        <h2 className="text-sm font-semibold text-neutral-700">How CallPilot connects</h2>
+        <h2 className="text-sm font-semibold text-fg">How CallPilot connects</h2>
         {(['own-keys', 'cloud'] as const).map((mode) => (
           <label key={mode} className="mt-3 flex items-start gap-3 text-sm">
             <input
               type="radio"
               name="cloud-mode"
-              className="mt-1 accent-neutral-900"
+              className="mt-1 accent-[var(--cp-accent)]"
               checked={(settings?.cloudMode ?? 'own-keys') === mode}
               disabled={!settings}
               onChange={() => void update({ cloudMode: mode })}
@@ -108,7 +108,7 @@ export function AccountTab({
               <span className="font-medium">
                 {mode === 'own-keys' ? 'Use my own API keys' : 'Use CallPilot cloud (account)'}
               </span>
-              <span className="mt-0.5 block text-xs text-neutral-500">
+              <span className="mt-0.5 block text-xs text-muted">
                 {mode === 'own-keys'
                   ? 'Your keys (Settings > API keys) talk to the providers directly. You pay the providers.'
                   : 'Sign in; answers, transcription and document search go through CallPilot cloud. No API keys needed: you pay with a plan or credits.'}
@@ -123,7 +123,7 @@ export function AccountTab({
             </label>
             <input
               id="cloud-url"
-              className="mt-1 w-full rounded-md border border-neutral-300 px-2 py-1 text-sm"
+              className="mt-1 w-full rounded-md border border-glass-border px-2 py-1 text-sm"
               placeholder="https://api.your-callpilot-server.com"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -139,9 +139,9 @@ export function AccountTab({
       {cloudMode && (
         <section className={card}>
           <div className="flex items-center justify-between gap-4">
-            <h2 className="text-sm font-semibold text-neutral-700">Account</h2>
+            <h2 className="text-sm font-semibold text-fg">Account</h2>
             {signedIn ? (
-              <span className="flex items-center gap-2 text-xs text-neutral-500">
+              <span className="flex items-center gap-2 text-xs text-muted">
                 {state?.email}
                 <button
                   type="button"
@@ -155,7 +155,7 @@ export function AccountTab({
             ) : (
               <button
                 type="button"
-                className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-50"
+                className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-white hover:bg-accent disabled:opacity-50"
                 disabled={busy || !settings?.cloudUrl}
                 onClick={() => void run(() => bridge().invoke('cloud:signIn'))}
               >
@@ -164,7 +164,7 @@ export function AccountTab({
             )}
           </div>
           {!signedIn && (
-            <p className="mt-2 text-xs text-neutral-500">
+            <p className="mt-2 text-xs text-muted">
               Opens your browser: sign in with an email code or Google, and you're sent back here.
             </p>
           )}
@@ -172,20 +172,20 @@ export function AccountTab({
           {signedIn && credits && (
             <>
               <div className="mt-4 grid grid-cols-3 gap-3 text-center">
-                <div className="rounded-lg bg-neutral-50 p-3">
-                  <div className="text-xs text-neutral-500">Plan</div>
+                <div className="rounded-lg bg-glass p-3">
+                  <div className="text-xs text-muted">Plan</div>
                   <div className="font-semibold">{PLAN_LABEL[credits.plan] ?? credits.plan}</div>
                   {credits.planStatus === 'past_due' && (
-                    <div className="text-xs text-amber-700">Payment due</div>
+                    <div className="text-xs text-warning">Payment due</div>
                   )}
                 </div>
-                <div className="rounded-lg bg-neutral-50 p-3">
-                  <div className="text-xs text-neutral-500">Credits</div>
+                <div className="rounded-lg bg-glass p-3">
+                  <div className="text-xs text-muted">Credits</div>
                   <div className="font-semibold">{credits.credits}</div>
-                  <div className="text-[11px] text-neutral-500">60 min each</div>
+                  <div className="text-[11px] text-muted">60 min each</div>
                 </div>
-                <div className="rounded-lg bg-neutral-50 p-3">
-                  <div className="text-xs text-neutral-500">
+                <div className="rounded-lg bg-glass p-3">
+                  <div className="text-xs text-muted">
                     {credits.periodMinutesLeft !== null ? 'Minutes this month' : 'Trial sessions'}
                   </div>
                   <div className="font-semibold">
@@ -194,7 +194,7 @@ export function AccountTab({
                       : `${credits.trialSessionsLeft} left`}
                   </div>
                   {credits.periodEndsAt && (
-                    <div className="text-[11px] text-neutral-500">
+                    <div className="text-[11px] text-muted">
                       renews {new Date(credits.periodEndsAt).toLocaleDateString()}
                     </div>
                   )}
@@ -203,14 +203,14 @@ export function AccountTab({
               <label className="mt-4 flex items-start justify-between gap-6 text-sm">
                 <span>
                   Auto-extend
-                  <span className="mt-0.5 block text-xs text-neutral-500">
+                  <span className="mt-0.5 block text-xs text-muted">
                     When a session's time runs out, use one more credit for 60 minutes instead of
                     stopping.
                   </span>
                 </span>
                 <input
                   type="checkbox"
-                  className="mt-1 h-4 w-4 accent-neutral-900"
+                  className="mt-1 h-4 w-4 accent-[var(--cp-accent)]"
                   checked={credits.autoExtend}
                   disabled={busy}
                   onChange={(e) =>
@@ -222,17 +222,17 @@ export function AccountTab({
               </label>
             </>
           )}
-          {state?.error && <p className="mt-2 text-xs text-amber-700">{state.error}</p>}
-          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+          {state?.error && <p className="mt-2 text-xs text-warning">{state.error}</p>}
+          {error && <p className="mt-2 text-xs text-danger">{error}</p>}
         </section>
       )}
 
       {cloudMode && signedIn && (
         <section className={card}>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-neutral-700">Upgrade</h2>
+            <h2 className="text-sm font-semibold text-fg">Upgrade</h2>
             <select
-              className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs"
+              className="rounded-md border border-glass-border bg-surface px-2 py-1 text-xs"
               value={gateway}
               onChange={(e) => setGateway(e.target.value as CheckoutBody['gateway'])}
             >
@@ -246,18 +246,18 @@ export function AccountTab({
                 key={product}
                 type="button"
                 disabled={busy}
-                className="rounded-lg border border-neutral-300 p-3 text-left hover:bg-neutral-50 disabled:opacity-50"
+                className="rounded-lg border border-glass-border p-3 text-left hover:bg-glass disabled:opacity-50"
                 onClick={() =>
                   void run(() => bridge().invoke('cloud:checkout', { product, gateway }))
                 }
               >
                 <div className="font-semibold">{product === 'monthly' ? 'Monthly' : 'Yearly'}</div>
-                <div className="text-xs text-neutral-500">{price(product)}</div>
+                <div className="text-xs text-muted">{price(product)}</div>
               </button>
             ))}
-            <div className="rounded-lg border border-neutral-300 p-3">
+            <div className="rounded-lg border border-glass-border p-3">
               <div className="font-semibold">Credits</div>
-              <div className="text-xs text-neutral-500">{price('credits')} each</div>
+              <div className="text-xs text-muted">{price('credits')} each</div>
               <div className="mt-2 flex items-center gap-1">
                 <input
                   type="number"
@@ -267,7 +267,7 @@ export function AccountTab({
                   onChange={(e) =>
                     setQuantity(Math.max(1, Math.min(100, Number(e.target.value) || 1)))
                   }
-                  className="w-14 rounded border border-neutral-300 px-1 py-0.5 text-xs"
+                  className="w-14 rounded border border-glass-border px-1 py-0.5 text-xs"
                 />
                 <button
                   type="button"
@@ -284,24 +284,24 @@ export function AccountTab({
               </div>
             </div>
           </div>
-          <p className="mt-2 text-xs text-neutral-500">
+          <p className="mt-2 text-xs text-muted">
             Checkout opens in your browser; your account updates here once the payment goes through.
           </p>
 
           <h3 className="mt-5 text-sm font-medium">Usage, last 30 days</h3>
           {usage.length === 0 ? (
-            <p className="mt-1 text-xs text-neutral-500">No usage yet.</p>
+            <p className="mt-1 text-xs text-muted">No usage yet.</p>
           ) : (
             <ul className="mt-2 space-y-1 text-xs">
               {usage.map((u) => (
                 <li key={u.day} className="flex items-center gap-2">
-                  <span className="w-20 text-neutral-500 tabular-nums">{u.day.slice(5)}</span>
+                  <span className="w-20 text-muted tabular-nums">{u.day.slice(5)}</span>
                   <span
-                    className="h-2 rounded bg-sky-500"
+                    className="h-2 rounded bg-accent"
                     style={{ width: `${Math.max(2, (u.audioMinutes / maxMinutes) * 160)}px` }}
                   />
                   <span className="tabular-nums">{Math.round(u.audioMinutes)} min</span>
-                  <span className="text-neutral-400 tabular-nums">
+                  <span className="text-subtle tabular-nums">
                     · {Math.round(u.tokens / 1000)}k tokens
                   </span>
                 </li>

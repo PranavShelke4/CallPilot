@@ -12,7 +12,7 @@ function message(error: unknown): string {
 }
 
 const button =
-  'rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50'
+  'rounded-md border border-glass-border px-2.5 py-1 text-xs font-medium hover:bg-hover disabled:opacity-50'
 const plugins = [remarkGfm]
 
 const duration = (s: number | null) =>
@@ -53,15 +53,15 @@ function Detail({
     }
   }
 
-  if (!detail) return <p className="text-xs text-neutral-500">{status ?? 'Loading…'}</p>
+  if (!detail) return <p className="text-xs text-muted">{status ?? 'Loading…'}</p>
 
   return (
     <div>
-      <button type="button" onClick={onBack} className="text-xs text-neutral-500 hover:underline">
+      <button type="button" onClick={onBack} className="text-xs text-muted hover:underline">
         ← All sessions
       </button>
       <h3 className="mt-2 text-base font-semibold">{detail.title}</h3>
-      <p className="text-xs text-neutral-500">
+      <p className="text-xs text-muted">
         {when(detail.createdAt)} · {detail.mode}
         {detail.company ? ` · ${detail.company}` : ''}
         {detail.durationS !== null ? ` · ${duration(detail.durationS)}` : ''}
@@ -118,7 +118,7 @@ function Detail({
             Delete everything for this session?
             <button
               type="button"
-              className="rounded-md bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700"
+              className="rounded-md bg-danger px-2 py-1 font-medium text-white hover:bg-danger-hover"
               onClick={() =>
                 void act('Deleting', async () => {
                   await bridge().invoke('history:delete', { id })
@@ -136,21 +136,21 @@ function Detail({
         ) : (
           <button
             type="button"
-            className={`${button} text-red-700`}
+            className={`${button} text-danger`}
             onClick={() => setConfirm(true)}
           >
             Delete…
           </button>
         )}
       </div>
-      {status && <p className="mt-2 text-xs text-neutral-600">{status}</p>}
+      {status && <p className="mt-2 text-xs text-muted">{status}</p>}
 
       <h4 className="mt-4 text-sm font-semibold">Notes</h4>
       <div className="session-md mt-1 text-sm">
         {detail.notes ? (
           <Markdown remarkPlugins={plugins}>{detail.notes}</Markdown>
         ) : (
-          <p className="text-xs text-neutral-500">
+          <p className="text-xs text-muted">
             No notes (end a session with &ldquo;End&rdquo; to get them).
           </p>
         )}
@@ -161,9 +161,9 @@ function Detail({
           <h4 className="mt-4 text-sm font-semibold">Answers ({detail.answers.length})</h4>
           <ul className="mt-1 space-y-2 text-xs">
             {detail.answers.map((a, i) => (
-              <li key={i} className="rounded-md bg-neutral-50 p-2">
+              <li key={i} className="rounded-md bg-glass p-2">
                 <p className="font-medium">{a.question || '(no question)'}</p>
-                <p className="mt-1 whitespace-pre-wrap text-neutral-700">{a.answer}</p>
+                <p className="mt-1 whitespace-pre-wrap text-fg">{a.answer}</p>
               </li>
             ))}
           </ul>
@@ -175,10 +175,10 @@ function Detail({
         <ul className="mt-1 max-h-80 space-y-1 overflow-y-auto text-xs">
           {detail.segments.map((s, i) => (
             <li key={i}>
-              <span className="text-neutral-400 tabular-nums">{offset(s.startMs)} </span>
+              <span className="text-subtle tabular-nums">{offset(s.startMs)} </span>
               <span
                 className={
-                  s.speaker === 'me' ? 'font-medium text-neutral-500' : 'font-medium text-blue-600'
+                  s.speaker === 'me' ? 'font-medium text-muted' : 'font-medium text-accent'
                 }
               >
                 {s.speaker === 'me' ? 'Me' : 'Them'}
@@ -188,7 +188,7 @@ function Detail({
           ))}
         </ul>
       ) : (
-        <p className="mt-1 text-xs text-neutral-500">No transcript saved.</p>
+        <p className="mt-1 text-xs text-muted">No transcript saved.</p>
       )}
     </div>
   )
@@ -197,10 +197,13 @@ function Detail({
 /** Settings > Sessions: past sessions, their notes and the privacy settings. */
 export function SessionHistory({
   settings,
-  update
+  update,
+  showPrivacy = true
 }: {
   settings: AppSettings | null
   update: (patch: AppSettingsPatch) => Promise<void>
+  /** The Settings window shows the privacy controls as its own rows. */
+  showPrivacy?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null)
@@ -224,8 +227,8 @@ export function SessionHistory({
   }, [query, load])
 
   return (
-    <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
-      <h2 className="text-sm font-semibold text-neutral-700">Past sessions</h2>
+    <section className="rounded-card border border-glass-border bg-surface p-5">
+      <h2 className="text-sm font-semibold text-fg">Past sessions</h2>
       {open ? (
         <div className="mt-3">
           <Detail
@@ -240,28 +243,28 @@ export function SessionHistory({
       ) : (
         <>
           <input
-            className="mt-3 w-full rounded-md border border-neutral-300 px-2 py-1 text-sm"
+            className="mt-3 w-full rounded-md border border-glass-border px-2 py-1 text-sm"
             placeholder="Search titles, companies, notes and transcripts"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {error && <p className="mt-2 text-xs text-amber-700">{error}</p>}
-          <ul className="mt-2 divide-y divide-neutral-100">
+          {error && <p className="mt-2 text-xs text-warning">{error}</p>}
+          <ul className="mt-2 divide-y divide-glass-border">
             {sessions?.map((s) => (
               <li key={s.id}>
                 <button
                   type="button"
                   onClick={() => setOpen(s.id)}
-                  className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-neutral-50"
+                  className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-glass"
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{s.title}</span>
-                    <span className="block text-xs text-neutral-500">
+                    <span className="block text-xs text-muted">
                       {when(s.createdAt)} · {s.mode}
                       {s.company ? ` · ${s.company}` : ''}
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs text-neutral-400">
+                  <span className="shrink-0 text-xs text-subtle">
                     {duration(s.durationS)}
                     {s.hasNotes ? ' · notes' : ''}
                   </span>
@@ -269,7 +272,7 @@ export function SessionHistory({
               </li>
             ))}
             {sessions?.length === 0 && (
-              <li className="py-2 text-xs text-neutral-500">
+              <li className="py-2 text-xs text-muted">
                 {query ? 'No matches.' : 'No sessions yet.'}
               </li>
             )}
@@ -277,48 +280,52 @@ export function SessionHistory({
         </>
       )}
 
-      <h3 className="mt-5 text-sm font-medium">Privacy</h3>
-      <label className="mt-2 flex items-start justify-between gap-6 text-sm">
-        <span>
-          Save transcripts
-          <span className="mt-0.5 block text-xs text-neutral-500">
-            Off: only answers and notes are kept, not what was said.
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          className="mt-1 h-4 w-4 accent-neutral-900"
-          checked={settings?.saveTranscripts ?? true}
-          disabled={!settings}
-          onChange={(e) => void update({ saveTranscripts: e.target.checked })}
-        />
-      </label>
-      <label className="mt-3 flex items-center justify-between gap-6 text-sm">
-        <span>
-          Delete sessions after
-          <span className="mt-0.5 block text-xs text-neutral-500">
-            Days; 0 keeps them. Checked at startup and twice a day.
-          </span>
-        </span>
-        <span className="flex items-center gap-1">
-          <input
-            type="number"
-            min={0}
-            max={3650}
-            className="w-20 rounded-md border border-neutral-300 px-2 py-1 text-sm"
-            value={days}
-            disabled={!settings}
-            onChange={(e) => setDays(e.target.value)}
-            onBlur={() => {
-              const value = Math.max(0, Math.min(3650, Math.round(Number(days) || 0)))
-              setDays(String(value))
-              if (settings && value !== settings.autoDeleteDays)
-                void update({ autoDeleteDays: value })
-            }}
-          />
-          days
-        </span>
-      </label>
+      {showPrivacy && (
+        <>
+          <h3 className="mt-5 text-sm font-medium">Privacy</h3>
+          <label className="mt-2 flex items-start justify-between gap-6 text-sm">
+            <span>
+              Save transcripts
+              <span className="mt-0.5 block text-xs text-muted">
+                Off: only answers and notes are kept, not what was said.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 accent-[var(--cp-accent)]"
+              checked={settings?.saveTranscripts ?? true}
+              disabled={!settings}
+              onChange={(e) => void update({ saveTranscripts: e.target.checked })}
+            />
+          </label>
+          <label className="mt-3 flex items-center justify-between gap-6 text-sm">
+            <span>
+              Delete sessions after
+              <span className="mt-0.5 block text-xs text-muted">
+                Days; 0 keeps them. Checked at startup and twice a day.
+              </span>
+            </span>
+            <span className="flex items-center gap-1">
+              <input
+                type="number"
+                min={0}
+                max={3650}
+                className="w-20 rounded-md border border-glass-border px-2 py-1 text-sm"
+                value={days}
+                disabled={!settings}
+                onChange={(e) => setDays(e.target.value)}
+                onBlur={() => {
+                  const value = Math.max(0, Math.min(3650, Math.round(Number(days) || 0)))
+                  setDays(String(value))
+                  if (settings && value !== settings.autoDeleteDays)
+                    void update({ autoDeleteDays: value })
+                }}
+              />
+              days
+            </span>
+          </label>
+        </>
+      )}
     </section>
   )
 }

@@ -75,6 +75,8 @@ export interface KeyTestResult {
   ok: boolean
   message: string
   testedAt: string
+  /** How long the test request took (a latency ping to the provider), ms. */
+  latencyMs?: number | undefined
 }
 
 export const MIN_KEY_LENGTH = 8

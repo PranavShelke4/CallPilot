@@ -9,6 +9,8 @@ import { broadcast } from '../ipc/streams'
 import { answerTimings, mark } from '../latency'
 import { saveRating } from './feedback'
 import { isMockAnswers } from '../dev/mockAnswers'
+import { phraseRules } from '@shared/answers'
+import { turnSilenceMs } from '@shared/transcript'
 import { ASSIST_WINDOW_SECONDS, type AssistEvent, type DetectedQuestion } from '@shared/assist'
 import { IpcChannels } from '@shared/ipc'
 import { assist, cancelAssist, completeLlm, LlmError } from '../llm'
@@ -63,7 +65,11 @@ const stage2: Stage2Check = async (utterance, context, signal) => {
 const detector = new QuestionDetector({
   options: () => {
     const s = getSettings()
-    return { language: s.transcriptionLanguage, ignoreSmallTalk: s.ignoreSmallTalk }
+    return {
+      language: s.transcriptionLanguage,
+      ignoreSmallTalk: s.ignoreSmallTalk,
+      silenceMs: turnSilenceMs(s.turnSensitivity)
+    }
   },
   emit: (question) => {
     mark('question_detected', currentSession().id)
@@ -182,7 +188,11 @@ export function setAssistBusyListener(listener: (busy: boolean) => void): void {
 }
 
 const controller = new AssistController({
-  stream: (req) => assist(req),
+  // Max length (Settings > AI & Answers): caps the output budget.
+  stream: (req) => {
+    const cap = getSettings().maxAnswerTokens
+    return assist(cap > 0 ? { ...req, maxTokens: Math.min(req.maxTokens, cap) } : req)
+  },
   cancel: () => cancelAssist(),
   transcript: () => getTranscriptSnapshot().segments,
   settings: () => {
@@ -196,7 +206,9 @@ const controller = new AssistController({
       session: { company: session.company, role: session.role, details: session.context },
       // The session's resume (wizard) wins over the general profile.
       profile: session.resumeText || profileText(),
-      instructions: session.instructions,
+      instructions: [session.instructions, phraseRules(s.preferredPhrases, s.bannedPhrases)]
+        .filter(Boolean)
+        .join('\n\n'),
       // Used when document search can't run (no embedding key): documents whole, capped.
       docs: wholeDocuments()
     }

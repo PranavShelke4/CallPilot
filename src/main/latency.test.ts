@@ -2,8 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./logger', () => ({ createLogger: () => ({ debug: vi.fn() }) }))
 
-const { answerTimings, between, clearMarks, latencySummary, mark, setClock, allMarks, MAX_MARKS } =
-  await import('./latency')
+const {
+  answerTimings,
+  between,
+  clearMarks,
+  latencySummary,
+  mark,
+  setClock,
+  allMarks,
+  MAX_MARKS,
+  recentLatencies
+} = await import('./latency')
 
 let t = 0
 beforeEach(() => {
@@ -79,5 +88,29 @@ describe('latency marks', () => {
     const m = fresh.mark('question_final', 's')
     expect(m.t).toBeGreaterThanOrEqual(before)
     expect(m.t).toBeLessThanOrEqual(performance.now())
+  })
+})
+
+describe('recentLatencies', () => {
+  it('reports question end (or request) to first token, oldest first, up to the limit', () => {
+    run('a1', 1000, 1850, 1860, 2500)
+    run('a2', 5000, 5400, 5410, 5900)
+    // A manual answer long after the last question: measured from the request.
+    t = 60_000
+    mark('answer_started', 's1', 'a3')
+    t = 60_700
+    mark('first_token', 's1', 'a3')
+    expect(recentLatencies()).toEqual([
+      { answerId: 'a1', totalMs: 1500, providerMs: 640 },
+      { answerId: 'a2', totalMs: 900, providerMs: 490 },
+      { answerId: 'a3', totalMs: 700, providerMs: 700 }
+    ])
+    expect(recentLatencies(1).map((r) => r.answerId)).toEqual(['a3'])
+  })
+
+  it('skips answers without a first token', () => {
+    t = 10
+    mark('answer_started', 's1', 'x')
+    expect(recentLatencies()).toEqual([])
   })
 })

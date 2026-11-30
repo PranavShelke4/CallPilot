@@ -7,7 +7,7 @@ function message(error: unknown): string {
   return text.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
 }
 
-const card = 'rounded-xl border border-neutral-200 bg-white p-5'
+const card = 'rounded-xl border border-glass-border bg-surface p-5'
 
 // ---------------------------------------------------------------------------
 // System info
@@ -16,28 +16,28 @@ const card = 'rounded-xl border border-neutral-200 bg-white p-5'
 const SUPPORT_TEXT: Record<StealthInfo['captureExclusion'], { label: string; tone: string }> = {
   supported: {
     label: 'Supported: the overlay is fully excluded from capture',
-    tone: 'text-emerald-700'
+    tone: 'text-success'
   },
   'black-box': {
     label: 'Not supported: captures show a black box where the overlay is (needs Windows 10 2004+)',
-    tone: 'text-red-700'
+    tone: 'text-danger'
   },
-  unknown: { label: 'Unknown: could not read the Windows build', tone: 'text-amber-700' },
-  'not-windows': { label: 'Not applicable (not Windows)', tone: 'text-neutral-500' }
+  unknown: { label: 'Unknown: could not read the Windows build', tone: 'text-warning' },
+  'not-windows': { label: 'Not applicable (not Windows)', tone: 'text-muted' }
 }
 
 function SystemInfo({ info }: { info: StealthInfo | null }) {
   const support = info ? SUPPORT_TEXT[info.captureExclusion] : null
   return (
     <section className={card}>
-      <h2 className="text-sm font-semibold text-neutral-700">This computer</h2>
+      <h2 className="text-sm font-semibold text-fg">This computer</h2>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
-        <dt className="text-neutral-500">Windows build</dt>
+        <dt className="text-muted">Windows build</dt>
         <dd>{info ? (info.windowsBuild ?? '-') : '…'}</dd>
-        <dt className="text-neutral-500">WDA_EXCLUDEFROMCAPTURE</dt>
+        <dt className="text-muted">WDA_EXCLUDEFROMCAPTURE</dt>
         <dd className={support?.tone}>{support?.label ?? '…'}</dd>
-        <dt className="text-neutral-500">Stealth mode</dt>
-        <dd className={info?.stealthMode === false ? 'text-red-700' : undefined}>
+        <dt className="text-muted">Stealth mode</dt>
+        <dd className={info?.stealthMode === false ? 'text-danger' : undefined}>
           {info ? (info.stealthMode ? 'On' : 'Off: turn it on under General') : '…'}
         </dd>
       </dl>
@@ -50,9 +50,9 @@ function SystemInfo({ info }: { info: StealthInfo | null }) {
 // ---------------------------------------------------------------------------
 
 const VERDICT_STYLE: Record<CaptureVerdict, { label: string; className: string }> = {
-  pass: { label: 'PASS', className: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
-  fail: { label: 'FAIL', className: 'border-red-200 bg-red-50 text-red-800' },
-  inconclusive: { label: 'INCONCLUSIVE', className: 'border-amber-200 bg-amber-50 text-amber-800' }
+  pass: { label: 'PASS', className: 'border-success/30 bg-success/10 text-success' },
+  fail: { label: 'FAIL', className: 'border-danger/30 bg-danger/10 text-danger' },
+  inconclusive: { label: 'INCONCLUSIVE', className: 'border-warning/30 bg-warning/10 text-warning' }
 }
 
 function CapturedImage({
@@ -64,7 +64,7 @@ function CapturedImage({
 }) {
   const r = result.overlayRegion
   return (
-    <div className="relative overflow-hidden rounded-md border border-neutral-200 bg-neutral-900">
+    <div className="relative overflow-hidden rounded-md border border-glass-border bg-accent">
       <img
         src={showReference ? result.referenceImage : result.testImage}
         alt={
@@ -75,7 +75,7 @@ function CapturedImage({
         className="block w-full"
       />
       <div
-        className="pointer-events-none absolute border-2 border-dashed border-sky-400"
+        className="pointer-events-none absolute border-2 border-dashed border-accent"
         style={{
           left: `${r.x * 100}%`,
           top: `${r.y * 100}%`,
@@ -119,10 +119,10 @@ function LiveView() {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative aspect-video overflow-hidden rounded-md border border-neutral-200 bg-neutral-900">
+      <div className="relative aspect-video overflow-hidden rounded-md border border-glass-border bg-accent">
         <video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-contain" />
         {!stream && (
-          <div className="absolute inset-0 grid place-items-center text-xs text-neutral-400">
+          <div className="absolute inset-0 grid place-items-center text-xs text-subtle">
             Live view is off
           </div>
         )}
@@ -131,11 +131,11 @@ function LiveView() {
         <button
           type="button"
           onClick={() => (stream ? stop() : void start())}
-          className="rounded-md border border-neutral-300 px-3 py-1 text-xs font-medium hover:bg-neutral-100"
+          className="rounded-md border border-glass-border px-3 py-1 text-xs font-medium hover:bg-hover"
         >
           {stream ? 'Stop live view' : 'Start live view'}
         </button>
-        {error && <span className="text-xs text-red-600">{error}</span>}
+        {error && <span className="text-xs text-danger">{error}</span>}
       </div>
     </div>
   )
@@ -167,8 +167,8 @@ function CaptureTest({ onDone }: { onDone: () => void }) {
     <section className={card}>
       <div className="flex items-start justify-between gap-6">
         <div>
-          <h2 className="text-sm font-semibold text-neutral-700">Capture test</h2>
-          <p className="mt-1 max-w-xl text-xs text-neutral-500">
+          <h2 className="text-sm font-semibold text-fg">Capture test</h2>
+          <p className="mt-1 max-w-xl text-xs text-muted">
             Captures your screen the way screen-sharing apps do, once with the overlay hidden and
             once with it shown (filled with magenta), then checks the overlay&apos;s area.
             Don&apos;t run this while you are sharing your screen.
@@ -178,13 +178,15 @@ function CaptureTest({ onDone }: { onDone: () => void }) {
           type="button"
           disabled={running}
           onClick={() => void run()}
-          className="shrink-0 rounded-lg bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
+          className="shrink-0 rounded-lg bg-accent px-4 py-1.5 text-sm font-medium text-white hover:bg-accent disabled:opacity-50"
         >
           {running ? 'Capturing…' : 'Capture test'}
         </button>
       </div>
 
-      {error && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && (
+        <p className="mt-3 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>
+      )}
 
       {result && verdict && (
         <div
@@ -206,17 +208,17 @@ function CaptureTest({ onDone }: { onDone: () => void }) {
           {result ? (
             <CapturedImage result={result} showReference={showReference} />
           ) : (
-            <div className="grid aspect-video place-items-center rounded-md border border-dashed border-neutral-300 text-xs text-neutral-400">
+            <div className="grid aspect-video place-items-center rounded-md border border-dashed border-glass-border text-xs text-subtle">
               Run the capture test to see what screen capture sees
             </div>
           )}
-          <div className="flex items-center gap-3 text-xs text-neutral-500">
+          <div className="flex items-center gap-3 text-xs text-muted">
             <span>Captured image (dashed box: where the overlay is)</span>
             {result && (
               <button
                 type="button"
                 onClick={() => setShowReference((v) => !v)}
-                className="rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-100"
+                className="rounded border border-glass-border px-2 py-0.5 hover:bg-hover"
               >
                 {showReference ? 'Show with overlay' : 'Show without overlay'}
               </button>
@@ -308,24 +310,24 @@ function Checklist() {
   return (
     <section className={card}>
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-neutral-700">Manual checks</h2>
-        <span className="text-xs text-neutral-500">
+        <h2 className="text-sm font-semibold text-fg">Manual checks</h2>
+        <span className="text-xs text-muted">
           {done}/{CHECKS.length} tested
         </span>
       </div>
-      <p className="mt-1 text-xs text-neutral-500">
+      <p className="mt-1 text-xs text-muted">
         Each app captures the screen its own way. With the overlay visible on your screen, try each
         one and mark the result. Sharing a single window never includes the overlay, so always share
         or capture the entire screen.
       </p>
-      <ul className="mt-3 divide-y divide-neutral-100">
+      <ul className="mt-3 divide-y divide-glass-border">
         {CHECKS.map((check) => {
           const state = states[check.id] ?? 'untested'
           return (
             <li key={check.id} className="flex items-start justify-between gap-6 py-3">
               <div className="text-sm">
                 <div className="font-medium">{check.title}</div>
-                <p className="mt-0.5 text-xs text-neutral-500">{check.steps}</p>
+                <p className="mt-0.5 text-xs text-muted">{check.steps}</p>
               </div>
               <div
                 className="flex shrink-0 gap-1"
@@ -338,8 +340,8 @@ function Checklist() {
                   onClick={() => set(check.id, 'pass')}
                   className={`rounded-md border px-2 py-0.5 text-xs ${
                     state === 'pass'
-                      ? 'border-emerald-500 bg-emerald-500 text-white'
-                      : 'border-neutral-300 hover:bg-neutral-100'
+                      ? 'border-success bg-success text-white'
+                      : 'border-glass-border hover:bg-hover'
                   }`}
                 >
                   Hidden
@@ -350,8 +352,8 @@ function Checklist() {
                   onClick={() => set(check.id, 'fail')}
                   className={`rounded-md border px-2 py-0.5 text-xs ${
                     state === 'fail'
-                      ? 'border-red-500 bg-red-500 text-white'
-                      : 'border-neutral-300 hover:bg-neutral-100'
+                      ? 'border-danger bg-danger text-white'
+                      : 'border-glass-border hover:bg-hover'
                   }`}
                 >
                   Visible

@@ -30,7 +30,7 @@ export const TOAST_DURATION_MS = 1200
 
 export const SETTINGS_WINDOW = {
   width: 980,
-  height: 720,
-  minWidth: 600,
-  minHeight: 420
+  height: 680,
+  minWidth: 820,
+  minHeight: 520
 } as const

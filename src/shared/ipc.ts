@@ -121,6 +121,13 @@ export const IpcChannels = {
     ScreenshotCapture: 'screenshot:capture',
     ListeningGet: 'listening:get',
     HomeSessions: 'home:sessions',
+    DiagnosticsLatency: 'diagnostics:latency',
+    VoiceProfile: 'voice:profile',
+    AudioTestRecord: 'audio:testRecord',
+    PrivacyDeleteAll: 'privacy:deleteAll',
+    SettingsExport: 'settings:export',
+    SettingsReset: 'settings:reset',
+    AppOpenLogs: 'app:openLogs',
     HomeCompanies: 'home:companies',
     JdImport: 'jd:import',
     JdAnalyze: 'jd:analyze',
@@ -337,6 +344,31 @@ export interface IpcInvokeMap {
   'resumes:duplicate': { request: { id: string }; response: Resume }
   'resumes:delete': { request: { id: string }; response: void }
   'resumes:setDefault': { request: { id: string }; response: void }
+  /** Settings > Speed: p50/p95 per step and the latest answers' latencies. */
+  'diagnostics:latency': {
+    request: void
+    response: {
+      summary: Record<string, { count: number; p50: number; p95: number }>
+      answers: { answerId: string; totalMs: number; providerMs: number | null }[]
+    }
+  }
+  /** Settings > Profiles & Voice: 👍 / 👎 counts and the latest ratings. */
+  'voice:profile': {
+    request: void
+    response: {
+      liked: number
+      disliked: number
+      recent: { question: string; rating: 1 | -1; at: string }[]
+    }
+  }
+  /** Settings > Audio: records a source for a few seconds and returns a WAV file. */
+  'audio:testRecord': { request: { source: AudioSource; seconds: number }; response: Uint8Array }
+  /** Settings > Privacy: deletes all saved data (sessions, resumes, screenshots...). */
+  'privacy:deleteAll': { request: { confirm: 'DELETE' }; response: { deleted: number } }
+  /** Writes the settings (no keys) to Downloads; returns the file path. */
+  'settings:export': { request: void; response: string }
+  'settings:reset': { request: void; response: void }
+  'app:openLogs': { request: void; response: void }
   /** Companies from earlier sessions, for the wizard's autocomplete. */
   'home:companies': { request: void; response: { company: string; domain: string }[] }
   /** Fetches a job page and returns its readable text. */

@@ -44,12 +44,12 @@ export function StealthSettings({
       <div className="mt-3 flex items-start justify-between gap-6">
         <label htmlFor="stealth-mode" className="text-sm">
           <span className="font-medium">Stealth mode</span>
-          <span className="mt-0.5 block text-neutral-500">
+          <span className="mt-0.5 block text-muted">
             Hide the overlay from screen sharing, recordings and screenshots. You still see it on
             your own screen.
           </span>
           {locked && (
-            <span className="mt-1 block text-amber-700">
+            <span className="mt-1 block text-warning">
               Locked on while listening. Allow it below to turn it off during a session.
             </span>
           )}
@@ -64,7 +64,7 @@ export function StealthSettings({
       <div className="mt-3 flex items-start justify-between gap-6">
         <label htmlFor="stealth-unlock" className="text-sm">
           <span className="font-medium">Allow turning stealth off during a session</span>
-          <span className="mt-0.5 block text-neutral-500">
+          <span className="mt-0.5 block text-muted">
             Off (recommended): stealth stays on whenever CallPilot is listening.
           </span>
         </label>
@@ -76,7 +76,7 @@ export function StealthSettings({
         />
       </div>
       {unsupported && (
-        <p role="alert" className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p role="alert" className="mt-3 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
           {info?.captureExclusion === 'black-box'
             ? `This Windows build (${info.windowsBuild}) is older than Windows 10 version 2004 (build 19041). Stealth isn't supported: the overlay shows as a black box in screen shares and recordings. Update Windows to hide it completely.`
             : "CallPilot couldn't read your Windows version, so stealth may not work. Check it with the Stealth test tab."}

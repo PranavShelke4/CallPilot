@@ -53,6 +53,8 @@ export interface LlmServiceDeps {
   /** The provider for this id, or null if no API key is saved. */
   providerFor(id: LlmProviderId): LlmProvider | null
   selection(): Selection
+  /** The fast lane (question checks and other quick calls); default: the selection's fast model. */
+  fastSelection?: () => Selection
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>
   random?: () => number
   timeouts?: Partial<Timeouts>
@@ -124,12 +126,19 @@ export class LlmService {
    * and isn't cancelled by one. No retries: callers use it for optional checks.
    */
   async complete(req: CompleteRequest): Promise<string> {
-    const selection = this.deps.selection()
+    // A given model runs on the answer provider; otherwise the fast lane.
+    const main = this.deps.selection()
+    const selection: Selection = req.model
+      ? main
+      : (this.deps.fastSelection?.() ?? {
+          provider: main.provider,
+          model: LLM_CONFIG[main.provider].fastModel
+        })
     const provider = this.deps.providerFor(selection.provider)
     if (!provider) {
       throw new LlmError('auth', `No ${LLM_CONFIG[selection.provider].label} API key saved.`)
     }
-    const model = req.model ?? LLM_CONFIG[selection.provider].fastModel
+    const model = req.model ?? selection.model
     const abort = new AbortController()
     const onAbort = () => abort.abort()
     req.signal?.addEventListener('abort', onAbort, { once: true })

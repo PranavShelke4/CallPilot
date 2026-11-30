@@ -42,3 +42,12 @@ export const TRANSCRIPTION_LANGUAGES: { code: string; label: string }[] = [
   { code: 'nl', label: 'Dutch' },
   { code: 'ja', label: 'Japanese' }
 ]
+
+/**
+ * How long Them must be quiet before their turn counts as finished, for the turn sensitivity
+ * setting (0 = patient, 1 = quick): 1,400 ms down to 400 ms (800 ms in the middle).
+ */
+export function turnSilenceMs(sensitivity: number): number {
+  const s = Math.min(1, Math.max(0, sensitivity))
+  return Math.round(1400 - s * 1000)
+}

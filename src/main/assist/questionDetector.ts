@@ -320,6 +320,8 @@ export interface QuestionDetectorOptions {
   /** Session language code ('en', 'hi', 'multi', ...). */
   language: string
   ignoreSmallTalk: boolean
+  /** Quiet time before a turn counts as finished (turn sensitivity); default SILENCE_MS. */
+  silenceMs?: number | undefined
 }
 
 export type Stage2Check = (
@@ -411,7 +413,7 @@ export class QuestionDetector {
 
   private arm(): void {
     if (this.timer) clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.onSilence(), SILENCE_MS)
+    this.timer = setTimeout(() => this.onSilence(), this.deps.options().silenceMs ?? SILENCE_MS)
   }
 
   private onSilence(): void {

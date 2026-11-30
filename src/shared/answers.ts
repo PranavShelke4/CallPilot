@@ -33,3 +33,15 @@ export const ANSWER_FORMAT_LABELS: Record<AnswerFormat, string> = {
 
 /** Custom instructions longer than this are cut off. */
 export const MAX_INSTRUCTIONS_CHARS = 20_000
+
+/** Voice profile phrases as instructions for the answers. */
+export function phraseRules(preferred: string[], banned: string[]): string {
+  const lines: string[] = []
+  if (preferred.length)
+    lines.push(
+      `Where natural, use these phrases of mine: ${preferred.map((p) => `"${p}"`).join(', ')}.`
+    )
+  if (banned.length)
+    lines.push(`Never use these words or phrases: ${banned.map((p) => `"${p}"`).join(', ')}.`)
+  return lines.join('\n')
+}

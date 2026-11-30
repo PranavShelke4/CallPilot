@@ -1,4 +1,5 @@
 import { closeSync, openSync, writeSync } from 'node:fs'
+import { AUDIO_SAMPLE_RATE } from '@shared/audio'
 
 /**
  * Streams mono PCM16 to a .wav file. The header is written with placeholder sizes and
@@ -49,4 +50,24 @@ export class WavWriter {
     h.writeUInt32LE(dataBytes, 40)
     return h
   }
+}
+
+/** PCM16 mono samples as a WAV file. */
+export function encodeWav(samples: Int16Array, rate = AUDIO_SAMPLE_RATE): Uint8Array {
+  const data = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)
+  const h = Buffer.alloc(44)
+  h.write('RIFF', 0, 'ascii')
+  h.writeUInt32LE(36 + data.length, 4)
+  h.write('WAVE', 8, 'ascii')
+  h.write('fmt ', 12, 'ascii')
+  h.writeUInt32LE(16, 16)
+  h.writeUInt16LE(1, 20)
+  h.writeUInt16LE(1, 22)
+  h.writeUInt32LE(rate, 24)
+  h.writeUInt32LE(rate * 2, 28)
+  h.writeUInt16LE(2, 32)
+  h.writeUInt16LE(16, 34)
+  h.write('data', 36, 'ascii')
+  h.writeUInt32LE(data.length, 40)
+  return new Uint8Array(Buffer.concat([h, data]))
 }

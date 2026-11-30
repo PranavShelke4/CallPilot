@@ -82,6 +82,23 @@ export interface AppSettings {
   teleprompterWpm: number
   /** Overlay panels' opacity, 0.3 to 1 (1 = solid). */
   overlayOpacity: number
+  /** 0 (waits longer before a turn counts as finished) to 1 (reacts quickly). */
+  turnSensitivity: number
+  /** Fast lane (question checks, drafts, quick calls): '' = the answer provider. */
+  fastLlmProvider: LlmProviderId | ''
+  /** Fast lane model; '' = that provider's fast model. */
+  fastLlmModel: string
+  /** Output cap for answers in tokens; 0 = automatic (by length). */
+  maxAnswerTokens: number
+  /** Speculative drafts (a fast first answer, replaced by the full one). */
+  speculativeDrafts: boolean
+  /** Answer bank: how close a prepared answer must match to be used (0.5 to 1). */
+  answerBankThreshold: number
+  /** Warm up the AI connection when a session starts (first answer comes faster). */
+  warmUpOnStart: boolean
+  /** Voice profile: phrases answers should use, and phrases they must avoid. */
+  preferredPhrases: string[]
+  bannedPhrases: string[]
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -119,5 +136,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   overlayFontSize: OVERLAY_FONT_SIZE.default,
   teleprompterWpm: TELEPROMPTER_WPM.default,
-  overlayOpacity: OVERLAY_OPACITY.default
+  overlayOpacity: OVERLAY_OPACITY.default,
+  turnSensitivity: 0.5,
+  fastLlmProvider: '',
+  fastLlmModel: '',
+  maxAnswerTokens: 0,
+  speculativeDrafts: false,
+  answerBankThreshold: 0.85,
+  warmUpOnStart: true,
+  preferredPhrases: [],
+  bannedPhrases: []
 }

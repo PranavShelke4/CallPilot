@@ -206,6 +206,15 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     autoDeleteDays: z.number().int().min(0).max(3650).optional(),
     theme: z.enum(['system', 'dark', 'light']).optional(),
     overlayOpacity: z.number().min(OVERLAY_OPACITY.min).max(OVERLAY_OPACITY.max).optional(),
+    turnSensitivity: z.number().min(0).max(1).optional(),
+    fastLlmProvider: z.union([z.enum(LLM_PROVIDERS), z.literal('')]).optional(),
+    fastLlmModel: z.string().max(100).optional(),
+    maxAnswerTokens: z.number().int().min(0).max(8000).optional(),
+    speculativeDrafts: z.boolean().optional(),
+    answerBankThreshold: z.number().min(0.5).max(1).optional(),
+    warmUpOnStart: z.boolean().optional(),
+    preferredPhrases: z.array(z.string().max(200)).max(50).optional(),
+    bannedPhrases: z.array(z.string().max(200)).max(50).optional(),
     teleprompterWpm: z
       .number()
       .int()
@@ -359,6 +368,16 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'resumes:duplicate': z.strictObject({ id: z.string().min(1).max(100) }),
   'resumes:delete': z.strictObject({ id: z.string().min(1).max(100) }),
   'resumes:setDefault': z.strictObject({ id: z.string().min(1).max(100) }),
+  'diagnostics:latency': z.undefined(),
+  'voice:profile': z.undefined(),
+  'audio:testRecord': z.strictObject({
+    source: z.enum(AUDIO_SOURCES),
+    seconds: z.number().int().min(1).max(30)
+  }),
+  'privacy:deleteAll': z.strictObject({ confirm: z.literal('DELETE') }),
+  'settings:export': z.undefined(),
+  'settings:reset': z.undefined(),
+  'app:openLogs': z.undefined(),
   'home:companies': z.undefined(),
   'jd:import': z.strictObject({ url: z.string().min(4).max(2_000) }),
   'jd:analyze': z.strictObject({ text: z.string().min(1).max(200_000) }),

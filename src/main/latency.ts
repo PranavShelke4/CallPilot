@@ -144,3 +144,29 @@ function logAnswer(answerId: string, t: Partial<Record<MarkEvent, number>>): voi
       `final→first token ${step('question_final', 'first_token')}`
   )
 }
+
+export interface AnswerLatency {
+  answerId: string
+  /** End of question (or request) to first token, ms. */
+  totalMs: number
+  /** Request to first token (the AI provider), ms. */
+  providerMs: number | null
+}
+
+/** The latest answers' latencies, oldest first (Settings > Speed). */
+export function recentLatencies(limit = 30): AnswerLatency[] {
+  const rows: AnswerLatency[] = []
+  for (const [answerId, t] of byAnswer) {
+    if (t.first_token === undefined || t.answer_started === undefined) continue
+    const from =
+      t.question_final !== undefined && t.answer_started - t.question_final < 15_000
+        ? t.question_final
+        : t.answer_started
+    rows.push({
+      answerId,
+      totalMs: Math.round(t.first_token - from),
+      providerMs: Math.round(t.first_token - t.answer_started)
+    })
+  }
+  return rows.slice(-limit)
+}

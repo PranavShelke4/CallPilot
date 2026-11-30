@@ -21,6 +21,31 @@ reload on save; the main process and preload rebuild and Electron restarts when 
 (`--watch`), so the three never get out of step.
 Click **Settings** in the overlay to open the settings window.
 
+### Settings window
+
+A 980 x 680 window with a sidebar of sections and a search box (Ctrl+F). Searching filters the
+settings of every section and highlights the matches. Every setting has a one-line description,
+saves as soon as you change it (a small "Saved" toast confirms), and nothing opens a dialog:
+destructive actions (Delete all data, Reset settings) confirm in place.
+
+| Section | What's there |
+| --- | --- |
+| Account | Sign-in, plan, credits, or your own keys |
+| General | Launch at startup, app language, version, screenshot region |
+| Appearance | Theme, text size, opacity, width preset, and a live overlay preview |
+| Shortcuts | Shortcut table with a key recorder, conflict warnings, reset to defaults |
+| Audio | Devices, live Them / Me meters, a 10 s test record with playback |
+| Transcription | Provider, language, vocabulary, turn sensitivity (pause 1,400 to 400 ms) |
+| AI & Answers | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, max length, coding mode, a sample answer |
+| Speed | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts |
+| Providers & Keys | Masked keys, Test (health and round-trip ms) |
+| Profiles & Voice | Voice profile (from 👍 / 👎), preferred and banned phrases, documents |
+| Playbooks | Quick actions under the answer panel |
+| Privacy | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data |
+| Stealth | Stealth mode, lock during sessions, the capture self-test |
+| Advanced | Logs folder, export settings (JSON to Downloads, no keys), reset settings |
+| About | Version and build |
+
 If `npm install` finishes but `node_modules/electron/dist` is missing, Electron's binary
 download did not run. Fix it with:
 
@@ -245,7 +270,7 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
   builds show it as a black box, and the overlay and Settings say so.
 - **Stealth lock:** while CallPilot is listening, stealth stays on even if the setting is off.
   It can't be turned off (from Settings or the tray) until you turn on "Allow turning stealth
-  off during a session" in Settings > General.
+  off during a session" in Settings > Stealth.
 - **Position:** first launch places it top-centre of the primary display, 24px from the top.
   After that, position and size are remembered per monitor in `window-state.json`
   (userData folder) and clamped back on-screen if the layout changed.
@@ -318,7 +343,7 @@ transcript can label speakers: **Them** (`system`, what plays through your speak
 
 While listening, speech (silence already removed by the voice gate) is transcribed live and shown
 in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the selected provider
-(Settings → API keys).
+(Settings → Providers & Keys).
 
 - **Providers** (Settings → Transcription, switchable while listening, no restart): Deepgram
   (`nova-3`), AssemblyAI (Universal streaming v3), Speechmatics (realtime) and OpenAI realtime
@@ -353,7 +378,7 @@ process only.
 
 - **Models live in one file:** `src/shared/llmModels.ts` (default, vision fallback, and which
   models accept temperature / images). Checked against each provider's docs; update it when
-  providers release or retire models. Settings → Answers picks the provider and model, and can
+  providers release or retire models. Settings → AI & Answers picks the provider and model, and can
   list every model the provider's API offers to your key.
 - Every provider implements `LlmProvider` (`stream`, `listModels`, `supportsVision`).
   `service.ts` (`LlmService`) adds, uniformly:
@@ -373,7 +398,7 @@ process only.
 
 Settings → **Account** chooses how CallPilot connects:
 
-- **Use my own API keys** (default): your keys from Settings → API keys, straight to the providers.
+- **Use my own API keys** (default): your keys from Settings → Providers & Keys, straight to the providers.
 - **Use CallPilot cloud (account):** set the server URL (the backend in [`/server`](server/README.md)),
   then **Sign in**: the browser opens the server's sign-in page (email code or Google) and hands
   back to the app with `callpilot://auth?token=<one-time code>` (registered with

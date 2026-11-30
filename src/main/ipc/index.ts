@@ -100,6 +100,15 @@ import {
 } from '../rag'
 import { currentSession, sessionInfo } from '../sessions'
 import { registerHandler } from './registry'
+import {
+  deleteAllData,
+  exportSettings,
+  latencyDiagnostics,
+  openLogsFolder,
+  recordAudioTest,
+  resetSettings,
+  voiceProfileSummary
+} from '../settingsTools'
 import { analyzeJobDescription, importJobPage } from '../jd'
 import { prepStatus, startPrep } from '../prep'
 import { sendEvent } from './events'
@@ -182,7 +191,11 @@ export function registerIpcHandlers(): void {
 
   registerHandler(ch.KeysDelete, ({ provider }) => deleteKey(provider))
 
-  registerHandler(ch.KeysTest, ({ provider }) => testKey(provider))
+  registerHandler(ch.KeysTest, async ({ provider }) => {
+    const started = Date.now()
+    const result = await testKey(provider)
+    return { ...result, latencyMs: Date.now() - started }
+  })
 
   registerHandler(ch.OverlayHide, () => {
     hideOverlay()
@@ -369,6 +382,25 @@ export function registerIpcHandlers(): void {
     await setDefaultResume(id)
     resumesChanged(undefined)
   })
+
+  registerHandler(ch.DiagnosticsLatency, () => latencyDiagnostics())
+
+  registerHandler(ch.VoiceProfile, () => voiceProfileSummary())
+
+  registerHandler(ch.AudioTestRecord, ({ source, seconds }) => recordAudioTest(source, seconds))
+
+  registerHandler(ch.PrivacyDeleteAll, async () => {
+    const result = await deleteAllData()
+    notifyHomeChanged()
+    resumesChanged(undefined)
+    return result
+  })
+
+  registerHandler(ch.SettingsExport, () => exportSettings())
+
+  registerHandler(ch.SettingsReset, () => resetSettings())
+
+  registerHandler(ch.AppOpenLogs, () => openLogsFolder())
 
   registerHandler(ch.HomeCompanies, () => listCompanies())
 

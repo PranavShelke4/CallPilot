@@ -7,6 +7,7 @@ import {
   type KeyTestResult
 } from '@shared/keys'
 import { bridge } from '../lib/bridge'
+import { notifySaved } from './saved'
 
 function message(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
@@ -14,11 +15,11 @@ function message(error: unknown): string {
 }
 
 function StatusDot({ test, testing }: { test: KeyTestResult | null; testing: boolean }) {
-  if (testing) return <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-neutral-400" />
-  if (!test) return <span className="h-2.5 w-2.5 rounded-full bg-neutral-300" title="Not tested" />
+  if (testing) return <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-subtle" />
+  if (!test) return <span className="h-2.5 w-2.5 rounded-full bg-keycap" title="Not tested" />
   return (
     <span
-      className={`h-2.5 w-2.5 rounded-full ${test.ok ? 'bg-emerald-500' : 'bg-red-500'}`}
+      className={`h-2.5 w-2.5 rounded-full ${test.ok ? 'bg-success' : 'bg-danger'}`}
       title={test.ok ? 'Key works' : 'Key failed'}
     />
   )
@@ -68,6 +69,7 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
       setDraft('')
       setEditing(false)
       setTest(null)
+      notifySaved()
     } catch (e) {
       setError(message(e))
       setBusy(null)
@@ -84,6 +86,7 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
       setStatus(await bridge().invoke('keys:delete', { provider }))
       setTest(null)
       setConfirmDelete(false)
+      notifySaved('Removed')
     } catch (e) {
       setError(message(e))
     } finally {
@@ -100,17 +103,24 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-sm">
             <span className="font-medium">{info.label}</span>
-            <span className="text-xs text-neutral-400">{info.purpose}</span>
+            <span className="text-xs text-subtle">{info.purpose}</span>
           </div>
           {hasKey && !editing && (
             <div className="mt-1 flex items-center gap-2 text-xs">
               <StatusDot test={test} testing={busy === 'test'} />
-              <code className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-neutral-700">
+              <code className="rounded bg-hover px-1.5 py-0.5 font-mono text-fg">
                 {status?.masked}
               </code>
-              {test && (
-                <span className={test.ok ? 'text-emerald-700' : 'text-red-700'}>
-                  {test.message}
+              <span className={test ? (test.ok ? 'text-success' : 'text-danger') : 'text-subtle'}>
+                {busy === 'test'
+                  ? 'Testing…'
+                  : test
+                    ? `${test.ok ? 'Healthy' : 'Failing'}: ${test.message}`
+                    : 'Not tested'}
+              </span>
+              {test?.latencyMs !== undefined && (
+                <span className="text-subtle tabular-nums" title="Round trip of the test request">
+                  {test.latencyMs.toLocaleString()} ms
                 </span>
               )}
             </div>
@@ -123,7 +133,7 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
               type="button"
               disabled={busy !== null}
               onClick={() => void runTest()}
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50"
+              className="rounded-md border border-glass-border px-2.5 py-1 text-xs font-medium hover:bg-hover disabled:opacity-50"
             >
               {busy === 'test' ? 'Testing…' : 'Test'}
             </button>
@@ -134,7 +144,7 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
                 setEditing(true)
                 setConfirmDelete(false)
               }}
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs hover:bg-neutral-100 disabled:opacity-50"
+              className="rounded-md border border-glass-border px-2.5 py-1 text-xs hover:bg-hover disabled:opacity-50"
             >
               Replace
             </button>
@@ -144,7 +154,7 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
                 disabled={busy !== null}
                 onClick={() => void remove()}
                 onBlur={() => setConfirmDelete(false)}
-                className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                className="rounded-md bg-danger px-2.5 py-1 text-xs font-medium text-white hover:bg-danger-hover disabled:opacity-50"
               >
                 Confirm remove
               </button>
@@ -153,7 +163,7 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
                 type="button"
                 disabled={busy !== null}
                 onClick={() => setConfirmDelete(true)}
-                className="rounded-md px-2.5 py-1 text-xs text-neutral-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                className="rounded-md px-2.5 py-1 text-xs text-muted hover:bg-danger/10 hover:text-danger disabled:opacity-50"
               >
                 Remove
               </button>
@@ -172,12 +182,12 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
             aria-label={`${info.label} API key`}
             autoComplete="off"
             spellCheck={false}
-            className="min-w-0 flex-1 rounded-md border border-neutral-300 px-2.5 py-1.5 font-mono text-xs focus:border-neutral-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-glass-border px-2.5 py-1.5 font-mono text-xs focus:border-subtle focus:outline-none"
           />
           <button
             type="submit"
             disabled={busy !== null || draft.trim() === ''}
-            className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50"
+            className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent disabled:opacity-50"
           >
             {busy === 'save' ? 'Saving…' : 'Save'}
           </button>
@@ -189,7 +199,7 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
                 setDraft('')
                 setError(null)
               }}
-              className="rounded-md px-2 py-1.5 text-xs text-neutral-500 hover:bg-neutral-100"
+              className="rounded-md px-2 py-1.5 text-xs text-muted hover:bg-hover"
             >
               Cancel
             </button>
@@ -197,25 +207,25 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
         </form>
       )}
       {showForm && (
-        <p className="mt-1 text-[11px] text-neutral-400">
+        <p className="mt-1 text-[11px] text-subtle">
           Get a key at <span className="font-mono">{info.consoleUrl.replace('https://', '')}</span>
         </p>
       )}
-      {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-1.5 text-xs text-danger">{error}</p>}
     </li>
   )
 }
 
 export function ApiKeysSection() {
   return (
-    <section className="max-w-2xl rounded-xl border border-neutral-200 bg-white p-5">
-      <h2 className="text-sm font-semibold text-neutral-700">API keys</h2>
-      <p className="mt-1 text-xs text-neutral-500">
+    <section className="rounded-card border border-glass-border bg-surface p-5">
+      <h2 className="text-sm font-semibold text-fg">API keys</h2>
+      <p className="mt-1 text-xs text-muted">
         Keys are encrypted with Windows (DPAPI) and stored only on this computer, readable only by
         your Windows account. CallPilot never shows a saved key again. Test sends one free request
         to the provider.
       </p>
-      <ul className="mt-2 divide-y divide-neutral-100">
+      <ul className="mt-2 divide-y divide-glass-border">
         {KEY_PROVIDERS.map((provider) => (
           <ProviderKey key={provider} provider={provider} />
         ))}

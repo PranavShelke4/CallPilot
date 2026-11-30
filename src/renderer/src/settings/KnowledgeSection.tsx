@@ -16,7 +16,7 @@ function message(error: unknown): string {
 
 const ACCEPT = '.pdf,.docx,.txt,.md,.markdown'
 const button =
-  'rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50'
+  'rounded-md border border-glass-border px-2.5 py-1 text-xs font-medium hover:bg-hover disabled:opacity-50'
 
 async function fromFile(file: File): Promise<DocumentInput> {
   return { name: file.name, data: new Uint8Array(await file.arrayBuffer()) }
@@ -65,13 +65,13 @@ function DocumentPicker({
       {pasting && (
         <div className="mt-2 flex flex-col gap-1.5">
           <input
-            className="rounded-md border border-neutral-300 px-2 py-1 text-sm"
+            className="rounded-md border border-glass-border px-2 py-1 text-sm"
             placeholder="Name"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <textarea
-            className="rounded-md border border-neutral-300 px-2 py-1 text-xs"
+            className="rounded-md border border-glass-border px-2 py-1 text-xs"
             rows={5}
             placeholder="Paste the text here"
             value={text}
@@ -136,29 +136,27 @@ export function KnowledgeSection({
   const sessionDocs = info?.documents.filter((d) => d.scope === 'session') ?? []
 
   return (
-    <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
-      <h2 className="text-sm font-semibold text-neutral-700">Documents and profile</h2>
-      <p className="mt-1 text-xs text-neutral-500">
+    <section className="rounded-card border border-glass-border bg-surface p-5">
+      <h2 className="text-sm font-semibold text-fg">Documents and profile</h2>
+      <p className="mt-1 text-xs text-muted">
         Your profile is in every answer. Documents are searched on each question: the 4 most
         relevant passages are added.
       </p>
-      {info?.problem && <p className="mt-2 text-xs text-amber-700">{info.problem}</p>}
+      {info?.problem && <p className="mt-2 text-xs text-warning">{info.problem}</p>}
 
       <h3 className="mt-4 text-sm font-medium">My profile / resume</h3>
       {info?.profile ? (
-        <div className="mt-1 rounded-md bg-neutral-50 p-2 text-xs">
+        <div className="mt-1 rounded-md bg-glass p-2 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{info.profile.name}</span>
-            <span className="text-neutral-500">
+            <span className="text-muted">
               ~{info.profile.tokens} tokens{info.profile.summarized ? ' (summarised)' : ''}
             </span>
           </div>
-          <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-neutral-600">
-            {info.profile.preview}
-          </p>
+          <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-muted">{info.profile.preview}</p>
           <button
             type="button"
-            className="mt-1 text-neutral-400 hover:text-red-600"
+            className="mt-1 text-subtle hover:text-danger"
             disabled={!!busy}
             onClick={() => void run('profile', () => bridge().invoke('docs:clearProfile'))}
           >
@@ -166,7 +164,7 @@ export function KnowledgeSection({
           </button>
         </div>
       ) : (
-        <p className="mt-1 text-xs text-neutral-500">
+        <p className="mt-1 text-xs text-muted">
           None yet. Long resumes are summarised to 1,500 tokens.
         </p>
       )}
@@ -179,15 +177,15 @@ export function KnowledgeSection({
       />
 
       <h3 className="mt-5 text-sm font-medium">Documents for every session</h3>
-      <ul className="mt-1 divide-y divide-neutral-100 text-xs">
+      <ul className="mt-1 divide-y divide-glass-border text-xs">
         {globalDocs.map((d) => (
           <li key={d.id} className="flex items-center justify-between gap-2 py-1.5">
             <span className="truncate">{d.name}</span>
-            <span className="flex shrink-0 items-center gap-3 text-neutral-500">
+            <span className="flex shrink-0 items-center gap-3 text-muted">
               {d.chunks ? `${d.chunks} passages` : 'not indexed'}
               <button
                 type="button"
-                className="text-neutral-400 hover:text-red-600"
+                className="text-subtle hover:text-danger"
                 disabled={!!busy}
                 onClick={() => void run(d.id, () => bridge().invoke('docs:delete', { id: d.id }))}
               >
@@ -196,7 +194,7 @@ export function KnowledgeSection({
             </span>
           </li>
         ))}
-        {globalDocs.length === 0 && <li className="py-1.5 text-neutral-500">None yet.</li>}
+        {globalDocs.length === 0 && <li className="py-1.5 text-muted">None yet.</li>}
       </ul>
       <DocumentPicker
         label={busy === 'add' ? 'Indexing…' : 'Add document'}
@@ -204,7 +202,7 @@ export function KnowledgeSection({
         onPick={(input) => void run('add', () => bridge().invoke('docs:add', input))}
       />
       {sessionDocs.length > 0 && (
-        <p className="mt-3 text-xs text-neutral-500">
+        <p className="mt-3 text-xs text-muted">
           This session: {sessionDocs.map((d) => `${d.name} (${d.chunks} passages)`).join(', ')}
         </p>
       )}
@@ -213,7 +211,7 @@ export function KnowledgeSection({
         <span className="font-medium">Search with</span>
         <span className="flex gap-2">
           <select
-            className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs"
+            className="rounded-md border border-glass-border bg-surface px-2 py-1 text-xs"
             value={provider}
             disabled={!settings}
             onChange={(e) =>
@@ -230,7 +228,7 @@ export function KnowledgeSection({
             ))}
           </select>
           <select
-            className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs"
+            className="rounded-md border border-glass-border bg-surface px-2 py-1 text-xs"
             value={model}
             disabled={!settings}
             onChange={(e) =>
@@ -248,10 +246,10 @@ export function KnowledgeSection({
           </select>
         </span>
       </div>
-      <p className="mt-1 text-right text-[11px] text-neutral-400">
+      <p className="mt-1 text-right text-[11px] text-subtle">
         Changing the model re-indexes your documents.
       </p>
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
     </section>
   )
 }

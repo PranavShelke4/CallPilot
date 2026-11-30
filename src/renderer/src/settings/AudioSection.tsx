@@ -75,13 +75,13 @@ export function AudioSection({
   }
 
   return (
-    <section className="max-w-lg rounded-xl border border-neutral-200 bg-white p-5">
-      <h2 className="text-sm font-semibold text-neutral-700">Audio</h2>
+    <section className="rounded-card border border-glass-border bg-surface p-5">
+      <h2 className="text-sm font-semibold text-fg">Audio</h2>
 
       <div className="mt-3 flex items-start justify-between gap-6">
         <label htmlFor="capture-mic" className="text-sm">
           <span className="font-medium">Capture my mic</span>
-          <span className="mt-0.5 block text-neutral-500">
+          <span className="mt-0.5 block text-muted">
             Transcribe what you say as &ldquo;Me&rdquo;, separately from the meeting audio
             (&ldquo;Them&rdquo;). Use headphones, or the meeting audio from your speakers can be
             picked up by the mic too.
@@ -104,7 +104,7 @@ export function AudioSection({
           value={selected}
           disabled={!settings || !settings.captureMic}
           onChange={(e) => void update({ micDeviceId: e.target.value || null })}
-          className="max-w-64 min-w-0 flex-1 truncate rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm disabled:opacity-50"
+          className="max-w-64 min-w-0 flex-1 truncate rounded-md border border-glass-border bg-surface px-2 py-1 text-sm disabled:opacity-50"
         >
           <option value="">Windows default</option>
           {mics.map((m) => (
@@ -118,11 +118,11 @@ export function AudioSection({
         </select>
       </div>
 
-      <div className="mt-5 border-t border-neutral-100 pt-4">
+      <div className="mt-5 border-t border-glass-border pt-4">
         <div className="flex items-start justify-between gap-6">
           <label htmlFor="audio-debug" className="text-sm">
             <span className="font-medium">Keep the last 30 s of audio (debugging)</span>
-            <span className="mt-0.5 block text-neutral-500">
+            <span className="mt-0.5 block text-muted">
               Holds the most recent 30 seconds of each stream in memory so you can save them to WAV
               files in the logs folder. Nothing is written unless you save.
             </span>
@@ -143,12 +143,12 @@ export function AudioSection({
               type="button"
               disabled={saving}
               onClick={() => void save()}
-              className="rounded-md border border-neutral-300 px-3 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50"
+              className="rounded-md border border-glass-border px-3 py-1 text-xs font-medium hover:bg-hover disabled:opacity-50"
             >
               {saving ? 'Saving…' : 'Save last 30 s'}
             </button>
             {saved && (
-              <ul className="mt-2 space-y-0.5 text-xs text-neutral-600">
+              <ul className="mt-2 space-y-0.5 text-xs text-muted">
                 {saved.files.length === 0 && <li>Nothing captured yet. Start listening first.</li>}
                 {saved.files.map((f) => (
                   <li key={f.path} className="truncate font-mono" title={f.path}>
@@ -157,7 +157,7 @@ export function AudioSection({
                 ))}
               </ul>
             )}
-            {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+            {error && <p className="mt-2 text-xs text-danger">{error}</p>}
           </div>
         )}
       </div>

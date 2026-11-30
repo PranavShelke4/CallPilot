@@ -255,6 +255,29 @@ describe('LlmService', () => {
       })
     })
 
+    it('runs on the fast lane when one is set, and on the answer provider for a given model', async () => {
+      const used: string[] = []
+      const { provider, calls } = fakeProvider(async function* () {
+        yield 'ok'
+      })
+      const svc = new LlmService({
+        providerFor: (id) => {
+          used.push(id)
+          return provider
+        },
+        selection: () => ({ provider: 'anthropic', model: 'claude-opus-5-5' }),
+        fastSelection: () => ({ provider: 'openai', model: 'fast-lane-model' }),
+        sleep: async () => {},
+        random: () => 0.5
+      })
+      await svc.complete({ system: '', messages: REQ.messages, maxTokens: 5 })
+      expect(used[0]).toBe('openai')
+      expect(calls[0]?.model).toBe('fast-lane-model')
+      await svc.complete({ system: '', messages: REQ.messages, maxTokens: 5, model: 'claude-x' })
+      expect(used[1]).toBe('anthropic')
+      expect(calls[1]?.model).toBe('claude-x')
+    })
+
     it('does not cancel a running answer', async () => {
       const { provider, calls } = fakeProvider(async function* (_req, attempt) {
         if (attempt === 0) {
