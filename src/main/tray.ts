@@ -19,6 +19,7 @@ import { getSettings, updateSettings } from './settings'
 import { getShortcutsState } from './shortcuts'
 import {
   getOverlayWindow,
+  openHomeWindow,
   openSettingsWindow,
   sendToOverlay,
   toggleOverlayVisibility
@@ -77,6 +78,8 @@ function buildMenu(): Menu {
   const overlayVisible = getOverlayWindow()?.isVisible() ?? false
 
   return Menu.buildFromTemplate([
+    { label: 'Open CallPilot', click: () => openHomeWindow() },
+    { type: 'separator' },
     {
       label: overlayVisible ? 'Hide overlay' : 'Show overlay',
       ...hint('toggleOverlay'),

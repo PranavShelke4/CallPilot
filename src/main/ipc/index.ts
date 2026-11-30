@@ -37,6 +37,9 @@ import { getTranscriptSnapshot, runTranscriptionTest } from '../stt'
 import {
   getOverlayOpacity,
   hideOverlay,
+  openHomeWindow,
+  openReportWindow,
+  openWizardWindow,
   openSettingsWindow,
   setOverlayCollapsed,
   setOverlayOpacity,
@@ -56,7 +59,20 @@ import {
   removePendingAttachment
 } from '../attachments'
 import { openScreenshotFolder } from '../screenshot'
-import { endSessionWithNotes, getAppState, setListening, startNewSession } from '../appState'
+import {
+  endSessionWithNotes,
+  getAppState,
+  notifyHomeChanged,
+  setListening,
+  startNewSession,
+  startPlannedSession
+} from '../appState'
+import {
+  createPlannedSession,
+  getPlannedInput,
+  listHomeSessions,
+  updatePlannedSession
+} from '../sessions/home'
 import { cloud } from '../cloud'
 import { saveMarkdownFile, savePdfFile } from '../sessions/export'
 import { deleteSession, getSessionDetail, listSessions } from '../sessions/history'
@@ -304,6 +320,37 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.OverlaySetOpacity, ({ opacity }) => setOverlayOpacity(opacity))
 
   registerHandler(ch.ListeningGet, () => getAppState().listening)
+
+  registerHandler(ch.HomeSessions, () => listHomeSessions())
+
+  registerHandler(ch.HomeCreateSession, async (input) => {
+    const id = await createPlannedSession(input)
+    notifyHomeChanged()
+    return { id }
+  })
+
+  registerHandler(ch.HomeStartSession, async ({ id }) => {
+    await startPlannedSession(id)
+  })
+
+  registerHandler(ch.HomeUpdateSession, async ({ id, input }) => {
+    await updatePlannedSession(id, input)
+    notifyHomeChanged()
+  })
+
+  registerHandler(ch.HomeGetSession, ({ id }) => getPlannedInput(id))
+
+  registerHandler(ch.WindowOpenHome, () => {
+    openHomeWindow()
+  })
+
+  registerHandler(ch.WindowOpenWizard, ({ sessionId }) => {
+    openWizardWindow(sessionId)
+  })
+
+  registerHandler(ch.WindowOpenReport, ({ sessionId }) => {
+    openReportWindow(sessionId)
+  })
 
   registerHandler(ch.DevMockTranscript, ({ on }) => setMockTranscript(on))
 

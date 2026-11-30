@@ -39,6 +39,7 @@ import type { AccountResponse, CheckoutBody, CloudState, HeartbeatResponse } fro
 import type { LlmModelList, LlmProviderId, LlmUsageEntry } from './llmModels'
 import type { AnswerEntry, DetectedQuestion, RegenerateAdjust } from './assist'
 import type { RendererStream, StreamName } from './streams'
+import type { HomeSession, PlannedSessionInput } from './home'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -116,6 +117,14 @@ export const IpcChannels = {
     OverlaySetOpacity: 'overlay:setOpacity',
     ScreenshotCapture: 'screenshot:capture',
     ListeningGet: 'listening:get',
+    HomeSessions: 'home:sessions',
+    HomeCreateSession: 'home:createSession',
+    HomeStartSession: 'home:startSession',
+    HomeUpdateSession: 'home:updateSession',
+    HomeGetSession: 'home:getSession',
+    WindowOpenHome: 'window:openHome',
+    WindowOpenWizard: 'window:openWizard',
+    WindowOpenReport: 'window:openReport',
     ListeningSet: 'listening:set',
     DevMockTranscript: 'dev:mockTranscript',
     DevMockTranscriptGet: 'dev:mockTranscriptGet',
@@ -134,6 +143,7 @@ export const IpcChannels = {
     AudioMicStateChanged: 'audio:micStateChanged',
     AudioSourcesChanged: 'audio:sourcesChanged',
     ListeningChanged: 'listening:changed',
+    HomeChanged: 'home:changed',
     SettingsChanged: 'settings:changed',
     OverlayStatusChanged: 'overlay:statusChanged',
     OverlayClickThroughChanged: 'overlay:clickThroughChanged',
@@ -292,6 +302,18 @@ export interface IpcInvokeMap {
   /** Same as the Screenshot shortcut: capture (region or screen) and ask about it. */
   'screenshot:capture': { request: void; response: void }
   'listening:get': { request: void; response: boolean }
+  /** Home > Sessions: ready, live and recent past sessions; null = no database configured. */
+  'home:sessions': { request: void; response: HomeSession[] | null }
+  /** Saves a planned session ("Ready to start"). */
+  'home:createSession': { request: PlannedSessionInput; response: { id: string } }
+  /** Starts a planned session: it becomes the current one and listening starts. */
+  'home:startSession': { request: { id: string }; response: void }
+  /** Edits a planned session (wizard). */
+  'home:updateSession': { request: { id: string; input: PlannedSessionInput }; response: void }
+  'home:getSession': { request: { id: string }; response: PlannedSessionInput | null }
+  'window:openHome': { request: void; response: void }
+  'window:openWizard': { request: { sessionId?: string | undefined }; response: void }
+  'window:openReport': { request: { sessionId: string }; response: void }
   /** Dev only: start / stop the mock conversation (fails in packaged builds). */
   'dev:mockTranscript': { request: { on: boolean }; response: boolean }
   'dev:mockTranscriptGet': { request: void; response: boolean }
@@ -324,6 +346,8 @@ export interface IpcEventMap {
   'audio:sourcesChanged': AudioSourceStates
   /** Main -> windows: listening started, paused or stopped. */
   'listening:changed': { listening: boolean }
+  /** Main -> windows: a session was planned, started or ended (Home refreshes). */
+  'home:changed': Record<string, never>
   /** Sent to every window after settings change. */
   'settings:changed': AppSettings
   /** Sent to the overlay when the assistant's status changes. */

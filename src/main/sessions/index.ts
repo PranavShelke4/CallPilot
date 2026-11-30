@@ -131,6 +131,14 @@ export function beginSession(
   return current
 }
 
+/**
+ * Continues a session that's already in the database (a planned one from Home): the record
+ * exists, so later writes update it instead of creating one.
+ */
+export function adoptSavedSession(id: string): void {
+  savedIds.add(id)
+}
+
 /** Writes the session record (and its documents) if it isn't saved yet. */
 async function ensureSaved(session: CurrentSession): Promise<boolean> {
   if (savedIds.has(session.id)) return true
@@ -148,6 +156,19 @@ async function ensureSaved(session: CurrentSession): Promise<boolean> {
           company: session.company,
           role: session.role,
           created_at: new Date(session.startedAt),
+          // Schema v2 (Home): a session saved this way is running now.
+          type: session.mode === 'interview' ? 'interview' : 'regular',
+          status: 'live',
+          round: '',
+          company_domain: '',
+          interviewer: null,
+          resume_id: null,
+          jd_text: '',
+          jd: null,
+          instructions: '',
+          style: null,
+          scheduled_at: null,
+          started_at: new Date(session.startedAt),
           ended_at: null,
           duration_s: null,
           cost_usd: null
@@ -266,6 +287,7 @@ export async function endCurrentSession(): Promise<void> {
       { _id: session.id as never },
       {
         $set: {
+          status: 'ended',
           ended_at: new Date(endedAt),
           duration_s: Math.round((endedAt - session.startedAt) / 1000)
         }

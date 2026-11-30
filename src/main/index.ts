@@ -18,7 +18,7 @@ import { currentSession, endCurrentSession } from './sessions'
 import { deleteSessionsOlderThan } from './sessions/history'
 import { initShortcuts } from './shortcuts'
 import { installDisplayMediaHandler } from './displayMedia'
-import { createOverlayWindow, showOverlay } from './windows'
+import { createOverlayWindow, openHomeWindow } from './windows'
 import { installPerfHooks } from './perf'
 
 initLogger()
@@ -40,8 +40,8 @@ if (!app.requestSingleInstanceLock()) {
       void handleDeepLink(link)
       return
     }
-    logger.info('Second launch: showing the existing overlay')
-    showOverlay()
+    logger.info('Second launch: opening Home')
+    openHomeWindow()
   })
   // macOS delivers them as an event.
   app.on('open-url', (event, url) => {
@@ -61,6 +61,8 @@ if (!app.requestSingleInstanceLock()) {
     installDisplayMediaHandler()
     registerIpcHandlers()
     createOverlayWindow({ startHidden: launchedAtStartup() })
+    // Home is the app's main window (not when launched at sign-in, or by the test harnesses).
+    if (!launchedAtStartup() && process.env['CALLPILOT_PERF'] !== '1') openHomeWindow()
     initShortcuts()
     createTray()
     initSession()

@@ -21,7 +21,14 @@ import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } f
 import { resetLlmSession } from './llm'
 import type { ParsedDocument } from './documents/parse'
 import { createLogger } from './logger'
-import { beginSession, currentSession, endCurrentSession, sessionInfo } from './sessions'
+import {
+  adoptSavedSession,
+  beginSession,
+  currentSession,
+  endCurrentSession,
+  sessionInfo
+} from './sessions'
+import { getPlannedSession, markSessionLive } from './sessions/home'
 import { getSettings, updateSettings } from './settings'
 import {
   getSessionTranscript,
@@ -30,7 +37,13 @@ import {
   startTranscription,
   stopTranscription
 } from './stt'
-import { hideOverlay, sendToOverlay, setOverlayStatus, setSessionLive } from './windows'
+import {
+  hideOverlay,
+  sendToOverlay,
+  setOverlayStatus,
+  setSessionLive,
+  showOverlay
+} from './windows'
 
 const log = createLogger('state')
 
@@ -190,6 +203,47 @@ export function startNewSession(
   return info
 }
 
+/** Tells every window the session list changed (Home refreshes). */
+export function notifyHomeChanged(): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    sendEvent(win.webContents, IpcChannels.events.HomeChanged, {})
+  }
+}
+
+/**
+ * Starts a planned session from Home: it becomes the current session (its record already
+ * exists, so it is updated rather than re-created), the overlay shows and listening starts.
+ */
+export async function startPlannedSession(id: string): Promise<SessionInfo> {
+  const row = await getPlannedSession(id)
+  if (!row) throw new Error('That session no longer exists.')
+  if (row['status'] === 'ended') throw new Error('That session has already ended.')
+  setListening(false)
+  await endCurrentSession().catch(() => {})
+  const str = (k: string) => String(row[k] ?? '')
+  state.sessionId = id
+  adoptSavedSession(id)
+  beginSession(id, sessionDefaults(), {
+    title: str('title'),
+    mode: row['type'] === 'regular' ? 'general' : 'interview',
+    company: str('company'),
+    role: str('role'),
+    language: str('language') || getSettings().transcriptionLanguage,
+    model: str('model')
+  })
+  resetTranscript(id)
+  resetAnswers()
+  resetLlmSession()
+  await markSessionLive(id, new Date())
+  const info = sessionInfo()
+  sendToOverlay(IpcChannels.events.SessionStarted, info)
+  showOverlay()
+  setListening(true)
+  notifyHomeChanged()
+  log.info('Planned session started')
+  return info
+}
+
 /**
  * Ends the session: a fresh session starts right away, and AI notes for the ended one are
  * written (summary, questions, answers, action items, follow-up email) and saved.
@@ -207,6 +261,7 @@ export async function endSessionWithNotes(): Promise<SessionEndResult> {
   setAppStatus('idle')
   sendToOverlay(IpcChannels.events.SessionStarted, sessionInfo())
   sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Session ended' })
+  notifyHomeChanged()
   log.info('Session ended')
   if (!transcript && answers.length === 0) {
     return { id: ended.id, notes: null, saved: false, problem: 'Nothing was said in that session.' }

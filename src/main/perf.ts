@@ -17,6 +17,7 @@ import {
 } from './windows'
 import { setListening } from './appState'
 import { latencySummary } from './latency'
+import { dropTestDatabase } from './db/mongo'
 import { prepareAudioWorker } from './audio'
 import { ipcStats } from './ipc/stats'
 import { createLogger } from './logger'
@@ -149,6 +150,8 @@ export function installPerfHooks(): void {
       width: (w: number) => setOverlayWidth(w),
       snapUnderWebcam: () => snapUnderWebcam()
     },
+    /** Drops the test database (CALLPILOT_DB_NAME, never the real one). */
+    dropTestDatabase: () => dropTestDatabase(),
     /** A normal quit (saves the overlay's bounds). */
     quit: () => app.quit(),
     cores

@@ -24,3 +24,4 @@ export {
   toggleOverlayVisibility
 } from './overlay'
 export { openSettingsWindow } from './settingsWindow'
+export { openHomeWindow, openReportWindow, openWizardWindow } from './appWindows'

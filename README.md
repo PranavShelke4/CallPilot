@@ -388,7 +388,38 @@ Settings → **Account** chooses how CallPilot connects:
   credit left the overlay warns and offers **Extend (1 credit)** and **Auto-extend**; when the time
   is used up, listening stops.
 
+## Home window
+
+CallPilot opens **Home**, a normal 1200×780 window, at launch. You can also open it from the
+tray ("Open CallPilot") or by launching CallPilot again.
+
+- **Sidebar:** Sessions, Resumes, Prep packs, Practice and Settings. Resumes, Prep packs and
+  Practice are placeholders for now.
+- **Sessions:**
+  - Tabs All / Interview / Regular / Mock, and a search over company, role and round.
+  - An **Active / Ready to start** section (live first, then by scheduled time) and a **Past
+    sessions** section (newest first).
+  - Rows show the company logo (a favicon looked up from the company's website; a coloured
+    letter if there's none), company and role, type, date, duration, and a status pill:
+    Ready to start (green), Live, Ended (grey).
+- **Actions:**
+  - **New session** opens the wizard. For now it's a single page: type, company, website,
+    role, round, time, job description and instructions.
+  - A ready session offers **Start** (it becomes the current session, the overlay shows and
+    listening starts) and **Edit**.
+  - An ended session opens its **Report** (notes, answers, transcript, Markdown export).
+- **Privacy:** logos are fetched from Google's favicon service with just the company's domain.
+  No other data is sent.
+
 ## Sessions and history (MongoDB)
+
+Schema v2 (a migration in `src/main/db/mongo.ts`) adds the following. Earlier sessions are marked
+`ended`.
+
+- **Session fields:** `type` (interview / regular / mock), `status` (ready / live / ended), `round`,
+  `company_domain`, `interviewer`, `resume_id`, `jd_text`, `jd`, `instructions`, `style`,
+  `scheduled_at` and `started_at`.
+- **New collections:** `resumes` and `prep_items`.
 
 Session history is saved to MongoDB (Atlas or a local server). Add the connection string under
 **Settings → API keys → MongoDB**: it's stored encrypted like the API keys and never reaches a

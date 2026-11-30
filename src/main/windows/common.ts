@@ -41,6 +41,11 @@ export function pageOf(url: string | undefined): PageName | null {
   return (match?.[1] as PageName | undefined) ?? null
 }
 
-export function loadPage(win: BrowserWindow, page: PageName): void {
-  void win.loadURL(pageUrl(page))
+export function loadPage(
+  win: BrowserWindow,
+  page: PageName,
+  query: Record<string, string> = {}
+): void {
+  const search = new URLSearchParams(query).toString()
+  void win.loadURL(search ? `${pageUrl(page)}?${search}` : pageUrl(page))
 }

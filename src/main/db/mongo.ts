@@ -47,6 +47,43 @@ export const MIGRATIONS: Migration[] = [
       await db.collection('documents').createIndex({ session_id: 1 })
       await db.collection('chunks').createIndex({ document_id: 1 })
     }
+  },
+  {
+    version: 2,
+    description: 'planned sessions (type, status, schedule, JD), resumes, prep items',
+    async up(db) {
+      const existing = new Set(
+        (await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name)
+      )
+      for (const name of ['resumes', 'prep_items']) {
+        if (!existing.has(name)) await db.createCollection(name)
+      }
+      // Sessions from before v2 already happened: they're "ended", interviews or regular.
+      const sessions = db.collection('sessions')
+      await sessions.updateMany({ status: { $exists: false } }, [
+        {
+          $set: {
+            status: 'ended',
+            type: { $cond: [{ $eq: ['$mode', 'interview'] }, 'interview', 'regular'] },
+            round: '',
+            company_domain: '',
+            interviewer: null,
+            resume_id: null,
+            jd_text: '',
+            jd: null,
+            instructions: '',
+            style: null,
+            scheduled_at: null,
+            started_at: '$created_at',
+            ended_at: { $ifNull: ['$ended_at', '$created_at'] }
+          }
+        }
+      ])
+      await sessions.createIndex({ status: 1, scheduled_at: 1 })
+      await sessions.createIndex({ type: 1, created_at: -1 })
+      await db.collection('resumes').createIndex({ last_used_at: -1 })
+      await db.collection('prep_items').createIndex({ session_id: 1, kind: 1 })
+    }
   }
 ]
 
@@ -158,4 +195,14 @@ export async function pingMongo(uri: string): Promise<{ ok: boolean; message: st
   } finally {
     await test.close().catch(() => {})
   }
+}
+
+/** Dev only (test harnesses): drops the database if it is a test one (never "callpilot"). */
+export async function dropTestDatabase(): Promise<boolean> {
+  const name = dbName()
+  if (app.isPackaged || name === 'callpilot') return false
+  const db = await getDb()
+  if (!db) return false
+  await db.dropDatabase()
+  return true
 }

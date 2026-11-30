@@ -16,6 +16,7 @@ import {
 import { ANSWER_FORMATS, ANSWER_LENGTHS, ANSWER_TONES, SESSION_MODES } from '@shared/answers'
 import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 import { STREAM_NAMES, type StreamName } from '@shared/streams'
+import { SESSION_TYPES } from '@shared/home'
 import { OVERLAY_FONT_SIZE, OVERLAY_OPACITY, TELEPROMPTER_WPM } from '@shared/tokens'
 
 /** A document as a file (bytes) or pasted text. */
@@ -72,6 +73,18 @@ export const audioChunkSchema = z.strictObject({
   rms: level,
   peak: level,
   timestamp: z.number()
+})
+
+const plannedSession = z.strictObject({
+  type: z.enum(SESSION_TYPES),
+  company: z.string().max(200),
+  role: z.string().max(200),
+  round: z.string().max(100).optional(),
+  companyDomain: z.string().max(200).optional(),
+  language: z.string().max(20).optional(),
+  scheduledAt: z.iso.datetime().nullable().optional(),
+  jdText: z.string().max(50_000).optional(),
+  instructions: z.string().max(5_000).optional()
 })
 
 export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>> } = {
@@ -282,6 +295,14 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'overlay:setOpacity': z.strictObject({ opacity: z.number().min(0).max(1) }),
   'screenshot:capture': z.undefined(),
   'listening:get': z.undefined(),
+  'home:sessions': z.undefined(),
+  'home:createSession': plannedSession,
+  'home:updateSession': z.strictObject({ id: z.string().min(1).max(100), input: plannedSession }),
+  'home:getSession': z.strictObject({ id: z.string().min(1).max(100) }),
+  'home:startSession': z.strictObject({ id: z.string().min(1).max(100) }),
+  'window:openHome': z.undefined(),
+  'window:openWizard': z.strictObject({ sessionId: z.string().min(1).max(100).optional() }),
+  'window:openReport': z.strictObject({ sessionId: z.string().min(1).max(100) }),
   'dev:mockTranscript': z.strictObject({ on: z.boolean() }),
   'dev:mockTranscriptGet': z.undefined(),
   'dev:mockAnswers': z.strictObject({ on: z.boolean() }),
