@@ -220,3 +220,27 @@ export async function markResumeUsed(id: string): Promise<void> {
     .collection('resumes')
     .updateOne({ _id: id as never }, { $set: { last_used_at: new Date() } })
 }
+
+/** A resume as profile text for the answer prompt (summary, skills, roles, education). */
+export function resumeProfileText(r: Resume): string {
+  const roles = r.roles
+    .map(
+      (x) =>
+        `- ${[x.title, x.company, x.dates].filter(Boolean).join(', ')}${x.highlights.length ? `: ${x.highlights.join('; ')}` : ''}`
+    )
+    .join('\n')
+  return (
+    [
+      r.name && `Name: ${r.name}`,
+      r.headline && `Headline: ${r.headline}`,
+      r.yearsExperience !== null && `Years of experience: ${r.yearsExperience}`,
+      r.summary && `Summary (in my words):\n${r.summary}`,
+      r.skills.length && `Skills: ${r.skills.join(', ')}`,
+      roles && `Experience:\n${roles}`,
+      r.projects.length && `Projects: ${r.projects.join('; ')}`,
+      r.education && `Education: ${r.education}`
+    ]
+      .filter(Boolean)
+      .join('\n\n') || r.parsedText.slice(0, 8000)
+  )
+}

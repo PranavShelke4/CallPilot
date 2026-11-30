@@ -57,7 +57,14 @@ export interface PromptInput {
   /** Coding mode: answer with the coding / system design structure. */
   coding?: { kind: CodingKind; language: CodingLanguage } | undefined
   /** From the New session form: who the conversation is with, and the role / context. */
-  session?: { company?: string | undefined; role?: string | undefined } | undefined
+  session?:
+    | {
+        company?: string | undefined
+        role?: string | undefined
+        /** Planned sessions: round, interviewers, the analysed job description or the deal. */
+        details?: string | undefined
+      }
+    | undefined
 }
 
 /** How an attachment is described in the prompt. Text files are included in full. */
@@ -352,14 +359,19 @@ function formatRule(input: PromptInput): string {
     : fallback
 }
 
+/** Planned-session details (round, JD analysis, deal) kept in the prompt at most. */
+const MAX_SESSION_DETAILS_CHARS = 6000
+
 /** "This session" details from the New session form, as reference material. */
 function sessionSection(input: PromptInput): string[] {
   const company = input.session?.company?.trim()
   const role = input.session?.role?.trim()
-  if (!company && !role) return []
+  const details = input.session?.details?.trim()
+  if (!company && !role && !details) return []
   const lines = [
     ...(company ? [`Company: ${neutralize(company)}`] : []),
-    ...(role ? [`Role / context:\n${neutralize(cut(role, MAX_ROLE_CHARS))}`] : [])
+    ...(role ? [`Role / context:\n${neutralize(cut(role, MAX_ROLE_CHARS))}`] : []),
+    ...(details ? [neutralize(cut(details, MAX_SESSION_DETAILS_CHARS))] : [])
   ]
   return [`This session:\n<session>\n${lines.join('\n')}\n</session>`]
 }

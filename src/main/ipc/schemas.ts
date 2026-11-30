@@ -18,6 +18,7 @@ import { SHORTCUT_ACTIONS, type ShortcutBindingsPatch } from '@shared/shortcuts'
 import { STREAM_NAMES, type StreamName } from '@shared/streams'
 import { SESSION_TYPES } from '@shared/home'
 import { MAX_RESUME_BYTES } from '@shared/resumes'
+import { DEPTHS, LANES, MAX_SESSION_INSTRUCTIONS } from '@shared/wizard'
 import { OVERLAY_FONT_SIZE, OVERLAY_OPACITY, TELEPROMPTER_WPM } from '@shared/tokens'
 
 /** A document as a file (bytes) or pasted text. */
@@ -76,6 +77,15 @@ export const audioChunkSchema = z.strictObject({
   timestamp: z.number()
 })
 
+const shortList = z.array(z.string().max(300)).max(40)
+const jdAnalysis = z.strictObject({
+  mustHave: shortList,
+  niceToHave: shortList,
+  responsibilities: shortList,
+  seniority: z.string().max(100),
+  keywords: shortList
+})
+
 const plannedSession = z.strictObject({
   type: z.enum(SESSION_TYPES),
   company: z.string().max(200),
@@ -86,7 +96,34 @@ const plannedSession = z.strictObject({
   scheduledAt: z.iso.datetime().nullable().optional(),
   jdText: z.string().max(50_000).optional(),
   instructions: z.string().max(5_000).optional(),
-  resumeId: z.string().max(100).nullable().optional()
+  resumeId: z.string().max(100).nullable().optional(),
+  interviewers: z
+    .array(z.strictObject({ name: z.string().max(200), linkedin: z.string().max(500) }))
+    .max(10)
+    .optional(),
+  jd: jdAnalysis.nullable().optional(),
+  deal: z
+    .strictObject({
+      prospectCompany: z.string().max(200),
+      contact: z.string().max(300),
+      painPoints: shortList,
+      offer: z.string().max(5_000),
+      pricingNotes: z.string().max(5_000),
+      objections: shortList
+    })
+    .nullable()
+    .optional(),
+  style: z
+    .strictObject({
+      format: z.enum(ANSWER_FORMATS),
+      depth: z.enum(DEPTHS),
+      tone: z.enum(ANSWER_TONES),
+      codingLanguage: z.enum(CODING_LANGUAGES),
+      autoAnswer: z.boolean(),
+      lane: z.enum(LANES),
+      instructions: z.string().max(MAX_SESSION_INSTRUCTIONS)
+    })
+    .optional()
 })
 
 export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>> } = {
@@ -322,6 +359,11 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'resumes:duplicate': z.strictObject({ id: z.string().min(1).max(100) }),
   'resumes:delete': z.strictObject({ id: z.string().min(1).max(100) }),
   'resumes:setDefault': z.strictObject({ id: z.string().min(1).max(100) }),
+  'home:companies': z.undefined(),
+  'jd:import': z.strictObject({ url: z.string().min(4).max(2_000) }),
+  'jd:analyze': z.strictObject({ text: z.string().min(1).max(200_000) }),
+  'prep:start': z.strictObject({ sessionId: z.string().min(1).max(100) }),
+  'prep:status': z.strictObject({ sessionId: z.string().min(1).max(100) }),
   'home:sessions': z.undefined(),
   'home:createSession': plannedSession,
   'home:updateSession': z.strictObject({ id: z.string().min(1).max(100), input: plannedSession }),

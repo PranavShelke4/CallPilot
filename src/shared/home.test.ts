@@ -42,6 +42,8 @@ describe('groupSessions', () => {
 
   it('filters by tab and search', () => {
     expect(groupSessions(sessions, 'regular', '').past.map((x) => x.id)).toEqual(['old'])
+    const sales = [s({ id: 'deal', type: 'sales' }), s({ id: 'client', type: 'client' })]
+    expect(groupSessions(sales, 'regular', '').active.map((x) => x.id)).toEqual(['deal', 'client'])
     expect(groupSessions(sessions, 'all', 'glob').past.map((x) => x.id)).toEqual(['new'])
     expect(groupSessions(sessions, 'mock', '')).toEqual({ active: [], past: [] })
   })

@@ -38,6 +38,10 @@ export interface CurrentSession {
   startedAt: number
   /** Set when the user ends the session (End). A new one starts when listening starts. */
   endedAt: number | null
+  /** Planned sessions (wizard): instructions, context (round, JD, deal) and resume text. */
+  instructions: string
+  context: string
+  resumeText: string
   documents: SessionDocument[]
 }
 
@@ -80,6 +84,9 @@ function blankSession(
     role: '',
     startedAt: at,
     endedAt: null,
+    instructions: '',
+    context: '',
+    resumeText: '',
     documents: []
   }
 }
@@ -129,6 +136,17 @@ export function beginSession(
   // A session started from the form is saved right away (with its documents).
   if (setup) void ensureSaved(current)
   return current
+}
+
+/** The planned session's wizard details for the answer prompt. */
+export function setSessionContext(details: {
+  instructions: string
+  context: string
+  resumeText: string
+}): void {
+  current.instructions = details.instructions
+  current.context = details.context
+  current.resumeText = details.resumeText
 }
 
 /**

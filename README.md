@@ -419,6 +419,45 @@ until a session starts:
 - **Privacy:** logos are fetched from Google's favicon service with just the company's domain.
   No other data is sent.
 
+## Session wizard
+
+**New session** (or Edit on a ready session) opens a 4-step wizard (`src/renderer/src/wizard`).
+It has a stepper at the top, Back / Next at the bottom, and Esc to close. Esc asks "Save draft?"
+(Save draft / Discard / Keep editing).
+
+1. **Basics:**
+   - type: Interview / Sales / Client / Regular / Mock
+   - company (required, with autocomplete from earlier sessions) and website
+   - role, round type
+   - interviewers (names and an optional LinkedIn URL)
+   - language (50 options) and scheduled time
+2. **Resume:** the ResumePicker. A resume is required for interviews.
+3. **Job description:**
+   - Paste it, or **Import from URL**. Main fetches the page with a normal browser user-agent
+     and reduces it to readable text (@mozilla/readability + jsdom).
+   - **Analyze** returns must-haves, nice-to-haves, responsibilities, seniority and keywords as
+     editable chips.
+   - For Sales and Client calls this step is **Deal context**: prospect, contact, pain points,
+     offer, pricing notes and objections.
+4. **Style:**
+   - format, depth (Concise / Standard / Expert), tone and coding language
+   - Auto Answer
+   - model lane (Fast / Balanced / Quality, mapped to a model of your provider)
+   - instructions (20,000 characters)
+   - a live preview of a sample answer in that style
+
+When you leave step 3 the session is saved and its prep pack is queued in the background, with
+a progress chip at the top. The generator itself comes with the prep pack feature.
+
+The wizard ends with **Save for later** (ready) or **Start session**. Starting a session applies
+its plan:
+
+- the answer format, depth, tone, coding language, Auto Answer and lane model become the
+  settings
+- the language sets speech-to-text (auto-detect if it isn't supported)
+- the answers use the session's resume, instructions, and round / interviewers / job analysis /
+  deal
+
 ## Resumes
 
 Home > Resumes (`src/main/resumes`, `src/renderer/src/resumes`):

@@ -2,12 +2,15 @@
  * The Home window's sessions: planned (ready), running (live) and past (ended), with the fields
  * the session wizard fills in. Stored in MongoDB (`sessions` collection, schema v2).
  */
+import type { DealContext, Interviewer, JdAnalysis, SessionStyle } from './wizard'
 
-export const SESSION_TYPES = ['interview', 'regular', 'mock'] as const
+export const SESSION_TYPES = ['interview', 'sales', 'client', 'regular', 'mock'] as const
 export type SessionType = (typeof SESSION_TYPES)[number]
 
 export const SESSION_TYPE_LABELS: Record<SessionType, string> = {
   interview: 'Interview',
+  sales: 'Sales',
+  client: 'Client',
   regular: 'Regular',
   mock: 'Mock'
 }
@@ -54,10 +57,20 @@ export interface PlannedSessionInput {
   instructions?: string | undefined
   /** The resume to use (Home > Resumes); null = none. */
   resumeId?: string | null | undefined
+  interviewers?: Interviewer[] | undefined
+  /** The job description analysed (step 3). */
+  jd?: JdAnalysis | null | undefined
+  /** Sales / client calls: the deal (step 3). */
+  deal?: DealContext | null | undefined
+  style?: SessionStyle | undefined
 }
 
-/** Home > Sessions filter tabs. */
-export type SessionTab = 'all' | SessionType
+/** Home > Sessions filter tabs ("Regular" also lists sales and client calls). */
+export type SessionTab = 'all' | 'interview' | 'regular' | 'mock'
+
+export function tabFor(type: SessionType): Exclude<SessionTab, 'all'> {
+  return type === 'interview' || type === 'mock' ? type : 'regular'
+}
 
 /** Puts sessions in the two sections (and the right order) for a tab and a search. */
 export function groupSessions(
@@ -68,7 +81,7 @@ export function groupSessions(
   const q = query.trim().toLowerCase()
   const shown = sessions.filter(
     (s) =>
-      (tab === 'all' || s.type === tab) &&
+      (tab === 'all' || tabFor(s.type) === tab) &&
       (!q || [s.title, s.company, s.role, s.round].some((v) => v.toLowerCase().includes(q)))
   )
   const time = (iso: string | null) => (iso ? Date.parse(iso) : Number.POSITIVE_INFINITY)

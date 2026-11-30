@@ -52,7 +52,7 @@ export function openHomeWindow(): BrowserWindow {
 export function openWizardWindow(sessionId?: string): BrowserWindow {
   return openPage(
     'wizard',
-    { width: 900, height: 720, minWidth: 720, minHeight: 560, title: `${APP_NAME} · New session` },
+    { width: 1100, height: 800, minWidth: 860, minHeight: 600, title: `${APP_NAME} · New session` },
     sessionId ? { id: sessionId } : {}
   )
 }

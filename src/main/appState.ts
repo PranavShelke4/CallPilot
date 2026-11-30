@@ -24,12 +24,23 @@ import { createLogger } from './logger'
 import {
   adoptSavedSession,
   beginSession,
+  setSessionContext,
   currentSession,
   endCurrentSession,
   sessionInfo
 } from './sessions'
-import { getPlannedSession, markSessionLive } from './sessions/home'
-import { markResumeUsed } from './resumes'
+import { getPlannedInput, getPlannedSession, markSessionLive } from './sessions/home'
+import type { Document } from 'mongodb'
+import { SESSION_TYPES, type SessionType } from '@shared/home'
+import { TRANSCRIPTION_LANGUAGES } from '@shared/transcript'
+import {
+  DEPTH_LENGTH,
+  LANE_MODELS,
+  modeForType,
+  sessionContextText,
+  sttLanguage
+} from '@shared/wizard'
+import { getResume, markResumeUsed, resumeProfileText } from './resumes'
 import { getSettings, updateSettings } from './settings'
 import {
   getSessionTranscript,
@@ -215,6 +226,47 @@ export function notifyHomeChanged(): void {
 }
 
 /**
+ * The wizard's choices take effect for the session: answer style, model lane, Auto Answer,
+ * language, and the resume / instructions / context the answers use.
+ */
+const oneOfType = (v: unknown): SessionType =>
+  SESSION_TYPES.includes(v as SessionType) ? (v as SessionType) : 'regular'
+
+async function applySessionPlan(id: string, row: Document): Promise<void> {
+  const input = await getPlannedInput(id)
+  if (!input) return
+  const settings = getSettings()
+  const style = input.style
+  updateSettings({
+    sessionMode: modeForType(input.type),
+    transcriptionLanguage: sttLanguage(
+      input.language ?? settings.transcriptionLanguage,
+      TRANSCRIPTION_LANGUAGES.map((l) => l.code)
+    ),
+    ...(style
+      ? {
+          answerFormat: style.format,
+          answerLength: DEPTH_LENGTH[style.depth],
+          answerTone: style.tone,
+          codingLanguage: style.codingLanguage,
+          autoAnswer: style.autoAnswer,
+          llmModel: LANE_MODELS[settings.llmProvider][style.lane]
+        }
+      : {})
+  })
+  let resumeText = ''
+  if (input.resumeId) {
+    const resume = await getResume(input.resumeId).catch(() => null)
+    if (resume) resumeText = resumeProfileText(resume)
+  }
+  setSessionContext({
+    instructions: style?.instructions ?? String(row['instructions'] ?? ''),
+    context: sessionContextText(input),
+    resumeText
+  })
+}
+
+/**
  * Starts a planned session from Home: it becomes the current session (its record already
  * exists, so it is updated rather than re-created), the overlay shows and listening starts.
  */
@@ -229,12 +281,13 @@ export async function startPlannedSession(id: string): Promise<SessionInfo> {
   adoptSavedSession(id)
   beginSession(id, sessionDefaults(), {
     title: str('title'),
-    mode: row['type'] === 'regular' ? 'general' : 'interview',
+    mode: modeForType(oneOfType(row['type'])),
     company: str('company'),
     role: str('role'),
     language: str('language') || getSettings().transcriptionLanguage,
     model: str('model')
   })
+  await applySessionPlan(id, row)
   resetTranscript(id)
   resetAnswers()
   resetLlmSession()

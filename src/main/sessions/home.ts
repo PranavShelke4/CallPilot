@@ -11,6 +11,13 @@ import {
   type SessionStatus,
   type SessionType
 } from '@shared/home'
+import {
+  modeForType,
+  type DealContext,
+  type Interviewer,
+  type JdAnalysis,
+  type SessionStyle
+} from '@shared/wizard'
 import { getDb } from '../db/mongo'
 import { createLogger } from '../logger'
 
@@ -91,19 +98,20 @@ export async function createPlannedSession(input: PlannedSessionInput): Promise<
     _id: id as never,
     title: [company, role].filter(Boolean).join(' · ') || 'Planned session',
     type: input.type,
-    mode: input.type === 'regular' ? 'general' : 'interview',
+    mode: modeForType(input.type),
     company,
     role,
     round: input.round?.trim() ?? '',
     company_domain: input.companyDomain?.trim() ?? '',
     language: input.language ?? 'en',
     model: '',
-    interviewer: null,
+    interviewer: input.interviewers ?? [],
     resume_id: input.resumeId ?? null,
     jd_text: input.jdText?.trim() ?? '',
-    jd: null,
-    instructions: input.instructions?.trim() ?? '',
-    style: null,
+    jd: input.jd ?? null,
+    deal: input.deal ?? null,
+    instructions: input.style?.instructions.trim() ?? input.instructions?.trim() ?? '',
+    style: input.style ?? null,
     status: 'ready',
     scheduled_at: input.scheduledAt ? new Date(input.scheduledAt) : null,
     started_at: null,
@@ -144,15 +152,19 @@ export async function updatePlannedSession(id: string, input: PlannedSessionInpu
       $set: {
         title: [company, role].filter(Boolean).join(' · ') || 'Planned session',
         type: input.type,
-        mode: input.type === 'regular' ? 'general' : 'interview',
+        mode: modeForType(input.type),
         company,
         role,
         round: input.round?.trim() ?? '',
         company_domain: input.companyDomain?.trim() ?? '',
         language: input.language ?? 'en',
         jd_text: input.jdText?.trim() ?? '',
-        instructions: input.instructions?.trim() ?? '',
+        instructions: input.style?.instructions.trim() ?? input.instructions?.trim() ?? '',
         resume_id: input.resumeId ?? null,
+        interviewer: input.interviewers ?? [],
+        jd: input.jd ?? null,
+        deal: input.deal ?? null,
+        style: input.style ?? null,
         scheduled_at: input.scheduledAt ? new Date(input.scheduledAt) : null
       }
     }
@@ -176,6 +188,28 @@ export async function getPlannedInput(id: string): Promise<PlannedSessionInput |
     scheduledAt: scheduled instanceof Date ? scheduled.toISOString() : null,
     jdText: String(row['jd_text'] ?? ''),
     instructions: String(row['instructions'] ?? ''),
-    resumeId: typeof row['resume_id'] === 'string' ? row['resume_id'] : null
+    resumeId: typeof row['resume_id'] === 'string' ? row['resume_id'] : null,
+    interviewers: Array.isArray(row['interviewer']) ? (row['interviewer'] as Interviewer[]) : [],
+    jd: (row['jd'] as JdAnalysis | null) ?? null,
+    deal: (row['deal'] as DealContext | null) ?? null,
+    ...(row['style'] ? { style: row['style'] as SessionStyle } : {})
   }
+}
+
+/** Companies from earlier sessions (with their website), for the wizard's autocomplete. */
+export async function listCompanies(): Promise<{ company: string; domain: string }[]> {
+  const db = await getDb()
+  if (!db) return []
+  const rows = await db
+    .collection('sessions')
+    .aggregate<{ _id: string; domain: string }>([
+      { $match: { company: { $type: 'string', $ne: '' } } },
+      { $sort: { created_at: -1 } },
+      { $group: { _id: '$company', domain: { $first: '$company_domain' } } },
+      { $limit: 300 }
+    ])
+    .toArray()
+  return rows
+    .map((r) => ({ company: r._id, domain: typeof r.domain === 'string' ? r.domain : '' }))
+    .sort((a, b) => a.company.localeCompare(b.company))
 }

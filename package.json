@@ -27,8 +27,10 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "@fontsource-variable/inter": "5.3.0",
     "@google/genai": "^3.6.1",
+    "@mozilla/readability": "0.6.0",
     "electron-log": "^5.4.4",
     "electron-store": "^12.0.0",
+    "jsdom": "31.0.1",
     "koffi": "^3.3.8",
     "mammoth": "1.13.0",
     "mermaid": "12.3.0",
@@ -46,6 +48,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/jsdom": "30.0.0",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

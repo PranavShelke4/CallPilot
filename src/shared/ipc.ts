@@ -41,6 +41,8 @@ import type { AnswerEntry, DetectedQuestion, RegenerateAdjust } from './assist'
 import type { RendererStream, StreamName } from './streams'
 import type { HomeSession, PlannedSessionInput } from './home'
 import type { Resume, ResumePatch } from './resumes'
+import type { JdAnalysis } from './wizard'
+import type { PrepProgress } from './prep'
 import type { KeyProvider, KeyStatus, KeyTestResult } from './keys'
 import type { CaptureTestResult, StealthInfo } from './stealth'
 import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from './shortcuts'
@@ -119,6 +121,11 @@ export const IpcChannels = {
     ScreenshotCapture: 'screenshot:capture',
     ListeningGet: 'listening:get',
     HomeSessions: 'home:sessions',
+    HomeCompanies: 'home:companies',
+    JdImport: 'jd:import',
+    JdAnalyze: 'jd:analyze',
+    PrepStart: 'prep:start',
+    PrepStatus: 'prep:status',
     ResumesList: 'resumes:list',
     ResumesParse: 'resumes:parse',
     ResumesCreate: 'resumes:create',
@@ -154,6 +161,7 @@ export const IpcChannels = {
     ListeningChanged: 'listening:changed',
     HomeChanged: 'home:changed',
     ResumesChanged: 'resumes:changed',
+    PrepProgress: 'prep:progress',
     SettingsChanged: 'settings:changed',
     OverlayStatusChanged: 'overlay:statusChanged',
     OverlayClickThroughChanged: 'overlay:clickThroughChanged',
@@ -329,6 +337,15 @@ export interface IpcInvokeMap {
   'resumes:duplicate': { request: { id: string }; response: Resume }
   'resumes:delete': { request: { id: string }; response: void }
   'resumes:setDefault': { request: { id: string }; response: void }
+  /** Companies from earlier sessions, for the wizard's autocomplete. */
+  'home:companies': { request: void; response: { company: string; domain: string }[] }
+  /** Fetches a job page and returns its readable text. */
+  'jd:import': { request: { url: string }; response: { title: string; text: string } }
+  /** The AI's analysis of a job description. */
+  'jd:analyze': { request: { text: string }; response: JdAnalysis }
+  /** Starts prep pack generation for a saved session (wizard step 3 done). */
+  'prep:start': { request: { sessionId: string }; response: PrepProgress }
+  'prep:status': { request: { sessionId: string }; response: PrepProgress | null }
   /** Home > Sessions: ready, live and recent past sessions; null = no database configured. */
   'home:sessions': { request: void; response: HomeSession[] | null }
   /** Saves a planned session ("Ready to start"). */
@@ -377,6 +394,8 @@ export interface IpcEventMap {
   'home:changed': Record<string, never>
   /** Main -> windows: a resume was added, changed or removed. */
   'resumes:changed': Record<string, never>
+  /** Main -> windows: prep pack progress for a session. */
+  'prep:progress': PrepProgress
   /** Sent to every window after settings change. */
   'settings:changed': AppSettings
   /** Sent to the overlay when the assistant's status changes. */

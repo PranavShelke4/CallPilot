@@ -193,8 +193,10 @@ const controller = new AssistController({
       answer: { format: s.answerFormat, length: s.answerLength, tone: s.answerTone },
       language: s.transcriptionLanguage,
       codingMode: { enabled: s.codingMode, language: s.codingLanguage },
-      session: { company: session.company, role: session.role },
-      profile: profileText(),
+      session: { company: session.company, role: session.role, details: session.context },
+      // The session's resume (wizard) wins over the general profile.
+      profile: session.resumeText || profileText(),
+      instructions: session.instructions,
       // Used when document search can't run (no embedding key): documents whole, capped.
       docs: wholeDocuments()
     }

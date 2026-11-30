@@ -80,6 +80,7 @@ import {
 import {
   createPlannedSession,
   getPlannedInput,
+  listCompanies,
   listHomeSessions,
   updatePlannedSession
 } from '../sessions/home'
@@ -99,6 +100,8 @@ import {
 } from '../rag'
 import { currentSession, sessionInfo } from '../sessions'
 import { registerHandler } from './registry'
+import { analyzeJobDescription, importJobPage } from '../jd'
+import { prepStatus, startPrep } from '../prep'
 import { sendEvent } from './events'
 import { isMockTranscriptRunning, setMockTranscript } from '../dev/mockTranscript'
 import { isMockAnswers, setMockAnswers } from '../dev/mockAnswers'
@@ -366,6 +369,16 @@ export function registerIpcHandlers(): void {
     await setDefaultResume(id)
     resumesChanged(undefined)
   })
+
+  registerHandler(ch.HomeCompanies, () => listCompanies())
+
+  registerHandler(ch.JdImport, ({ url }) => importJobPage(url))
+
+  registerHandler(ch.JdAnalyze, ({ text }) => analyzeJobDescription(text))
+
+  registerHandler(ch.PrepStart, ({ sessionId }) => startPrep(sessionId))
+
+  registerHandler(ch.PrepStatus, ({ sessionId }) => prepStatus(sessionId))
 
   registerHandler(ch.HomeSessions, () => listHomeSessions())
 
