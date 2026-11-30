@@ -17,10 +17,11 @@
 import { floatToPcm16, Resampler } from '@shared/dsp'
 import type { AdapterContext, AdapterEvent, SttAdapter } from '../streaming'
 import type { SttStartOptions } from '../types'
+import { STT_MODELS } from '@shared/llmModels'
 
 export const OPENAI_REALTIME_URL = 'wss://api.openai.com/v1/realtime'
 /** OpenAI's recommended live transcription model. */
-export const OPENAI_TRANSCRIBE_MODEL = 'gpt-live-transcribe'
+export const OPENAI_TRANSCRIBE_MODEL = STT_MODELS.openai.id
 const RATE = 24_000
 
 interface Range {

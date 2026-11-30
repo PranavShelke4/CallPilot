@@ -505,7 +505,7 @@ const ROWS: Row[] = [
     label: 'API keys',
     description: 'Encrypted on this computer and never shown again. Test pings the provider.',
     keywords:
-      'anthropic openai gemini deepgram assemblyai mongodb key test health latency ping masked',
+      'anthropic openai gemini google groq cerebras perplexity deepgram assemblyai speechmatics mongodb key test health latency ping masked green amber red',
     layout: 'block',
     render: () => (
       <Embedded>

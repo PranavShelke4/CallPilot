@@ -378,6 +378,8 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'settings:export': z.undefined(),
   'settings:reset': z.undefined(),
   'app:openLogs': z.undefined(),
+  'providers:list': z.undefined(),
+  'providers:check': z.undefined(),
   'home:companies': z.undefined(),
   'jd:import': z.strictObject({ url: z.string().min(4).max(2_000) }),
   'jd:analyze': z.strictObject({ text: z.string().min(1).max(200_000) }),

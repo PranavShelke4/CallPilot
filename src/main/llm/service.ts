@@ -207,6 +207,13 @@ export class LlmService {
   ): { model: string; fallbackFrom?: string } {
     if (!hasImages || provider.supportsVision(selection.model)) return { model: selection.model }
     const visionModel = LLM_CONFIG[selection.provider].visionModel
+    if (!visionModel) {
+      const label = LLM_CONFIG[selection.provider].label
+      throw new LlmError(
+        'bad_request',
+        `${label} has no model that can read images. For screenshots, pick Anthropic, OpenAI or Gemini in Settings > AI & Answers.`
+      )
+    }
     return { model: visionModel, fallbackFrom: selection.model }
   }
 

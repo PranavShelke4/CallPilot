@@ -100,6 +100,7 @@ import {
 } from '../rag'
 import { currentSession, sessionInfo } from '../sessions'
 import { registerHandler } from './registry'
+import { checkProvidersNow, providersState } from '../providers'
 import {
   deleteAllData,
   exportSettings,
@@ -401,6 +402,10 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.SettingsReset, () => resetSettings())
 
   registerHandler(ch.AppOpenLogs, () => openLogsFolder())
+
+  registerHandler(ch.ProvidersList, () => providersState())
+
+  registerHandler(ch.ProvidersCheck, () => checkProvidersNow())
 
   registerHandler(ch.HomeCompanies, () => listCompanies())
 

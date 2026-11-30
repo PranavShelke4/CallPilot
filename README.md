@@ -705,10 +705,10 @@ Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. The
   actions (browse, scroll, expand, deeper, clear) on the answer on screen.
 - All shortcuts are unregistered on quit, and while Settings is recording a new combination.
 
-## API keys
+## Providers and API keys
 
-Settings → **API keys** stores keys for OpenAI, Anthropic, Google Gemini and Deepgram
-(`src/shared/keys.ts` lists the providers).
+Settings → **Providers & Keys** stores keys for OpenAI, Anthropic, Google Gemini, Groq, Cerebras,
+Perplexity, Deepgram, AssemblyAI, Speechmatics and MongoDB (`src/shared/keys.ts`).
 
 - Keys are encrypted with Electron `safeStorage` (DPAPI on Windows) and saved to `keys.json` in
   the userData folder, not in electron-store. If the OS can't encrypt, saving fails; there is no
@@ -716,10 +716,33 @@ Settings → **API keys** stores keys for OpenAI, Anthropic, Google Gemini and D
 - Keys are decrypted only in the main process (`getApiKey()` in `src/main/keys/keystore.ts`). The
   renderer can only call `keys:set`, `keys:has`, `keys:delete` and `keys:test`; responses carry a
   masked hint (`sk-...abcd`), never the key. Keys are never logged.
-- **Test** makes one free request with the saved key: the provider's list-models endpoint
-  (Anthropic through the official SDK, list-projects for Deepgram).
+- **Test** makes one minimal real request with the saved key and returns ok plus the round trip
+  in ms, or an error message: list-models (OpenAI, Anthropic, Gemini, Groq, Cerebras),
+  list-projects (Deepgram), a 60 s streaming token (AssemblyAI, Speechmatics), a database ping
+  (MongoDB). Perplexity has no free endpoint: its test is one 1-token request.
 - Keys saved by one Windows user can't be decrypted by another (DPAPI is per user); CallPilot
   then asks for the key again.
+
+**Registry.** `src/main/providers/registry.ts` lists every provider with its role and
+capabilities (streaming, vision, web search, languages):
+
+| Role | Providers |
+| --- | --- |
+| Speech-to-text | Deepgram, AssemblyAI, Speechmatics, OpenAI |
+| Answers | OpenAI, Anthropic, Google (Gemini), Groq, Cerebras |
+| Web search | OpenAI, Google (Gemini), Perplexity |
+
+Every model ID (answers, speech-to-text, search) lives in ONE file, `src/shared/llmModels.ts`,
+with the date each provider's docs were checked; the registry, Settings and the providers read
+it from there. Groq and Cerebras use their OpenAI-compatible APIs and are text only (a screenshot
+question asks you to pick a provider that reads images). They need your own keys: CallPilot cloud
+offers Anthropic, OpenAI and Gemini.
+
+**Health.** While a session is listening, every provider with a key is pinged every 60 s with
+the same free checks (Perplexity: a reachability and key check that runs no search). Green: works,
+round trip under 1.5 s. Amber: slow or rate limited. Red: failing. Settings shows the dot and
+latency per provider (`providers:list`, `providers:check`, and the `providers:healthChanged`
+event after each round).
 
 ## Stealth test
 

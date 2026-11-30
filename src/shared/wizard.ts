@@ -179,7 +179,13 @@ export const LANE_MODELS: Record<LlmProviderId, Record<ModelLane, string>> = {
     fast: 'gemini-3.5-flash-lite',
     balanced: 'gemini-3.8-flash',
     quality: 'gemini-4-carbon'
-  }
+  },
+  groq: {
+    fast: 'llama-3.1-8b-instant',
+    balanced: 'openai/gpt-oss-20b',
+    quality: 'openai/gpt-oss-120b'
+  },
+  cerebras: { fast: 'gpt-oss-120b', balanced: 'qwen-3.8-27b', quality: 'gpt-oss-120b' }
 }
 
 export const MAX_SESSION_INSTRUCTIONS = 20_000

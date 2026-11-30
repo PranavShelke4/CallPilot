@@ -6,6 +6,7 @@ import {
   type KeyStatus,
   type KeyTestResult
 } from '@shared/keys'
+import type { HealthStatus, ProviderEntry, ProviderHealth, ProvidersState } from '@shared/providers'
 import { bridge } from '../lib/bridge'
 import { notifySaved } from './saved'
 
@@ -29,7 +30,91 @@ function StatusDot({ test, testing }: { test: KeyTestResult | null; testing: boo
  * One provider. The key is typed here and sent to main once (keys:set); after that the
  * renderer only ever sees the masked hint. The input is cleared as soon as it's saved.
  */
-function ProviderKey({ provider }: { provider: KeyProvider }) {
+const HEALTH_DOT: Record<HealthStatus, string> = {
+  green: 'bg-success',
+  amber: 'bg-warning',
+  red: 'bg-danger',
+  unknown: 'bg-keycap'
+}
+const HEALTH_LABEL: Record<HealthStatus, string> = {
+  green: 'Healthy',
+  amber: 'Slow',
+  red: 'Down',
+  unknown: 'Not checked'
+}
+
+/** The registry and live health (updates every 60 s while a session is listening). */
+function useProviders(): [ProvidersState | null, () => Promise<void>, boolean] {
+  const [state, setState] = useState<ProvidersState | null>(null)
+  const [checking, setChecking] = useState(false)
+  useEffect(() => {
+    void bridge()
+      .invoke('providers:list')
+      .then(setState)
+      .catch(() => {})
+    return bridge().on('providers:healthChanged', setState)
+  }, [])
+  const check = async () => {
+    setChecking(true)
+    try {
+      setState(await bridge().invoke('providers:check'))
+    } finally {
+      setChecking(false)
+    }
+  }
+  return [state, check, checking]
+}
+
+function HealthBadge({ health }: { health: ProviderHealth }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 text-xs text-muted"
+      title={`${health.message}${health.checkedAt ? ` · checked ${new Date(health.checkedAt).toLocaleTimeString()}` : ''}`}
+    >
+      <span className={`h-2 w-2 rounded-full ${HEALTH_DOT[health.status]}`} />
+      {HEALTH_LABEL[health.status]}
+      {health.latencyMs !== null && (
+        <span className="text-subtle tabular-nums">{health.latencyMs.toLocaleString()} ms</span>
+      )}
+    </span>
+  )
+}
+
+const KIND_LABEL = { stt: 'Speech-to-text', llm: 'Answers', search: 'Web search' } as const
+
+function Capabilities({ entry }: { entry: ProviderEntry }) {
+  const tags = [
+    ...entry.kinds.map((k) => KIND_LABEL[k]),
+    ...(entry.capabilities.streaming ? ['Streaming'] : []),
+    ...(entry.capabilities.vision ? ['Vision'] : []),
+    entry.capabilities.languages === 'all'
+      ? 'All languages'
+      : `${entry.capabilities.languages.length} languages`
+  ]
+  const models = entry.models.map((m) => m.label).join(', ')
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1" title={`Models: ${models}`}>
+      {tags.map((t) => (
+        <span
+          key={t}
+          className="rounded-pill border border-glass-border px-1.5 py-px text-[11px] text-muted"
+        >
+          {t}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function ProviderKey({
+  provider,
+  entry,
+  health
+}: {
+  provider: KeyProvider
+  entry?: ProviderEntry | undefined
+  health?: ProviderHealth | undefined
+}) {
   const info = PROVIDER_INFO[provider]
   const [status, setStatus] = useState<KeyStatus | null>(null)
   const [editing, setEditing] = useState(false)
@@ -95,6 +180,8 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
   }
 
   const hasKey = status?.hasKey ?? false
+  // The health monitor's result (header badge) stands in for a test until Test is pressed.
+  const checked = !!health && health.status !== 'unknown'
   const showForm = editing || (status !== null && !hasKey)
 
   return (
@@ -104,20 +191,26 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
           <div className="flex items-center gap-2 text-sm">
             <span className="font-medium">{info.label}</span>
             <span className="text-xs text-subtle">{info.purpose}</span>
+            {hasKey && health && <HealthBadge health={health} />}
           </div>
+          {entry && <Capabilities entry={entry} />}
           {hasKey && !editing && (
             <div className="mt-1 flex items-center gap-2 text-xs">
-              <StatusDot test={test} testing={busy === 'test'} />
+              {(test || busy === 'test' || !checked) && (
+                <StatusDot test={test} testing={busy === 'test'} />
+              )}
               <code className="rounded bg-hover px-1.5 py-0.5 font-mono text-fg">
                 {status?.masked}
               </code>
-              <span className={test ? (test.ok ? 'text-success' : 'text-danger') : 'text-subtle'}>
-                {busy === 'test'
-                  ? 'Testing…'
-                  : test
-                    ? `${test.ok ? 'Healthy' : 'Failing'}: ${test.message}`
-                    : 'Not tested'}
-              </span>
+              {(test || busy === 'test' || !checked) && (
+                <span className={test ? (test.ok ? 'text-success' : 'text-danger') : 'text-subtle'}>
+                  {busy === 'test'
+                    ? 'Testing…'
+                    : test
+                      ? `${test.ok ? 'Healthy' : 'Failing'}: ${test.message}`
+                      : 'Not tested'}
+                </span>
+              )}
               {test?.latencyMs !== undefined && (
                 <span className="text-subtle tabular-nums" title="Round trip of the test request">
                   {test.latencyMs.toLocaleString()} ms
@@ -217,17 +310,38 @@ function ProviderKey({ provider }: { provider: KeyProvider }) {
 }
 
 export function ApiKeysSection() {
+  const [providers, check, checking] = useProviders()
   return (
     <section className="rounded-card border border-glass-border bg-surface p-5">
       <h2 className="text-sm font-semibold text-fg">API keys</h2>
       <p className="mt-1 text-xs text-muted">
         Keys are encrypted with Windows (DPAPI) and stored only on this computer, readable only by
-        your Windows account. CallPilot never shows a saved key again. Test sends one free request
-        to the provider.
+        your Windows account. CallPilot never shows a saved key again. Test sends one minimal
+        request to the provider (free, except Perplexity: one 1-token search request).
       </p>
+      <div className="mt-1 flex items-center justify-between gap-4 rounded-control bg-glass px-3 py-2 text-xs text-muted">
+        <span>
+          {providers?.monitoring
+            ? 'Health is checked every 60 s while a session is listening.'
+            : 'Health is checked every 60 s during a session. Green: fine · Amber: slow or rate limited · Red: failing.'}
+        </span>
+        <button
+          type="button"
+          disabled={checking}
+          onClick={() => void check()}
+          className="shrink-0 rounded-md border border-glass-border px-2.5 py-1 text-xs font-medium text-fg hover:bg-hover disabled:opacity-50"
+        >
+          {checking ? 'Checking…' : 'Check all now'}
+        </button>
+      </div>
       <ul className="mt-2 divide-y divide-glass-border">
         {KEY_PROVIDERS.map((provider) => (
-          <ProviderKey key={provider} provider={provider} />
+          <ProviderKey
+            key={provider}
+            provider={provider}
+            entry={providers?.providers.find((p) => p.id === provider)}
+            health={providers?.providers.find((p) => p.id === provider)?.health}
+          />
         ))}
       </ul>
     </section>

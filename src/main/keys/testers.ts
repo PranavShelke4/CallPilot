@@ -134,6 +134,34 @@ export async function testApiKey(
         undefined,
         { method: 'POST', body: JSON.stringify({ product: 'streaming', expires_in_seconds: 60 }) }
       )
+    case 'groq':
+      return testWithFetch('Groq', deps.fetch, 'https://api.groq.com/openai/v1/models', {
+        Authorization: `Bearer ${key}`
+      })
+    case 'cerebras':
+      return testWithFetch('Cerebras', deps.fetch, 'https://api.cerebras.ai/v1/models', {
+        Authorization: `Bearer ${key}`
+      })
+    case 'perplexity':
+      // The smallest real call: one search-model request capped at 1 output token (a fraction
+      // of a cent). A rejected key is 401 before the request is looked at.
+      return testWithFetch(
+        'Perplexity',
+        deps.fetch,
+        'https://api.perplexity.ai/v1/agent',
+        { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        async (status) =>
+          // 400/422: the key was accepted and only the request body was refused.
+          status === 400 || status === 422 ? VALID : fromStatus('Perplexity', status),
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            model: 'perplexity/sonar',
+            input: 'ping',
+            max_output_tokens: 1
+          })
+        }
+      )
     case 'mongodb':
       if (!deps.pingMongo) return { ok: false, message: 'MongoDB test unavailable.' }
       return deps.pingMongo(key)

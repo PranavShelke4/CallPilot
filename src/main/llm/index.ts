@@ -22,6 +22,7 @@ import { getSettings } from '../settings'
 import { AnthropicProvider } from './providers/anthropic'
 import { GeminiProvider } from './providers/gemini'
 import { OpenAiProvider } from './providers/openai'
+import { OpenAiCompatibleProvider } from './providers/openaiCompatible'
 import { LlmService, type AssistRequest, type CompleteRequest } from './service'
 import { LlmError, type LlmProvider } from './types'
 
@@ -40,7 +41,9 @@ function devOptions(): { baseURL?: string } {
 const FACTORIES: Record<LlmProviderId, (key: string) => LlmProvider> = {
   anthropic: (key) => new AnthropicProvider(key, devOptions()),
   openai: (key) => new OpenAiProvider(key, devOptions()),
-  gemini: (key) => new GeminiProvider(key, devOptions())
+  gemini: (key) => new GeminiProvider(key, devOptions()),
+  groq: (key) => new OpenAiCompatibleProvider('groq', key, devOptions()),
+  cerebras: (key) => new OpenAiCompatibleProvider('cerebras', key, devOptions())
 }
 
 // One client per provider, rebuilt when the saved key changes.

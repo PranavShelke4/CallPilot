@@ -13,6 +13,7 @@
  */
 import type { AdapterContext, AdapterEvent, SttAdapter } from '../streaming'
 import type { SttStartOptions } from '../types'
+import { STT_MODELS } from '@shared/llmModels'
 
 export const SPEECHMATICS_URL = 'wss://global.rt.speechmatics.com/v2'
 
@@ -43,7 +44,7 @@ export function startRecognition(opts: SttStartOptions): object {
     audio_format: { type: 'raw', encoding: 'pcm_s16le', sample_rate: 16_000 },
     transcription_config: {
       language: opts.language,
-      model: multi ? 'melia-1' : 'enhanced',
+      model: multi ? STT_MODELS.speechmatics.multilingualId : STT_MODELS.speechmatics.id,
       enable_partials: true,
       // melia-1 rejects max_delay and end_of_utterance_silence_trigger.
       ...(multi

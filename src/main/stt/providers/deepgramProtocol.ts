@@ -2,11 +2,12 @@
  * Deepgram live streaming (v1/listen) protocol: URL building and server messages.
  * Reference: https://developers.deepgram.com/reference/speech-to-text/listen-streaming
  */
+import { STT_MODELS } from '@shared/llmModels'
 
 export const DEEPGRAM_LISTEN_URL = 'wss://api.deepgram.com/v1/listen'
 
 /** Nova-3 is Deepgram's recommended model for meetings (Flux targets voice agents). */
-export const DEEPGRAM_MODEL = 'nova-3'
+export const DEEPGRAM_MODEL = STT_MODELS.deepgram.id
 
 /** Keyterm prompting allows up to 500 tokens per request; stay well under it. */
 export const MAX_KEYTERMS = 100

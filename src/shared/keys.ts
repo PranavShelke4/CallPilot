@@ -10,6 +10,9 @@ export const KEY_PROVIDERS = [
   'deepgram',
   'assemblyai',
   'speechmatics',
+  'groq',
+  'cerebras',
+  'perplexity',
   'mongodb'
 ] as const
 export type KeyProvider = (typeof KEY_PROVIDERS)[number]
@@ -53,6 +56,24 @@ export const PROVIDER_INFO: Record<
     purpose: 'Speech-to-text (alternative)',
     placeholder: 'API key',
     consoleUrl: 'https://portal.speechmatics.com/settings/api-keys'
+  },
+  groq: {
+    label: 'Groq',
+    purpose: 'Answers (fast open models)',
+    placeholder: 'gsk_...',
+    consoleUrl: 'https://console.groq.com/keys'
+  },
+  cerebras: {
+    label: 'Cerebras',
+    purpose: 'Answers (very fast open models)',
+    placeholder: 'csk-...',
+    consoleUrl: 'https://cloud.cerebras.ai'
+  },
+  perplexity: {
+    label: 'Perplexity',
+    purpose: 'Web search for answers',
+    placeholder: 'pplx-...',
+    consoleUrl: 'https://www.perplexity.ai/account/api/keys'
   },
   mongodb: {
     label: 'MongoDB',

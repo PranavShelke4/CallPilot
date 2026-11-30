@@ -11,10 +11,11 @@
  */
 import type { AdapterContext, AdapterEvent, SttAdapter } from '../streaming'
 import type { SttStartOptions } from '../types'
+import { STT_MODELS } from '@shared/llmModels'
 
 export const ASSEMBLYAI_URL = 'wss://streaming.assemblyai.com/v3/ws'
 /** AssemblyAI's model for note-takers / ambient transcription (vs. its voice-agent model). */
-export const ASSEMBLYAI_MODEL = 'assemblyai-stt-3-7-realtime'
+export const ASSEMBLYAI_MODEL = STT_MODELS.assemblyai.id
 const MAX_KEYTERMS = 100
 
 interface TurnWord {

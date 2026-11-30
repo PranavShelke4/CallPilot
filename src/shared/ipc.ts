@@ -24,6 +24,7 @@ import type {
 } from './audio'
 import type { TranscriptSegment, TranscriptionStatus } from './transcript'
 import type { SttTestProgress, SttTestResult } from './stt'
+import type { ProvidersState } from './providers'
 import type { AttachmentInfo, ScreenRect } from './attachments'
 import type {
   DbStatus,
@@ -128,6 +129,8 @@ export const IpcChannels = {
     SettingsExport: 'settings:export',
     SettingsReset: 'settings:reset',
     AppOpenLogs: 'app:openLogs',
+    ProvidersList: 'providers:list',
+    ProvidersCheck: 'providers:check',
     HomeCompanies: 'home:companies',
     JdImport: 'jd:import',
     JdAnalyze: 'jd:analyze',
@@ -184,7 +187,8 @@ export const IpcChannels = {
     DocsChanged: 'docs:changed',
     CloudState: 'cloud:state',
     ShortcutAction: 'shortcut:action',
-    ShortcutsChanged: 'shortcuts:changed'
+    ShortcutsChanged: 'shortcuts:changed',
+    ProvidersHealthChanged: 'providers:healthChanged'
   }
 } as const
 
@@ -369,6 +373,10 @@ export interface IpcInvokeMap {
   'settings:export': { request: void; response: string }
   'settings:reset': { request: void; response: void }
   'app:openLogs': { request: void; response: void }
+  /** Every provider (capabilities, models), whether it has a key, and its health. */
+  'providers:list': { request: void; response: ProvidersState }
+  /** Pings every configured provider now. */
+  'providers:check': { request: void; response: ProvidersState }
   /** Companies from earlier sessions, for the wizard's autocomplete. */
   'home:companies': { request: void; response: { company: string; domain: string }[] }
   /** Fetches a job page and returns its readable text. */
@@ -459,6 +467,8 @@ export interface IpcEventMap {
   'shortcut:action': ShortcutActionEvent
   /** Sent to every window when bindings or registration status change. */
   'shortcuts:changed': ShortcutsState
+  /** After each health round (every 60 s while listening). */
+  'providers:healthChanged': ProvidersState
 }
 
 export type IpcRequest<C extends IpcInvokeChannel> = IpcInvokeMap[C]['request']

@@ -15,6 +15,7 @@ import { getAnswerHistory, resetAnswers, setAssistBusyListener } from './assist'
 import { sessionTranscript } from './assist/context'
 import { cloud } from './cloud'
 import { completeLlm, warmUpLlm } from './llm'
+import { startHealthMonitor, stopHealthMonitor } from './providers'
 import { buildNotesPrompt } from './sessions/notes'
 import { saveNotes } from './sessions/history'
 import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } from './audio'
@@ -157,7 +158,9 @@ export function setListening(listening: boolean): void {
     }
     startCapture()
     startTranscription()
+    startHealthMonitor()
   } else {
+    stopHealthMonitor()
     stopCapture()
     void stopTranscription()
     void cloud.stopListening()

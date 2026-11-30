@@ -9,11 +9,20 @@
  *   - Google: aistudio.google.com/docs/models ("Every general-purpose Gemini model accepts
  *     text, images..."); gemini-2.5-flash / -pro are deprecated (routed elsewhere Dec 1,
  *     2026); Gemini 4 and 3.6+ ignore temperature
- * Update this file when providers release or retire models; the Settings list and the
- * vision fallback both read from it.
+ *   - Groq: console.groq.com/docs/models (checked 2026-12-01). Production: openai/gpt-oss-120b,
+ *     openai/gpt-oss-20b, llama-3.3-70b-versatile, llama-3.1-8b-instant; none documented as
+ *     taking images. OpenAI-compatible API at api.groq.com/openai/v1
+ *   - Cerebras: inference-docs.cerebras.ai/models/overview (checked 2026-12-01). Shared
+ *     inference: gpt-oss-120b, qwen-3.8-27b (other families are dedicated-only); text only.
+ *     OpenAI-compatible API at api.cerebras.ai/v1
+ *   - Perplexity (search): docs.perplexity.ai (checked 2026-12-01). Sonar moved to the Agent
+ *     API (POST api.perplexity.ai/v1/agent) in July 2026; the search model is perplexity/sonar
+ * Update this file when providers release or retire models; the Settings list, the vision
+ * fallback and the provider registry (src/main/providers/registry.ts) all read from it.
+ * Speech-to-text and search models are at the end of this file.
  */
 
-export const LLM_PROVIDERS = ['anthropic', 'openai', 'gemini'] as const
+export const LLM_PROVIDERS = ['anthropic', 'openai', 'gemini', 'groq', 'cerebras'] as const
 export type LlmProviderId = (typeof LLM_PROVIDERS)[number]
 
 export interface LlmModelInfo {
@@ -34,8 +43,13 @@ export interface LlmModelInfo {
 export interface LlmProviderConfig {
   label: string
   defaultModel: string
-  /** Used automatically when the selected model can't take an image that is attached. */
-  visionModel: string
+  /**
+   * Used automatically when the selected model can't take an image that is attached; null =
+   * this provider has no model that reads images.
+   */
+  visionModel: string | null
+  /** OpenAI-compatible Chat Completions endpoint (Groq, Cerebras); unset = its own SDK. */
+  baseURL?: string
   /** Small, fast model for quick checks (e.g. "is this a question?"). */
   fastModel: string
   models: LlmModelInfo[]
@@ -163,6 +177,70 @@ export const LLM_CONFIG: Record<LlmProviderId, LlmProviderConfig> = {
         note: 'Gemini 4, Pro class'
       }
     ]
+  },
+  groq: {
+    label: 'Groq',
+    baseURL: 'https://api.groq.com/openai/v1',
+    defaultModel: 'openai/gpt-oss-120b',
+    visionModel: null,
+    fastModel: 'llama-3.1-8b-instant',
+    models: [
+      {
+        id: 'openai/gpt-oss-120b',
+        label: 'GPT-OSS 120B',
+        vision: false,
+        temperature: true,
+        effort: 'low',
+        note: 'Best quality on Groq (default)'
+      },
+      {
+        id: 'openai/gpt-oss-20b',
+        label: 'GPT-OSS 20B',
+        vision: false,
+        temperature: true,
+        effort: 'low',
+        note: 'Faster, cheaper'
+      },
+      {
+        id: 'llama-3.3-70b-versatile',
+        label: 'Llama 3.3 70B',
+        vision: false,
+        temperature: true,
+        note: 'No reasoning step'
+      },
+      {
+        id: 'llama-3.1-8b-instant',
+        label: 'Llama 3.1 8B Instant',
+        vision: false,
+        temperature: true,
+        note: 'Fastest, quick checks'
+      }
+    ]
+  },
+  cerebras: {
+    label: 'Cerebras',
+    baseURL: 'https://api.cerebras.ai/v1',
+    defaultModel: 'gpt-oss-120b',
+    visionModel: null,
+    fastModel: 'gpt-oss-120b',
+    models: [
+      {
+        id: 'gpt-oss-120b',
+        label: 'GPT-OSS 120B',
+        vision: false,
+        temperature: true,
+        effort: 'low',
+        note: 'Very fast (default)'
+      },
+      {
+        id: 'qwen-3.8-27b',
+        label: 'Qwen 3.8 27B',
+        vision: false,
+        temperature: true,
+        effort: 'low',
+        note: 'Reasoning model'
+      }
+    ]
   }
 }
 
@@ -235,4 +313,43 @@ export interface LlmUsageEntry {
   visionFallbackFrom?: string | undefined
   retries: number
   error?: string | undefined
+}
+
+// --- Speech-to-text models ------------------------------------------------------------------
+
+/**
+ * The streaming model each speech-to-text provider uses (checked 2026-11-29 with each
+ * provider's docs). The providers in src/main/stt read their model from here.
+ */
+export const STT_MODELS = {
+  deepgram: { id: 'nova-3', label: 'Nova-3' },
+  assemblyai: {
+    id: 'assemblyai-stt-3-7-realtime',
+    label: 'Universal-Streaming (stt-3.7 realtime)'
+  },
+  speechmatics: { id: 'enhanced', label: 'Real-time (enhanced)', multilingualId: 'melia-1' },
+  openai: { id: 'gpt-live-transcribe', label: 'gpt-live-transcribe' }
+} as const
+
+// --- Web search -----------------------------------------------------------------------------
+
+export const SEARCH_PROVIDERS = ['openai', 'gemini', 'perplexity'] as const
+export type SearchProviderId = (typeof SEARCH_PROVIDERS)[number]
+
+/** How each provider searches the web (for answers that need fresh facts). */
+export const SEARCH_CONFIG: Record<
+  SearchProviderId,
+  { label: string; model: string; method: string }
+> = {
+  openai: { label: 'OpenAI', model: 'gpt-6.1-terra', method: 'Responses API web_search tool' },
+  gemini: {
+    label: 'Google Gemini',
+    model: 'gemini-3.8-flash',
+    method: 'Grounding with Google Search'
+  },
+  perplexity: {
+    label: 'Perplexity',
+    model: 'perplexity/sonar',
+    method: 'Agent API (api.perplexity.ai/v1/agent)'
+  }
 }

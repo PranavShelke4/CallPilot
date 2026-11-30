@@ -1,5 +1,6 @@
 /** Speech-to-text providers the user can choose from (Settings > Transcription). */
 import type { KeyProvider } from './keys'
+import { STT_MODELS } from './llmModels'
 
 export const STT_PROVIDERS = ['deepgram', 'assemblyai', 'speechmatics', 'openai'] as const
 export type SttProviderId = (typeof STT_PROVIDERS)[number]
@@ -8,14 +9,14 @@ export const STT_PROVIDER_INFO: Record<
   SttProviderId,
   { label: string; model: string; key: KeyProvider }
 > = {
-  deepgram: { label: 'Deepgram', model: 'Nova-3', key: 'deepgram' },
-  assemblyai: {
-    label: 'AssemblyAI',
-    model: 'Universal-Streaming (stt-3.7 realtime)',
-    key: 'assemblyai'
+  deepgram: { label: 'Deepgram', model: STT_MODELS.deepgram.label, key: 'deepgram' },
+  assemblyai: { label: 'AssemblyAI', model: STT_MODELS.assemblyai.label, key: 'assemblyai' },
+  speechmatics: {
+    label: 'Speechmatics',
+    model: STT_MODELS.speechmatics.label,
+    key: 'speechmatics'
   },
-  speechmatics: { label: 'Speechmatics', model: 'Real-time (enhanced)', key: 'speechmatics' },
-  openai: { label: 'OpenAI', model: 'gpt-live-transcribe', key: 'openai' }
+  openai: { label: 'OpenAI', model: STT_MODELS.openai.label, key: 'openai' }
 }
 
 /** Result of Settings > Transcription > "Test transcription". */

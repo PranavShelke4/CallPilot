@@ -1,6 +1,7 @@
 /** Answers through CallPilot cloud: the server calls the provider with its own keys. */
 import { LLM_CONFIG, supportsVision, type LlmProviderId } from '@shared/llmModels'
 import { LlmError, type LlmProvider, type LlmStreamRequest } from '../llm/types'
+import type { CloudLlmProvider as CloudProvider } from '@shared/cloud'
 import { CloudError, type CloudClient } from './client'
 
 function toLlmError(error: unknown, aborted: boolean): LlmError {
@@ -25,6 +26,12 @@ function toLlmError(error: unknown, aborted: boolean): LlmError {
   )
 }
 
+const CLOUD_PROVIDERS: readonly string[] = ['anthropic', 'openai', 'gemini']
+
+function isCloudProvider(id: LlmProviderId): id is LlmProviderId & CloudProvider {
+  return CLOUD_PROVIDERS.includes(id)
+}
+
 export class CloudLlmProvider implements LlmProvider {
   constructor(
     private readonly client: CloudClient,
@@ -40,10 +47,17 @@ export class CloudLlmProvider implements LlmProvider {
   }
 
   async *stream(req: LlmStreamRequest): AsyncIterable<string> {
+    const provider = this.provider
+    if (!isCloudProvider(provider)) {
+      throw new LlmError(
+        'bad_request',
+        `${LLM_CONFIG[provider].label} isn't available on CallPilot cloud. Use your own key (Settings > Account) or pick Anthropic, OpenAI or Gemini.`
+      )
+    }
     try {
       for await (const chunk of this.client.streamLlm(
         {
-          provider: this.provider,
+          provider,
           model: req.model,
           system: req.system,
           messages: req.messages,

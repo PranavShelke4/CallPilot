@@ -24,7 +24,9 @@ describe('testApiKey: HTTP providers', () => {
       'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
       { 'x-goog-api-key': KEY }
     ],
-    ['deepgram', 'https://api.deepgram.com/v1/projects', { Authorization: `Token ${KEY}` }]
+    ['deepgram', 'https://api.deepgram.com/v1/projects', { Authorization: `Token ${KEY}` }],
+    ['groq', 'https://api.groq.com/openai/v1/models', { Authorization: `Bearer ${KEY}` }],
+    ['cerebras', 'https://api.cerebras.ai/v1/models', { Authorization: `Bearer ${KEY}` }]
   ] as const)('%s calls its list endpoint with the key', async (provider, url, headers) => {
     const d = deps()
     await expect(testApiKey(provider, KEY, d)).resolves.toEqual({ ok: true, message: 'Key works.' })
@@ -116,5 +118,25 @@ describe('testApiKey: Anthropic (SDK)', () => {
       ok: false,
       message: "Couldn't reach Anthropic. Check your internet connection."
     })
+  })
+})
+
+describe('testApiKey: Perplexity', () => {
+  it('sends one 1-token request to the Agent API', async () => {
+    const d = deps()
+    await expect(testApiKey('perplexity', KEY, d)).resolves.toMatchObject({ ok: true })
+    const [url, init] = (d.fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('https://api.perplexity.ai/v1/agent')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toMatchObject({ max_output_tokens: 1 })
+  })
+
+  it.each([
+    [400, true],
+    [422, true],
+    [401, false]
+  ])('HTTP %i -> ok %s (a refused body still proves the key)', async (status, ok) => {
+    const d = deps({ fetch: vi.fn(async () => response(status)) })
+    expect((await testApiKey('perplexity', KEY, d)).ok).toBe(ok)
   })
 })
