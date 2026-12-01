@@ -12,7 +12,39 @@ export interface TranscriptSegment {
   end: number
   /** False while the speaker is still mid-utterance (text may still change). */
   isFinal: boolean
+  /** Order of the turn in the session, both speakers counted together (TurnManager). */
+  turnIndex?: number | undefined
+  /** speech_end: wall-clock end of the turn's last word (providers with turn detection). */
+  speechEndAt?: number | undefined
+  /** eot_received: when the provider's end-of-turn arrived (wall clock). */
+  eotReceivedAt?: number | undefined
 }
+
+/** One turn in the TurnManager's ordered transcript. */
+export interface Turn {
+  turnIndex: number
+  speaker: Speaker
+  text: string
+  start: number
+  end: number
+  final: boolean
+}
+
+/** Turn lifecycle (main): drafting on 'eager', cancelling on 'resumed', committing on 'end'. */
+export type TurnEvent =
+  | { type: 'start'; speaker: Speaker; turnIndex: number }
+  | { type: 'eager'; speaker: Speaker; turnIndex: number; text: string; speechEndAt: number }
+  | { type: 'resumed'; speaker: Speaker; turnIndex: number }
+  | {
+      type: 'end'
+      speaker: Speaker
+      turnIndex: number
+      text: string
+      start: number
+      end: number
+      speechEndAt: number | null
+      eotReceivedAt: number | null
+    }
 
 /** `transcript:update` payload (main -> overlay). */
 export type TranscriptUpdate =

@@ -316,3 +316,41 @@ export function sessionContextText(input: {
   }
   return lines.join('\n')
 }
+
+/** Phrases longer than this aren't useful boost terms ("5+ years building payment systems"). */
+const MAX_TERM_WORDS = 3
+
+/**
+ * Speech-to-text boost terms from a planned session (its prep pack inputs): company and
+ * prospect names, interviewers and contacts, JD keywords, short must-have / nice-to-have
+ * skills, and the role. Most specific first; duplicates and long phrases dropped.
+ */
+export function prepVocabulary(input: {
+  company?: string | undefined
+  role?: string | undefined
+  interviewers?: Interviewer[] | undefined
+  jd?: JdAnalysis | null | undefined
+  deal?: DealContext | null | undefined
+}): string[] {
+  const candidates = [
+    input.company,
+    input.deal?.prospectCompany,
+    ...(input.interviewers ?? []).map((i) => i.name),
+    input.deal?.contact,
+    ...(input.jd?.keywords ?? []),
+    ...(input.jd?.mustHave ?? []),
+    ...(input.jd?.niceToHave ?? []),
+    input.role
+  ]
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of candidates) {
+    const term = (raw ?? '').trim().replace(/\s+/g, ' ')
+    if (!term || term.split(' ').length > MAX_TERM_WORDS) continue
+    const key = term.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(term)
+  }
+  return out
+}

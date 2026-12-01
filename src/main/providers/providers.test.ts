@@ -34,7 +34,10 @@ describe('provider registry', () => {
       expect(llmModels).toEqual(LLM_CONFIG[id].models.map((m) => m.id))
     }
     for (const id of STT_PROVIDERS) {
-      expect(providerEntry(id)!.models.find((m) => m.kind === 'stt')?.id).toBe(STT_MODELS[id].id)
+      // Flux is a second Deepgram model, under the Deepgram entry.
+      const entry = providerEntry(id === 'deepgram-flux' ? 'deepgram' : id)!
+      const sttModels = entry.models.filter((m) => m.kind === 'stt').map((m) => m.id)
+      expect(sttModels).toContain(STT_MODELS[id].id)
     }
   })
 

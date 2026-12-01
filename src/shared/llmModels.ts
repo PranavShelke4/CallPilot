@@ -323,6 +323,7 @@ export interface LlmUsageEntry {
  */
 export const STT_MODELS = {
   deepgram: { id: 'nova-3', label: 'Nova-3' },
+  'deepgram-flux': { id: 'flux-general-en', label: 'Flux, English, turn detection' },
   assemblyai: {
     id: 'assemblyai-stt-3-7-realtime',
     label: 'Universal-Streaming (stt-3.7 realtime)'

@@ -146,7 +146,8 @@ describe('TranscriptManager', () => {
         text: 'Hello there, how are you?',
         start: 1000,
         end: 2300,
-        isFinal: true
+        isFinal: true,
+        turnIndex: 0
       }
     ])
   })

@@ -389,6 +389,18 @@ export class QuestionDetector {
     this.arm()
   }
 
+  /**
+   * The speech-to-text provider detected the end of Them's turn (Deepgram Flux): judge what
+   * they said now instead of waiting out the silence timer.
+   */
+  endOfTurn(): void {
+    if (!this.timer) return
+    clearTimeout(this.timer)
+    this.timer = null
+    this.openPartials.clear() // the turn is over: its final text has arrived
+    this.onSilence()
+  }
+
   /** Waits for the current processing (tests). */
   idle(): Promise<void> {
     return this.chain

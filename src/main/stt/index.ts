@@ -3,23 +3,36 @@
  * one speech-to-text connection per source, and the results are merged into a single
  * transcript ("Them" = system audio, "Me" = mic) that streams to the overlay.
  *
- * The provider (Deepgram, AssemblyAI, Speechmatics or OpenAI) is chosen in Settings and
- * can change while listening: the old connections close and new ones open on the next
- * speech. A source's connection opens on its first speech, so a muted or disabled mic
- * never opens one.
+ * The provider (Deepgram Nova-3 or Flux, AssemblyAI, Speechmatics or OpenAI) is chosen in
+ * Settings and can change while listening: the old connections close and new ones open.
+ * Most providers open a source's connection on its first speech, so a muted or disabled mic
+ * never opens one. Providers with turn detection (Flux) open both sockets as soon as
+ * listening starts (warm), so the first words of a turn aren't held up by a handshake.
+ *
+ * The TurnManager (transcript.ts) turns the results into an ordered transcript of turns and
+ * reports the turn lifecycle (onTurn). For Them's turns, Flux's end of turn is marked for
+ * latency: speech_end (last word's end) and eot_received.
  */
 import { broadcast } from '../ipc/streams'
 import { app, type WebContents } from 'electron'
 import { AUDIO_CHUNK_MS, AUDIO_SOURCES, type AudioSource } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
-import { STT_PROVIDER_INFO, type SttProviderId, type SttTestResult } from '@shared/stt'
+import {
+  STT_PROVIDER_INFO,
+  TURN_PROVIDERS,
+  type SttProviderId,
+  type SttTestResult
+} from '@shared/stt'
 import type {
   Speaker,
   TranscriptSegment,
   TranscriptUpdate,
-  TranscriptionStatus
+  TranscriptionStatus,
+  Turn,
+  TurnEvent
 } from '@shared/transcript'
 import {
+  getSourceStates,
   onAudioChunk,
   onSpeechChunk,
   reportSttReconnecting,
@@ -28,6 +41,8 @@ import {
   stopTestCapture
 } from '../audio'
 import { sendEvent } from '../ipc/events'
+import { markAt } from '../latency'
+import { currentSession } from '../sessions'
 import { getApiKey } from '../keys'
 import { createLogger } from '../logger'
 import { getSettings, onSettingsChanged } from '../settings'
@@ -35,10 +50,10 @@ import { sendToOverlay } from '../windows'
 import { cloud, CloudError } from '../cloud'
 import { createSttProvider } from './providers'
 import { FatalCredentialsError, type StreamingDeps } from './streaming'
-import { TranscriptManager } from './transcript'
+import { CONTEXT_TURNS, TurnManager } from './transcript'
 import type { SttProvider, SttStatus } from './types'
 
-export { CONTEXT_TOKENS, estimateTokens } from './transcript'
+export { CONTEXT_TOKENS, CONTEXT_TURNS, estimateTokens } from './transcript'
 
 const log = createLogger('stt')
 
@@ -46,10 +61,20 @@ const SPEAKER: Record<AudioSource, Speaker> = { system: 'them', mic: 'me' }
 
 const updateListeners = new Set<(update: TranscriptUpdate) => void>()
 
-const manager = new TranscriptManager((update) => {
+const manager = new TurnManager((update) => {
   broadcast('transcript', update)
   for (const listener of updateListeners) listener(update)
 })
+
+/** Turn lifecycle (start, eager end, resumed, end) for both speakers. */
+export function onTurn(listener: (event: TurnEvent) => void): () => void {
+  return manager.onTurn(listener)
+}
+
+/** The rolling LLM context window: the last ~6 turns, in order. */
+export function getRecentTurns(count = CONTEXT_TURNS): Turn[] {
+  return manager.getRecentTurns(count)
+}
 
 /** Runs `listener` for every transcript update (both speakers, partial and final). */
 export function onTranscriptUpdate(listener: (update: TranscriptUpdate) => void): () => void {
@@ -100,13 +125,22 @@ function devDeps(): StreamingDeps {
     ...(getSettings().cloudMode === 'cloud'
       ? {
           credentials: () =>
-            cloud.sttCredentials(id).catch((error: unknown) => {
-              // Out of credits or signed out: retrying won't help.
-              if (error instanceof CloudError && (error.status === 401 || error.status === 402)) {
-                throw new FatalCredentialsError(error.message)
-              }
-              throw error
-            })
+            cloud
+              // Flux uses a Deepgram token; the cloud's relay only speaks Deepgram v1.
+              .sttCredentials(id === 'deepgram-flux' ? 'deepgram' : id)
+              .then((credentials) => {
+                if (id === 'deepgram-flux' && credentials.baseUrl) {
+                  throw new Error('CallPilot cloud could not issue a Deepgram token for Flux')
+                }
+                return credentials
+              })
+              .catch((error: unknown) => {
+                // Out of credits or signed out: retrying won't help.
+                if (error instanceof CloudError && (error.status === 401 || error.status === 402)) {
+                  throw new FatalCredentialsError(error.message)
+                }
+                throw error
+              })
         }
       : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) }
@@ -127,6 +161,17 @@ function providerFor(source: AudioSource): SttProvider | null {
   const speaker = SPEAKER[source]
   provider.on('partial', (p) => manager.handlePartial(speaker, p))
   provider.on('final', (f) => manager.handleFinal(speaker, f))
+  provider.on('startOfTurn', (t) => manager.handleStartOfTurn(speaker, t))
+  provider.on('eagerEndOfTurn', (t) => manager.handleEagerEndOfTurn(speaker, t))
+  provider.on('turnResumed', () => manager.handleTurnResumed(speaker))
+  provider.on('endOfTurn', (t) => {
+    if (source === 'system') {
+      const session = currentSession().id
+      markAt('speech_end', session, t.speechEnd)
+      markAt('eot_received', session, t.eotReceivedAt)
+    }
+    manager.handleEndOfTurn(speaker, t)
+  })
   provider.on('status', (s) => {
     providerStatus.set(source, s.state)
     reportSttReconnecting(source, s.state === 'reconnecting')
@@ -148,6 +193,9 @@ function providerFor(source: AudioSource): SttProvider | null {
 
   const { transcriptionLanguage } = getSettings()
   const vocabulary = effectiveVocabulary()
+  if (providerId === 'deepgram-flux' && !transcriptionLanguage.startsWith('en')) {
+    log.warn(`Deepgram Flux is English-only; transcribing ${source} as English`)
+  }
   void provider.start({ language: transcriptionLanguage, keywords: vocabulary, source })
   log.info(
     `Transcribing ${source} with ${STT_PROVIDER_INFO[providerId].label} ` +
@@ -193,6 +241,7 @@ export function startTranscription(): void {
     apiKey = 'cloud'
     active = true
     setStatus({ state: 'connecting' })
+    openWarm()
     return
   }
   try {
@@ -211,6 +260,18 @@ export function startTranscription(): void {
   }
   active = true
   setStatus({ state: 'connecting' })
+  openWarm()
+}
+
+/**
+ * Turn-detecting providers: open each capturing source's socket now (keep-alive holds it
+ * open between turns) instead of on the first speech.
+ */
+function openWarm(): void {
+  if (!active || !TURN_PROVIDERS.includes(providerId)) return
+  const states = getSourceStates()
+  if (states.system !== 'muted') providerFor('system')
+  if (getSettings().captureMic && states.mic !== 'muted') providerFor('mic')
 }
 
 /** Stop transcribing; pending results are flushed into the transcript first. */
@@ -225,20 +286,46 @@ export async function stopTranscription(): Promise<void> {
 
 /** Terms from the user's documents (names, products, technical terms), added to the vocabulary. */
 let documentTerms: string[] = []
+/** Terms from the session's prep pack (company, role, interviewers, JD keywords). */
+let prepTerms: string[] = []
 
-/** The user's vocabulary first, then document terms; up to 100 in total. */
+/** The user's vocabulary first, then prep pack terms, then document terms; up to 100. */
 function effectiveVocabulary(): string[] {
-  const own = getSettings().vocabulary
-  const seen = new Set(own.map((t) => t.toLowerCase()))
-  const extra = documentTerms.filter((t) => !seen.has(t.toLowerCase()))
-  return [...own, ...extra].slice(0, 100)
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const term of [...getSettings().vocabulary, ...prepTerms, ...documentTerms]) {
+    const t = term.trim()
+    if (!t || seen.has(t.toLowerCase())) continue
+    seen.add(t.toLowerCase())
+    out.push(t)
+  }
+  return out.slice(0, 100)
 }
 
-/** Sets the document terms; reconnects if listening so the provider picks them up. */
+/**
+ * The vocabulary changed while listening: providers that can take it live (Flux Configure)
+ * do; any other open connection reconnects so it picks the terms up.
+ */
+function applyVocabulary(reason: string): void {
+  if (!active || providers.size === 0) return // the next connection uses the new terms
+  const vocabulary = effectiveVocabulary()
+  const live = [...providers.values()].map((p) => p.updateKeywords?.(vocabulary) ?? false)
+  if (live.every(Boolean)) log.info(`${reason}; ${vocabulary.length} terms sent live`)
+  else void restartTranscription(reason)
+}
+
+/** Sets the document terms; providers pick them up while listening. */
 export function setDocumentVocabulary(terms: string[]): void {
   if (terms.join('\n') === documentTerms.join('\n')) return
   documentTerms = terms
-  if (active) void restartTranscription('document vocabulary changed')
+  applyVocabulary('Document vocabulary changed')
+}
+
+/** Sets the session's prep pack vocabulary (keyterm boosting); [] for an unplanned session. */
+export function setPrepVocabulary(terms: string[]): void {
+  if (terms.join('\n') === prepTerms.join('\n')) return
+  prepTerms = terms
+  applyVocabulary('Prep pack vocabulary changed')
 }
 
 /** Provider/language/vocabulary changed: reconnect with the new settings, no restart needed. */
@@ -256,11 +343,10 @@ onSettingsChanged((next, previous) => {
     void restartTranscription(
       `Speech-to-text switched to ${STT_PROVIDER_INFO[next.sttProvider].label}`
     )
-  } else if (
-    next.transcriptionLanguage !== previous.transcriptionLanguage ||
-    next.vocabulary.join('\n') !== previous.vocabulary.join('\n')
-  ) {
+  } else if (next.transcriptionLanguage !== previous.transcriptionLanguage) {
     void restartTranscription('Transcription settings changed')
+  } else if (next.vocabulary.join('\n') !== previous.vocabulary.join('\n')) {
+    applyVocabulary('Vocabulary changed')
   }
 })
 

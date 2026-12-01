@@ -5,7 +5,9 @@
  *   - connect, reconnect with exponential backoff (1s, 2s, 4s ... 30s)
  *   - buffering up to 30 s of audio while disconnected (or until the provider says it is
  *     ready) and replaying it
- *   - keep-alive during silence (the voice gate sends nothing then)
+ *   - keep-alive during silence (the voice gate sends nothing then): a text message, a
+ *     WebSocket ping, or a short burst of silent audio (Flux has no keep-alive message)
+ *   - turn events (Flux): start / eager end / resumed / end of turn, times mapped to wall clock
  *   - mapping provider stream time back to wall-clock time (AudioClock)
  *   - graceful stop (provider's close message, wait for the final results)
  *   - fatal errors (invalid key etc.) stop without a retry loop
@@ -60,9 +62,24 @@ export type AdapterEvent =
   | { type: 'error'; message: string; fatal: boolean }
   /** The server has delivered everything after our close request: close the socket. */
   | { type: 'ended' }
+  /** Model-based turn detection. Times are stream seconds (end = the last word's end). */
+  | {
+      type: 'turn'
+      event: 'start' | 'eager' | 'resumed' | 'end'
+      turnIndex: number
+      transcript: string
+      start?: number | undefined
+      end?: number | undefined
+      confidence?: number | undefined
+      trigger?: string | undefined
+    }
 
 export type KeepAlive =
-  { kind: 'text'; message: string; everyMs: number } | { kind: 'ping'; everyMs: number } | null
+  | { kind: 'text'; message: string; everyMs: number }
+  | { kind: 'ping'; everyMs: number }
+  /** Send `ms` of silent audio (billed as audio, so keep it short). */
+  | { kind: 'silence'; ms: number; everyMs: number }
+  | null
 
 export interface SttAdapter {
   /** Display name, e.g. "Deepgram". */
@@ -75,6 +92,15 @@ export interface SttAdapter {
    * are joined until they reach it; a remainder is padded with silence on flush/close.
    */
   readonly minFrameMs?: number
+  /**
+   * Silence sent after the voice gate closes (flush), so a provider that detects the end of a
+   * turn from the audio itself (Flux) hears the pause.
+   */
+  readonly flushSilenceMs?: number
+  /** Apply new options (keyterms) on the live connection; false = not supported. */
+  configure?(opts: SttStartOptions, ctx: AdapterContext): boolean
+  /** The connection closed (clear any timers the adapter keeps). */
+  onClose?(): void
   url(opts: SttStartOptions, baseUrl?: string): string
   headers(apiKey: string): Record<string, string>
   /** New connection opened. Return true if audio may be sent right away. */
@@ -314,6 +340,7 @@ export class StreamingSttProvider implements SttProvider {
     socket.on('close', (code, reason) => {
       if (socket !== this.socket) return
       this.clearConnectionTimers()
+      this.adapter.onClose?.()
       this.socket = null
       this.ready = false
       if (this.stopping || this.fatal) {
@@ -376,6 +403,38 @@ export class StreamingSttProvider implements SttProvider {
         break
       case 'ended':
         this.socket?.close(1000)
+        break
+      case 'turn':
+        this.emitTurn(event)
+        break
+    }
+  }
+
+  private emitTurn(event: Extract<AdapterEvent, { type: 'turn' }>): void {
+    const now = this.clock.position
+    const start = this.clock.toWall(event.start ?? now)
+    const speechEnd = Math.max(start, this.clock.toWall(event.end ?? now))
+    const { turnIndex, transcript } = event
+    switch (event.event) {
+      case 'start':
+        this.emit('startOfTurn', { turnIndex, start })
+        break
+      case 'eager':
+        this.emit('eagerEndOfTurn', { turnIndex, transcript, start, speechEnd })
+        break
+      case 'resumed':
+        this.emit('turnResumed', { turnIndex })
+        break
+      case 'end':
+        this.emit('endOfTurn', {
+          turnIndex,
+          transcript,
+          start,
+          speechEnd,
+          eotReceivedAt: Date.now(),
+          trigger: event.trigger ?? 'model',
+          confidence: event.confidence ?? 0
+        })
         break
     }
   }
@@ -470,16 +529,31 @@ export class StreamingSttProvider implements SttProvider {
       if (!socket || socket.readyState !== OPEN) return
       if (Date.now() - this.lastSendAt < keepAlive.everyMs - 100) return
       if (keepAlive.kind === 'text') socket.send(keepAlive.message)
-      else socket.ping()
+      else if (keepAlive.kind === 'silence') {
+        if (!this.ready) return
+        this.sendAudio(new Int16Array((keepAlive.ms * AUDIO_SAMPLE_RATE) / 1000), Date.now())
+        this.sendPending(true)
+      } else socket.ping()
       this.lastSendAt = Date.now()
     }, keepAlive.everyMs)
   }
 
   flush(): void {
     if (this.ready && this.socket?.readyState === OPEN) {
+      const silenceMs = this.adapter.flushSilenceMs ?? 0
+      if (silenceMs > 0) {
+        this.sendAudio(new Int16Array((silenceMs * AUDIO_SAMPLE_RATE) / 1000), Date.now())
+      }
       this.sendPending(true)
       this.adapter.flush(this.ctx)
     }
+  }
+
+  updateKeywords(keywords: string[]): boolean {
+    if (!this.options) return false
+    this.options = { ...this.options, keywords }
+    if (!this.ready || this.socket?.readyState !== OPEN || !this.adapter.configure) return false
+    return this.adapter.configure(this.options, this.ctx)
   }
 
   /** Asks the server for its final results, then closes. Buffered audio is discarded. */

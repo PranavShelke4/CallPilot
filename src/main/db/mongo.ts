@@ -84,6 +84,20 @@ export const MIGRATIONS: Migration[] = [
       await db.collection('resumes').createIndex({ last_used_at: -1 })
       await db.collection('prep_items').createIndex({ session_id: 1, kind: 1 })
     }
+  },
+  {
+    version: 3,
+    description: 'transcript turns: turn_index, speech_end_ms, eot_received_ms',
+    async up(db) {
+      // Lines saved before turns existed have no turn data.
+      await db
+        .collection('transcript_segments')
+        .updateMany(
+          { turn_index: { $exists: false } },
+          { $set: { turn_index: null, speech_end_ms: null, eot_received_ms: null } }
+        )
+      await db.collection('transcript_segments').createIndex({ session_id: 1, turn_index: 1 })
+    }
   }
 ]
 

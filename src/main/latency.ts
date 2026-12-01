@@ -2,6 +2,8 @@
  * Latency marks: high-resolution timestamps (performance.now() in main) for the steps between
  * "the question ended" and "the first answer token is on screen".
  *
+ *   markAt('speech_end', sessionId, wallMs)      Them's last word ended (turn-detecting STT)
+ *   mark('eot_received', sessionId)              the provider's end-of-turn arrived
  *   mark('question_final', sessionId)            speech-to-text delivered Them's final text
  *   mark('question_detected', sessionId)         the detector decided it's a question
  *   mark('answer_started', sessionId, answerId)  an answer request began
@@ -16,6 +18,8 @@ import { createLogger } from './logger'
 const log = createLogger('latency')
 
 export const MARK_EVENTS = [
+  'speech_end',
+  'eot_received',
   'question_final',
   'question_detected',
   'answer_started',
@@ -42,12 +46,27 @@ const byAnswer = new Map<string, Partial<Record<MarkEvent, number>>>()
 
 /** Records `event` now. Cheap enough to call on every hot path. */
 export function mark(event: MarkEvent, sessionId: string, answerId?: string | null): Mark {
-  const m: Mark = { event, sessionId, answerId: answerId ?? null, t: now() }
+  return record(event, sessionId, answerId ?? null, now())
+}
+
+/** Records `event` at wall-clock time `wallMs` (ms since epoch), e.g. when a word ended. */
+export function markAt(event: MarkEvent, sessionId: string, wallMs: number): Mark {
+  return record(event, sessionId, null, now() - Math.max(0, Date.now() - wallMs))
+}
+
+function record(event: MarkEvent, sessionId: string, answerId: string | null, t: number): Mark {
+  const m: Mark = { event, sessionId, answerId, t }
   marks.push(m)
   if (marks.length > MAX_MARKS) marks = marks.slice(-MAX_MARKS / 2)
 
   if (!m.answerId) {
     const p = pending.get(sessionId) ?? {}
+    if (event === 'speech_end') {
+      // A newer turn: marks from the previous one no longer apply.
+      delete p.eot_received
+      delete p.question_final
+      delete p.question_detected
+    }
     if (event === 'question_final') delete p.question_detected // a newer question
     p[event] = m.t
     pending.set(sessionId, p)
@@ -92,7 +111,10 @@ export function latencySummary(): Record<string, LatencyStat> {
     ['question_final', 'question_detected'],
     ['question_detected', 'answer_started'],
     ['answer_started', 'first_token'],
-    ['question_final', 'first_token']
+    ['question_final', 'first_token'],
+    ['speech_end', 'eot_received'],
+    ['eot_received', 'question_detected'],
+    ['speech_end', 'first_token']
   ]
   const out: Record<string, LatencyStat> = {}
   for (const [from, to] of pairs) {
@@ -141,7 +163,9 @@ function logAnswer(answerId: string, t: Partial<Record<MarkEvent, number>>): voi
     `answer ${answerId.slice(0, 8)}: final→detected ${step('question_final', 'question_detected')}, ` +
       `detected→started ${step('question_detected', 'answer_started')}, ` +
       `started→first token ${step('answer_started', 'first_token')}, ` +
-      `final→first token ${step('question_final', 'first_token')}`
+      `final→first token ${step('question_final', 'first_token')}, ` +
+      `speech end→eot ${step('speech_end', 'eot_received')}, ` +
+      `speech end→first token ${step('speech_end', 'first_token')}`
   )
 }
 

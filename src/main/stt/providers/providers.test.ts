@@ -1,7 +1,7 @@
 /**
  * Each speech-to-text provider against a mocked WebSocket server (ws) that speaks its
  * protocol: connect (auth + handshake), partial, final, reconnect after a drop, and a
- * fatal error. The same scenarios run for all four providers.
+ * fatal error. The same scenarios run for every provider.
  */
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -148,6 +148,65 @@ const deepgram: Fixture = {
       is_final: true,
       speech_final: true,
       channel: { alternatives: [{ transcript: text, confidence: 0.9 }] }
+    }),
+  finalEndsUtterance: true,
+  dropConnection: (conn) => conn.ws.close(1011, 'NET-0001'),
+  fatalTiming: 'before-connect',
+  triggerFatal: (server) => {
+    server.rejectWith = 401
+  },
+  fatalMessage: /Deepgram rejected the API key \(HTTP 401\)/
+}
+
+const flux: Fixture = {
+  id: 'deepgram-flux',
+  path: '/v2/listen',
+  checkHandshake(conn) {
+    expect(conn.headers.authorization).toBe(`Token ${KEY}`)
+    const q = conn.url.searchParams
+    expect(q.get('model')).toBe('flux-general-en')
+    expect(q.get('encoding')).toBe('linear16')
+    expect(q.get('sample_rate')).toBe('16000')
+    expect(q.get('eot_threshold')).toBe('0.78')
+    expect(q.get('eager_eot_threshold')).toBe('0.55')
+    expect(q.get('eot_timeout_ms')).toBe('5000')
+    expect(q.getAll('keyterm')).toEqual(['Acme'])
+    expect(q.get('language')).toBeNull() // Flux takes no language parameter
+  },
+  serve(server) {
+    server.onConnect = (conn) => send(conn, { type: 'Connected', request_id: 'r1', sequence_id: 0 })
+    server.onMessage = (conn, text) => {
+      if (text.includes('CloseStream')) conn.ws.close(1000)
+    }
+  },
+  checkSetup() {},
+  audioFrames: (conn) => conn.binary.length,
+  sendPartial: (conn, text) =>
+    send(conn, {
+      type: 'TurnInfo',
+      request_id: 'r1',
+      sequence_id: 1,
+      event: 'Update',
+      turn_index: 0,
+      audio_window_start: 0,
+      audio_window_end: 0.5,
+      transcript: text,
+      words: [{ word: text, confidence: 0.8, start: 0.1, end: 0.4 }],
+      end_of_turn_confidence: 0.2
+    }),
+  sendFinal: (conn, text) =>
+    send(conn, {
+      type: 'TurnInfo',
+      request_id: 'r1',
+      sequence_id: 2,
+      event: 'EndOfTurn',
+      turn_index: 0,
+      audio_window_start: 0,
+      audio_window_end: 0.9,
+      transcript: text,
+      words: [{ word: text, confidence: 0.9, start: 0.1, end: 0.6 }],
+      end_of_turn_confidence: 0.91,
+      trigger: 'model'
     }),
   finalEndsUtterance: true,
   dropConnection: (conn) => conn.ws.close(1011, 'NET-0001'),
@@ -345,6 +404,10 @@ function collect(provider: SttProvider) {
   const events: { [K in keyof SttEvents]: SttEvents[K][] } = {
     partial: [],
     final: [],
+    startOfTurn: [],
+    eagerEndOfTurn: [],
+    turnResumed: [],
+    endOfTurn: [],
     error: [],
     status: []
   }
@@ -356,7 +419,7 @@ function collect(provider: SttProvider) {
 
 const chunk = (value = 500) => new Int16Array(1600).fill(value)
 
-describe.each([deepgram, assemblyai, speechmatics, openai])(
+describe.each([deepgram, flux, assemblyai, speechmatics, openai])(
   '$id provider (mocked ws server)',
   (fx) => {
     let server: MockServer
@@ -452,6 +515,7 @@ describe.each([deepgram, assemblyai, speechmatics, openai])(
       expect(events.status.at(-1)).toEqual({ state: 'closed' })
       const closeRequest: Record<SttProviderId, (c: Conn) => boolean> = {
         deepgram: (c) => c.texts.includes('{"type":"CloseStream"}'),
+        'deepgram-flux': (c) => c.texts.includes('{"type":"CloseStream"}'),
         assemblyai: (c) => c.texts.includes('{"type":"Terminate"}'),
         speechmatics: (c) =>
           c

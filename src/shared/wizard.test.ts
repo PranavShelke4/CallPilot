@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  prepVocabulary,
   DEFAULT_STYLE,
   LANE_MODELS,
   SESSION_LANGUAGES,
@@ -82,5 +83,44 @@ describe('sessionContextText', () => {
       'Round: System design\nInterviewer(s): Ana\nSeniority: Senior\nMust have: Go; SQL\nResponsibilities: Own the ledger\nKeywords to use: payments'
     )
     expect(sessionContextText({})).toBe('')
+  })
+})
+
+describe('prepVocabulary (speech-to-text keyterms)', () => {
+  it('takes names, JD keywords and short skills; drops long phrases and duplicates', () => {
+    expect(
+      prepVocabulary({
+        company: 'Stripe',
+        role: 'Staff Engineer',
+        interviewers: [
+          { name: 'Priya Raman', linkedin: '' },
+          { name: ' ', linkedin: '' }
+        ],
+        jd: {
+          mustHave: ['Kafka', '5+ years building large payment systems'],
+          niceToHave: ['kafka', 'Rust'],
+          responsibilities: ['Own the ledger'],
+          seniority: 'Staff',
+          keywords: ['ledger', 'idempotency']
+        },
+        deal: null
+      })
+    ).toEqual(['Stripe', 'Priya Raman', 'ledger', 'idempotency', 'Kafka', 'Rust', 'Staff Engineer'])
+  })
+
+  it('uses the prospect and contact for sales calls', () => {
+    expect(
+      prepVocabulary({
+        company: '',
+        deal: {
+          prospectCompany: 'Globex',
+          contact: 'Hank Scorpio',
+          painPoints: [],
+          offer: '',
+          pricingNotes: '',
+          objections: []
+        }
+      })
+    ).toEqual(['Globex', 'Hank Scorpio'])
   })
 })

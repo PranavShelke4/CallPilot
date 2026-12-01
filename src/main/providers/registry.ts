@@ -24,16 +24,17 @@ const STT_LANGUAGES = TRANSCRIPTION_LANGUAGES.map((l) => l.code)
 interface Spec {
   id: KeyProvider
   label: string
-  stt?: SttProviderId
+  /** Speech-to-text models this key unlocks (Deepgram: Nova-3 and Flux). */
+  stt?: SttProviderId[]
   llm?: LlmProviderId
   search?: SearchProviderId
 }
 
 const SPECS: Spec[] = [
-  { id: 'deepgram', label: 'Deepgram', stt: 'deepgram' },
-  { id: 'assemblyai', label: 'AssemblyAI', stt: 'assemblyai' },
-  { id: 'speechmatics', label: 'Speechmatics', stt: 'speechmatics' },
-  { id: 'openai', label: 'OpenAI', stt: 'openai', llm: 'openai', search: 'openai' },
+  { id: 'deepgram', label: 'Deepgram', stt: ['deepgram', 'deepgram-flux'] },
+  { id: 'assemblyai', label: 'AssemblyAI', stt: ['assemblyai'] },
+  { id: 'speechmatics', label: 'Speechmatics', stt: ['speechmatics'] },
+  { id: 'openai', label: 'OpenAI', stt: ['openai'], llm: 'openai', search: 'openai' },
   { id: 'anthropic', label: 'Anthropic', llm: 'anthropic' },
   { id: 'gemini', label: 'Google (Gemini)', llm: 'gemini', search: 'gemini' },
   { id: 'groq', label: 'Groq', llm: 'groq' },
@@ -44,10 +45,12 @@ const SPECS: Spec[] = [
 function build(spec: Spec): ProviderEntry {
   const kinds: ProviderKind[] = []
   const models: ProviderModel[] = []
-  if (spec.stt) {
+  if (spec.stt?.length) {
     kinds.push('stt')
-    const m = STT_MODELS[spec.stt]
-    models.push({ id: m.id, label: m.label, kind: 'stt' })
+    for (const id of spec.stt) {
+      const m = STT_MODELS[id]
+      models.push({ id: m.id, label: m.label, kind: 'stt' })
+    }
   }
   if (spec.llm) {
     kinds.push('llm')

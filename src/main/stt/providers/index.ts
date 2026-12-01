@@ -3,6 +3,7 @@ import { StreamingSttProvider, type SttAdapter, type StreamingDeps } from '../st
 import type { SttProvider } from '../types'
 import { AssemblyAiAdapter } from './assemblyai'
 import { DeepgramAdapter } from './deepgram'
+import { DeepgramFluxAdapter } from './deepgramFlux'
 import { OpenAiTranscribeAdapter } from './openai'
 import { SpeechmaticsAdapter } from './speechmatics'
 
@@ -10,6 +11,8 @@ export function createAdapter(id: SttProviderId): SttAdapter {
   switch (id) {
     case 'deepgram':
       return new DeepgramAdapter()
+    case 'deepgram-flux':
+      return new DeepgramFluxAdapter()
     case 'assemblyai':
       return new AssemblyAiAdapter()
     case 'speechmatics':

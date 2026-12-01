@@ -16,7 +16,7 @@ import { IpcChannels } from '@shared/ipc'
 import { assist, cancelAssist, completeLlm, LlmError } from '../llm'
 import { createLogger } from '../logger'
 import { getSettings } from '../settings'
-import { getTranscriptSnapshot, onTranscriptUpdate } from '../stt'
+import { getTranscriptSnapshot, onTranscriptUpdate, onTurn } from '../stt'
 import { getOverlayWindow, sendToOverlay, showOverlay } from '../windows'
 import { profileText, retrieve, wholeDocuments } from '../rag'
 import { currentSession, recordAnswer, recordTranscriptUpdate } from '../sessions'
@@ -91,6 +91,13 @@ onTranscriptUpdate((update) => {
   }
   detector.onUpdate(update)
   recordTranscriptUpdate(update)
+})
+onTurn((event) => {
+  // Flux decided Them's turn is over (eotReceivedAt is only set by turn-detecting providers;
+  // other providers' utterance ends still wait for the detector's silence timer).
+  if (event.type === 'end' && event.speaker === 'them' && event.eotReceivedAt !== null) {
+    detector.endOfTurn()
+  }
 })
 
 /** Latency marks for an answer: started, first token, done (src/main/latency.ts). */

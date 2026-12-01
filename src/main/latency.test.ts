@@ -8,6 +8,7 @@ const {
   clearMarks,
   latencySummary,
   mark,
+  markAt,
   setClock,
   allMarks,
   MAX_MARKS,
@@ -35,6 +36,30 @@ function run(answerId: string, final: number, detected: number, started: number,
 }
 
 describe('latency marks', () => {
+  it('records speech_end in the past and links it to the answer', () => {
+    vi.setSystemTime(50_000)
+    t = 9000
+    markAt('speech_end', 's1', 49_400) // the last word ended 600 ms ago
+    markAt('eot_received', 's1', 49_750)
+    run('a1', 9100, 9200, 9210, 9800)
+    expect(answerTimings('a1')).toMatchObject({ speech_end: 8400, eot_received: 8750 })
+    expect(between('a1', 'speech_end', 'first_token')).toBe(1400)
+    expect(latencySummary()['speech_end → eot_received']).toMatchObject({ p50: 350 })
+    vi.useRealTimers()
+  })
+
+  it('a new speech_end drops the previous turn’s marks', () => {
+    vi.setSystemTime(50_000)
+    t = 1000
+    mark('question_final', 's1')
+    mark('question_detected', 's1')
+    markAt('speech_end', 's1', 50_000)
+    t = 1200
+    mark('answer_started', 's1', 'a2')
+    expect(answerTimings('a2')).toEqual({ speech_end: 1000, answer_started: 1200 })
+    vi.useRealTimers()
+  })
+
   it('links question marks to the answer that follows', () => {
     run('a1', 1000, 1850, 1860, 2500)
     expect(answerTimings('a1')).toEqual({

@@ -52,6 +52,11 @@ interface SegmentRow {
   text: string
   start_ms: number
   end_ms: number
+  /** Order of the turn in the session (both speakers). */
+  turn_index: number | null
+  /** speech_end / eot_received (ms from session start), with turn-detecting speech-to-text. */
+  speech_end_ms: number | null
+  eot_received_ms: number | null
 }
 
 const FLUSH_MS = 2000
@@ -226,7 +231,12 @@ export function recordTranscriptUpdate(update: TranscriptUpdate): void {
     speaker: segment.speaker,
     text: segment.text.trim(),
     start_ms: Math.max(0, segment.start - current.startedAt),
-    end_ms: Math.max(0, segment.end - current.startedAt)
+    end_ms: Math.max(0, segment.end - current.startedAt),
+    turn_index: segment.turnIndex ?? null,
+    speech_end_ms:
+      segment.speechEndAt != null ? Math.max(0, segment.speechEndAt - current.startedAt) : null,
+    eot_received_ms:
+      segment.eotReceivedAt != null ? Math.max(0, segment.eotReceivedAt - current.startedAt) : null
   })
   flushTimer ??= setTimeout(() => void flushSegments(), FLUSH_MS)
 }

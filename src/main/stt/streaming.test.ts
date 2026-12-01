@@ -72,6 +72,10 @@ describe('StreamingSttProvider engine', () => {
     const events: { [K in keyof SttEvents]: SttEvents[K][] } = {
       partial: [],
       final: [],
+      startOfTurn: [],
+      eagerEndOfTurn: [],
+      turnResumed: [],
+      endOfTurn: [],
       error: [],
       status: []
     }

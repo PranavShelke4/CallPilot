@@ -38,6 +38,7 @@ import {
   DEPTH_LENGTH,
   LANE_MODELS,
   modeForType,
+  prepVocabulary,
   sessionContextText,
   sttLanguage
 } from '@shared/wizard'
@@ -46,6 +47,7 @@ import { getSettings, updateSettings } from './settings'
 import {
   getSessionTranscript,
   resetTranscript,
+  setPrepVocabulary,
   setTranscriptionFatalListener,
   startTranscription,
   stopTranscription
@@ -211,6 +213,7 @@ export function startNewSession(
   }
   state.sessionId = randomUUID()
   beginSession(state.sessionId, sessionDefaults(), setup, documents)
+  setPrepVocabulary([]) // no prep pack for an unplanned session
   resetTranscript(state.sessionId)
   resetAnswers()
   resetLlmSession()
@@ -240,6 +243,8 @@ const oneOfType = (v: unknown): SessionType =>
 
 async function applySessionPlan(id: string, row: Document): Promise<void> {
   const input = await getPlannedInput(id)
+  // The prep pack's names and terms boost recognition (Flux takes them live).
+  setPrepVocabulary(input ? prepVocabulary(input) : [])
   if (!input) return
   const settings = getSettings()
   const style = input.style

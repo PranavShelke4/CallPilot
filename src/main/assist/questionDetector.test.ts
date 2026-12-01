@@ -279,6 +279,24 @@ describe('QuestionDetector', () => {
     ])
   })
 
+  it('judges at once when speech-to-text reports the end of the turn (Flux)', async () => {
+    detector.onSegment(seg('them', 'We have ten million users.'))
+    detector.onSegment(seg('them', 'How would you scale it?'))
+    detector.endOfTurn()
+    await detector.idle()
+    expect(emitted.map((e) => e.question)).toEqual([
+      'We have ten million users. How would you scale it?'
+    ])
+    await settle() // and the silence timer doesn't fire a second time
+    expect(emitted).toHaveLength(1)
+  })
+
+  it('ignores an end of turn with nothing pending', async () => {
+    detector.endOfTurn()
+    await settle()
+    expect(emitted).toEqual([])
+  })
+
   it('partial updates from Them keep it waiting; the user speaking does not', async () => {
     detector.onSegment(seg('them', 'Imagine you have a big outage.'))
     await settle(700)

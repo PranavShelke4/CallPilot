@@ -176,7 +176,10 @@ same zod schema as before.
 ### Latency marks
 
 `mark(event, sessionId, answerId?)` in `src/main/latency.ts` records `performance.now()` for:
-`question_final`, `question_detected`, `answer_started`, `first_token` and `answer_done`.
+`question_final`, `question_detected`, `answer_started`, `first_token` and `answer_done`. With
+Deepgram Flux, Them's end of turn adds `speech_end` (the last word's end, recorded after the fact
+with `markAt`) and `eot_received` (when the EndOfTurn arrived), so the summary also shows
+speech end → end of turn and speech end → first token.
 Question marks are linked to the answer that follows. Each finished answer logs its breakdown
 at debug level. `latencySummary()` gives p50/p95 per step.
 
@@ -359,20 +362,40 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
 (Settings → Providers & Keys).
 
 - **Providers** (Settings → Transcription, switchable while listening, no restart): Deepgram
-  (`nova-3`), AssemblyAI (Universal streaming v3), Speechmatics (realtime) and OpenAI realtime
-  transcription. Each one is an `SttAdapter` in `src/main/stt/providers/` that only translates
-  the provider's protocol; `streaming.ts` (`StreamingSttProvider`) does the rest for all of them
-  and implements the `SttProvider` interface (`start`, `pushAudio`, `stop`,
-  `on('partial'|'final'|'error'|'status')`).
-- **One connection per source**, opened on that source's first speech (a muted mic opens none).
+  (`nova-3`), Deepgram Flux (`flux-general-en`, English, turn detection), AssemblyAI (Universal
+  streaming v3), Speechmatics (realtime) and OpenAI realtime transcription. Each one is an
+  `SttAdapter` in `src/main/stt/providers/` that only translates the provider's protocol;
+  `streaming.ts` (`StreamingSttProvider`) does the rest for all of them and implements the
+  `SttProvider` interface (`start`, `pushAudio`, `flush`, `updateKeywords`, `stop`,
+  `on('partial'|'final'|'startOfTurn'|'eagerEndOfTurn'|'turnResumed'|'endOfTurn'|'error'|'status')`).
+- **Deepgram Flux** (`deepgramFlux.ts`, uses the Deepgram key): `wss://api.deepgram.com/v2/listen`
+  with `eager_eot_threshold` 0.55, `eot_threshold` 0.78 and `eot_timeout_ms` 5000 (constants in
+  `src/shared/stt.ts`, clamped to Flux's ranges), and one `keyterm` per vocabulary term. Its
+  TurnInfo events become partials plus start / eager end / resumed / end of turn. Both sockets open
+  when listening starts (warm). Flux has no KeepAlive message, so 80 ms of silence goes out after
+  5 s without audio. When the voice gate closes, 400 ms of trailing silence lets Flux hear the
+  pause; if the turn is still open when Flux's own 5 s timeout would have fired, `ForceEndTurn`
+  ends it. Keyterm changes are sent live with `Configure` (no reconnect). In cloud mode Flux needs
+  a Deepgram token from the server (the cloud relay only speaks Deepgram v1).
+- **One connection per source**, opened on that source's first speech (a muted mic opens none),
+  or at listening start for Flux.
   Reconnects with backoff (1s ... 30s), buffers up to 30 s of audio while offline and replays it,
   keeps the connection alive during silence, and flushes when the voice gate closes. An invalid
   key stops transcription with a clear message, without retrying.
 - Provider timestamps restart at 0 per connection and skip the silence the voice gate removed;
   `audioClock.ts` maps them back to wall-clock time so both speakers can be ordered together.
-- `TranscriptManager` (`transcript.ts`) merges partial/final results into ordered segments,
-  streams them to the overlay (`transcript:update`), keeps the full session transcript and a
-  rolling window of the latest ~4,000 tokens for LLM context (`getTranscriptContext()`).
+- `TurnManager` (`transcript.ts`) merges partial/final results into an ordered transcript of
+  turns (`turnIndex`, speaker, text, start, end, final), across both speakers, and streams them to
+  the overlay (`transcript:update`: row 2 and the Transcript tab). It reports the turn lifecycle
+  (`onTurn`: start, eager, resumed, end; other providers end a turn at end of utterance), keeps a
+  rolling window of the last 6 turns (`getRecentTurns()`) and of ~4,000 tokens
+  (`getTranscriptContext()`), and final turns are saved to MongoDB (`transcript_segments`, with
+  `turn_index`, `speech_end_ms` and `eot_received_ms`; migration 3).
+- With Flux, Them's end of turn makes the question detector judge right away instead of waiting
+  out its 800 ms silence timer.
+- **Vocabulary (keyterms):** your Settings vocabulary, then the planned session's prep pack terms
+  (company, interviewers or prospect, JD keywords and short skills, role; `prepVocabulary()` in
+  `src/shared/wizard.ts`), then document terms; up to 100.
 - **Test transcription** (Settings → Transcription) records 10 s from the mic with the selected
   provider and shows the text, connect time and partial/final latency.
 - **Transcript tab:** rolling lines (Them in blue, Me in grey, partial text in italics until
