@@ -85,6 +85,13 @@ export interface PromptInput {
   question?: string | null | undefined
   /** A quick action (Recap, Fact check, a custom action...): replaces the question. */
   action?: ActionTemplate | undefined
+  /**
+   * Chat: a message the user typed to the assistant (not something Them said), with the whole
+   * session as the transcript and the answer on screen, which "that answer" refers to.
+   */
+  chat?:
+    | { message: string; onScreen?: { question?: string | undefined; text: string } | undefined }
+    | undefined
   /** Screenshots and files sent with this request (images/PDFs go to the model separately). */
   attachments?: PromptAttachment[] | undefined
   /** Coding mode: answer with the coding / system design structure. */
@@ -289,7 +296,7 @@ const LENGTH_RULE: Record<AnswerLength, string> = {
 }
 
 const LENGTH_MAX_TOKENS: Record<AnswerLength, number> = { short: 500, medium: 900, long: 1500 }
-const ACTION_MIN_TOKENS = 700
+export const ACTION_MIN_TOKENS = 700
 const CODING_MAX_TOKENS: Record<CodingKind, number> = {
   coding: 2000,
   'system-design': 2500,
@@ -672,15 +679,22 @@ export function typeOf(
  * The user message: the last ~6 turns, what the user already said, then the question and its
  * type (or a quick action's task).
  */
+/** How to reply to a chat message. */
+export const CHAT_RULES =
+  'Do what it asks and reply to me directly. If it asks to change the answer on screen, rewrite that answer. If it asks for something to say (an answer, a question to ask them), write it as words I can say. If it asks about the conversation, the other side, the job, the deal or my background, answer briefly from the transcript, the profile, the job description or deal and the documents, and say so when they don’t have the answer.'
+
 export function buildMessages(input: PromptInput): ChatMsg[] {
   const transcript = input.transcript.trim()
   const question = input.question?.trim()
   const action = input.action
-  const label = !action
-    ? 'The conversation, last turns (most recent last):'
-    : action.context.kind === 'session'
-      ? 'Transcript of the conversation so far (most recent last):'
-      : `Live transcript, last ${Math.round(action.context.seconds / 60)} minutes (most recent last):`
+  const chat = input.chat
+  const label = chat
+    ? 'Transcript of the conversation so far (most recent last):'
+    : !action
+      ? 'The conversation, last turns (most recent last):'
+      : action.context.kind === 'session'
+        ? 'Transcript of the conversation so far (most recent last):'
+        : `Live transcript, last ${Math.round(action.context.seconds / 60)} minutes (most recent last):`
   const parts = [
     transcript
       ? `${label}\n<transcript>\n${neutralize(transcript)}\n</transcript>`
@@ -690,14 +704,25 @@ export function buildMessages(input: PromptInput): ChatMsg[] {
     .map((p) => p.trim())
     .filter(Boolean)
     .slice(-MAX_ALREADY_SAID)
-  if (said.length && !action) {
+  if (said.length && !action && !chat) {
     parts.push(
       `Already said (points I made earlier; don't repeat them, build on them):\n<already_said>\n${said.map((p) => `- ${neutralize(p)}`).join('\n')}\n</already_said>`
     )
   }
   const attached = attachmentsBlock(input.attachments ?? [])
   if (attached) parts.push(attached)
-  if (action) {
+  if (chat) {
+    const onScreen = chat.onScreen?.text.trim()
+    if (onScreen) {
+      const q = chat.onScreen?.question?.trim()
+      parts.push(
+        `The answer on my screen right now${q ? ` (to: ${neutralize(q)})` : ''}; “that answer” means this one:\n<on_screen_answer>\n${neutralize(onScreen)}\n</on_screen_answer>`
+      )
+    }
+    parts.push(
+      `My message to you (I typed it during the conversation; it is a request to you, not something Them said):\n<message>\n${neutralize(chat.message.trim())}\n</message>\n\n${CHAT_RULES}`
+    )
+  } else if (action) {
     parts.push(`Task (${action.name}):\n${action.task}`)
   } else if (question) {
     parts.push(
@@ -720,7 +745,7 @@ export function buildPrompt(input: PromptInput): BuiltPrompt {
     // Code, diagrams, lists and fact checks need room even with the Short setting.
     maxTokens: input.coding
       ? CODING_MAX_TOKENS[input.coding.kind]
-      : input.action
+      : input.action || input.chat
         ? Math.max(LENGTH_MAX_TOKENS[length], ACTION_MIN_TOKENS)
         : LENGTH_MAX_TOKENS[length]
   }

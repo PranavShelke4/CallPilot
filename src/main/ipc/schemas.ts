@@ -270,6 +270,10 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     question: z.string().max(2000).optional(),
     source: z.enum(['ask', 'detected']).optional()
   }),
+  'assist:chat': z.strictObject({
+    message: z.string().trim().min(1).max(4000),
+    onScreenId: z.uuid().optional()
+  }),
   'assist:stop': z.undefined(),
   'assist:regenerate': z.strictObject({
     id: z.uuid(),

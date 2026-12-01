@@ -3,7 +3,8 @@ import { cx, GlassPanel } from '@ui'
 import { bridge } from '../lib/bridge'
 import { useSettingsAppearance } from '../lib/useSettingsAppearance'
 import { useOverlayStore } from '../stores/overlay'
-import { AskBox } from './AskBox'
+import { ChatBar } from './ChatBar'
+import { FOCUS_ASK_EVENT } from './chatEvents'
 import { CloudTimeBanner } from './CloudTimeBanner'
 import { EchoBanner } from './EchoBanner'
 import { AttachmentTray, DropZone } from './Attachments'
@@ -41,6 +42,22 @@ export function OverlayApp() {
   }
   const edge = clickThrough ? 'border-dashed !border-sky-300/50' : ''
 
+  // Chat (under Row 2): opened by the Chat button, "Ask…", a dropped file or Ctrl+Shift+Space
+  // (from main). Opening it expands a collapsed overlay; each open focuses the input again.
+  const [chat, setChat] = useState({ open: false, focusKey: 0 })
+  useEffect(() => {
+    const open = () => {
+      if (collapsed) toggleCollapsed()
+      setChat((c) => ({ open: true, focusKey: c.focusKey + 1 }))
+    }
+    window.addEventListener(FOCUS_ASK_EVENT, open)
+    const off = bridge().on('overlay:focusAsk', open)
+    return () => {
+      window.removeEventListener(FOCUS_ASK_EVENT, open)
+      off()
+    }
+  })
+
   if (teleprompter) {
     return (
       <div className="h-full p-px text-neutral-100">
@@ -70,7 +87,14 @@ export function OverlayApp() {
             className={edge}
           />
           <DropZone>
-            {/* Row 3: the answer (or the full transcript), quick actions and the Ask box. */}
+            {chat.open && (
+              <ChatBar
+                focusKey={chat.focusKey}
+                onClose={() => setChat((c) => ({ ...c, open: false }))}
+                className={edge}
+              />
+            )}
+            {/* Row 3: the answer (or the full transcript) and quick actions. */}
             <GlassPanel
               padded={false}
               className={cx('relative flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3 pb-3', edge)}
@@ -81,8 +105,8 @@ export function OverlayApp() {
               <EchoBanner />
               <OverlayTabs drawerOpen={drawerOpen} onCloseDrawer={() => setDrawerOpen(false)} />
               <QuickActionBar />
-              <AttachmentTray />
-              <AskBox />
+              {/* Files attached while the chat is closed (e.g. queued screenshots). */}
+              {!chat.open && <AttachmentTray />}
             </GlassPanel>
           </DropZone>
         </>

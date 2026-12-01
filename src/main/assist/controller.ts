@@ -127,6 +127,8 @@ interface Snapshot {
   docs?: DocSnippet[] | undefined
   /** A follow-up on the answer's text: continue it (Expand) or rewrite it (Shorter). */
   followUp?: { kind: 'expand' | 'shorter'; previous: string } | undefined
+  /** Chat: the typed message and the answer that was on screen. */
+  chat?: PromptInput['chat']
 }
 
 /** Added to the system prompt for Deeper (quality lane). */
@@ -296,6 +298,43 @@ export class AssistController {
     this.aborts.delete(id)
     this.deps.emit({ type: 'removed', id })
     this.updateBusy()
+  }
+
+  /**
+   * Chat (Ctrl+Shift+Space): a message typed to the assistant ("make that answer simpler",
+   * "what's their tech stack?"), answered with the whole session's transcript, the profile,
+   * session plan and documents, and the answer on screen (`onScreenId`).
+   */
+  chat(options: {
+    message: string
+    onScreenId?: string | undefined
+    attachments?: Attachment[] | undefined
+  }): string {
+    const message = options.message.trim()
+    const onScreen = options.onScreenId
+      ? this.entries.find((e) => e.id === options.onScreenId && e.text.trim())
+      : undefined
+    this.deps.cancel()
+    return this.start(
+      {
+        transcript: sessionTranscript(this.deps.transcript()),
+        question: message,
+        attachments: options.attachments,
+        chat: {
+          message,
+          ...(onScreen
+            ? {
+                onScreen: {
+                  question: onScreen.question ?? onScreen.action ?? undefined,
+                  text: onScreen.text
+                }
+              }
+            : {})
+        }
+      },
+      this.deps.settings().answer.length,
+      'ask'
+    )
   }
 
   /** Runs a quick action on the transcript it needs (recent minutes or the whole session). */
@@ -513,6 +552,7 @@ export class AssistController {
       question: snapshot.question,
       questionType: snapshot.questionType,
       action: snapshot.action,
+      chat: snapshot.chat,
       coding,
       attachments: snapshot.attachments?.map((a) => ({
         kind: a.info.kind,

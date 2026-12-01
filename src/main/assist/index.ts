@@ -386,6 +386,17 @@ export function runAssist(question?: string, source?: 'ask' | 'detected' | 'auto
 }
 
 /**
+ * Chat: a message typed to the assistant, with the attached files (pasted or dropped) and the
+ * answer on screen (what "that answer" means).
+ */
+export function runChat(message: string, onScreenId?: string): string {
+  if (!getOverlayWindow()?.isVisible()) showOverlay()
+  const id = controller.chat({ message, onScreenId, attachments: takePendingAttachments() })
+  log.info('Chat message')
+  return id
+}
+
+/**
  * Runs a quick action by id. The built-in "Ask…" focuses the overlay's Ask box instead.
  * Returns the new answer's id, or null if nothing was answered.
  */

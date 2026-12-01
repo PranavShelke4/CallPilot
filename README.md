@@ -219,7 +219,8 @@ on Windows, no Alt+Tab entry (`type: "toolbar"`). It opens with `showInactive()`
 takes focus from the meeting app. Default size 760×560, minimum 560×64 (just the top bar).
 
 - **Layout:** the window body is transparent. Its three rows are separate glass panels with an
-  8 px gap: the top bar, answers/transcript, and quick actions with the Ask box.
+  8 px gap: the top bar, the live question row, and answers/transcript with the quick actions.
+  The chat bar opens as its own panel under Row 2.
 - **Top bar** (`src/renderer/src/overlay/TopBar.tsx`, 56 px tall, 40 px buttons, 8 px gaps):
   - System audio and mic buttons. Their dot is red while capturing, amber while (re)connecting,
     and grey when muted or off. A click mutes or unmutes; muted means nothing is captured.
@@ -302,7 +303,7 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
 - **Hidden overlay:** the hide button has no taskbar entry to restore from yet. Launch CallPilot
   again to bring it back.
 - **Focus:** the overlay is non-focusable, so clicking it never takes focus from the meeting
-  app. Clicking the Ask box makes it focusable while you type; Escape or clicking away makes it
+  app. Opening the chat bar makes it focusable while you type; Escape or clicking away makes it
   non-focusable again, and Escape hands focus back to the app you were in (via user32 through
   [koffi](https://koffi.dev), since Electron can't activate other apps' windows).
 - **Click-through** (Ctrl+Shift+M): clicks pass through to the app below and the panel gets a
@@ -709,7 +710,15 @@ Settings → Sessions → Documents and profile (`src/main/rag/`, parsing in `sr
 **Ctrl+Enter** (Assist) takes the last ~60 seconds of transcript (at least the last few lines,
 even after a pause), spots the latest question from **Them**, builds the prompt
 (`src/main/llm/promptBuilder.ts`) and streams the answer into the overlay's **Answer** tab.
-Typing in the Ask box and pressing Enter does the same with your typed question.
+
+**Chat** (Ctrl+Shift+Space or the Chat button; `src/renderer/src/overlay/ChatBar.tsx`) opens an
+input under Row 2 and gives the overlay keyboard focus. Type anything: "make that answer
+simpler", "what's their tech stack?", "give me a question to ask them". The answer
+(`assist:chat`, `AssistController.chat`) gets the whole session's transcript (most recent ~12k
+tokens), the resume, the session plan (company, role, round, interviewers, JD or deal, story
+titles), relevant documents, any attached files and the answer on screen ("that answer").
+Enter sends and closes the bar; Esc closes it. Either way focus goes back to the app you were
+in. Paste an image (Ctrl+V) or drop files on the overlay to attach them; dropping opens the chat.
 
 - Markdown (react-markdown + remark-gfm; raw HTML is not rendered) with highlighted code blocks
   (prism-react-renderer, plus Java, C#, Bash, Ruby, PHP and Scala from prismjs). Each code block
@@ -743,9 +752,9 @@ hidden for the moment of the capture.
   to `%APPDATA%/CallPilot/screenshots` (Settings → Screenshots → Open screenshots folder).
 
 **Drag and drop** onto the overlay: images, PDFs (first 10 pages, max 20 MB) and code/text files
-(UTF-8, up to 2 MB; the first 100,000 characters are sent). Up to 5 files wait as chips above the
-Ask box and go with the next question, quick action or screenshot (not with Auto Answer). Enter
-in an empty Ask box asks about them.
+(UTF-8, up to 2 MB; the first 100,000 characters are sent); images can also be pasted into the
+chat bar. Up to 5 files wait as chips in the chat bar and go with the next message, quick action
+or screenshot (not with Auto Answer). Enter in an empty chat bar asks about them.
 
 - PDFs are sent to the model as documents (Anthropic `document`, OpenAI `input_file`, Gemini
   inline data), so tables and layout survive; images go as images; text files are included in
@@ -777,7 +786,7 @@ One-click buttons under the answer panel (Settings → Quick actions to edit):
 | Follow-up questions | 3 specific questions you could ask next                                             | whole session |
 | Recap               | 5-bullet summary (notes to read, not to say)                                        | whole session |
 | Fact check          | Checks Them's last claim against docs, then general knowledge; verdict + confidence | last 2 min    |
-| Ask…                | Focuses the Ask box                                                                 | last 60 s     |
+| Ask…                | Opens the chat bar                                                                  | whole session |
 
 - Each built-in is a template in `src/main/llm/promptBuilder.ts` (`ACTION_TEMPLATES`) with its own
   task, output format and transcript window. "Notes" actions get a brief for reading, not the
@@ -849,7 +858,7 @@ Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. The
 | --------------------- | -------------------------------------------------------------- |
 | Ctrl+Enter            | Answer now                                                     |
 | Ctrl+Shift+Enter      | Screenshot + answer (with any queued screenshots)              |
-| Ctrl+Shift+Space      | Chat: focus the Ask box                                        |
+| Ctrl+Shift+Space      | Chat: open the chat bar under Row 2                            |
 | Ctrl+\                | Show / hide the overlay                                        |
 | Ctrl+Alt+Left / Right | Previous / next answer                                         |
 | Ctrl+Alt+Up / Down    | Scroll the answer (also in Teleprompter)                       |

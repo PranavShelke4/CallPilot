@@ -1,7 +1,7 @@
 import { BUILTIN_ACTION_INFO } from '@shared/actions'
 import { bridge } from '../lib/bridge'
 import { useAnswersStore } from '../stores/answers'
-import { FOCUS_ASK_EVENT } from './AskBox'
+import { FOCUS_ASK_EVENT } from './chatEvents'
 
 /** One-click actions under the answer panel (edit the list in Settings > Quick actions). */
 export function QuickActionBar() {

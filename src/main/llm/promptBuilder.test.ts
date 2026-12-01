@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { ANSWER_FORMATS, MAX_INSTRUCTIONS_CHARS, SESSION_MODES } from '@shared/answers'
 import { QUESTION_TYPES, questionType, type QuestionType } from '@shared/questionType'
 import {
+  ACTION_MIN_TOKENS,
   ACTION_TEMPLATES,
+  CHAT_RULES,
   buildMessages,
   buildPrompt,
   buildSystemPrefix,
@@ -511,5 +513,41 @@ describe('Coding mode', () => {
   it('gives code room to finish', () => {
     expect(buildPrompt(coding('coding')).maxTokens).toBe(2000)
     expect(buildPrompt(coding('system-design')).maxTokens).toBe(2500)
+  })
+})
+
+describe('chat', () => {
+  it('sends the whole session, the answer on screen and the typed message as a request', () => {
+    const prompt = buildPrompt({
+      ...BASE,
+      transcript: 'Them: We run Kafka and Go.\nMe: Nice.',
+      question: 'make that answer simpler',
+      alreadySaid: ['An earlier point I made.'],
+      chat: {
+        message: 'make that answer simpler',
+        onScreen: { question: 'Why Go?', text: 'Go has goroutines and a fast GC.' }
+      }
+    })
+    const message = prompt.messages[0]!.content
+    expect(message).toContain('Transcript of the conversation so far (most recent last):')
+    expect(message).toContain(
+      'The answer on my screen right now (to: Why Go?); “that answer” means this one:\n<on_screen_answer>\nGo has goroutines and a fast GC.\n</on_screen_answer>'
+    )
+    expect(message).toContain('<message>\nmake that answer simpler\n</message>')
+    expect(message).toContain(CHAT_RULES)
+    expect(message).not.toContain('The question to answer')
+    expect(message).not.toContain('<already_said>')
+    // Room for a rewrite or a list, whatever the length setting.
+    expect(prompt.maxTokens).toBeGreaterThanOrEqual(ACTION_MIN_TOKENS)
+  })
+
+  it('leaves out the on-screen block when nothing is on screen', () => {
+    const message = buildMessages({
+      ...BASE,
+      transcript: 'Them: Hi.',
+      chat: { message: 'give me a question to ask them' }
+    })[0]!.content
+    expect(message).not.toContain('<on_screen_answer>')
+    expect(message).toContain('give me a question to ask them')
   })
 })

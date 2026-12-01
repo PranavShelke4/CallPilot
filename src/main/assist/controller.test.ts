@@ -445,6 +445,25 @@ describe('AssistController', () => {
     )
   })
 
+  it('chat: answers a typed message with the whole session and the answer on screen', async () => {
+    const t = setup(() => chunks('Go is fast.'))
+    const first = t.controller.run({ question: 'Why Go?', source: 'ask' })
+    await settle()
+    const id = t.controller.chat({ message: '  make that answer simpler ', onScreenId: first })
+    await settle()
+    const entry = t.controller.history().find((e) => e.id === id)!
+    expect(entry).toMatchObject({ question: 'make that answer simpler', source: 'ask' })
+    const message = t.requests[1]!.messages[0]!.content
+    expect(message).toContain('This was two minutes ago.') // the whole session, not 60 s
+    expect(message).toContain('(to: Why Go?)')
+    expect(message).toContain('<on_screen_answer>\nGo is fast.\n</on_screen_answer>')
+    expect(message).toContain('<message>\nmake that answer simpler\n</message>')
+    // An unknown or empty on-screen answer is left out.
+    t.controller.chat({ message: 'what’s their tech stack?', onScreenId: 'gone' })
+    await settle()
+    expect(t.requests[2]!.messages[0]!.content).not.toContain('<on_screen_answer>')
+  })
+
   it('records where a given question came from', async () => {
     const t = setup(() => chunks('ok'))
     t.controller.run({ question: 'Why Go?', source: 'auto' })

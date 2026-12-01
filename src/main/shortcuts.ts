@@ -71,7 +71,7 @@ const handlers: Record<ShortcutAction, () => string | void> = {
     })
   },
   chat: () => {
-    // Show the overlay and put the cursor in the Ask box.
+    // Show the overlay and open the chat bar (under Row 2) with the cursor in it.
     showOverlay()
     sendToOverlay(IpcChannels.events.OverlayFocusAsk, {})
   },

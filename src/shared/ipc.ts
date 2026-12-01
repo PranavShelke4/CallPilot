@@ -95,6 +95,7 @@ export const IpcChannels = {
     LlmListModels: 'llm:listModels',
     LlmGetUsage: 'llm:getUsage',
     AssistRun: 'assist:run',
+    AssistChat: 'assist:chat',
     AssistStop: 'assist:stop',
     AssistRegenerate: 'assist:regenerate',
     AssistRendered: 'assist:rendered',
@@ -271,6 +272,14 @@ export interface IpcInvokeMap {
    */
   'assist:run': {
     request: { question?: string | undefined; source?: 'ask' | 'detected' | undefined }
+    response: { id: string }
+  }
+  /**
+   * Chat (Ctrl+Shift+Space): a message to the assistant, answered with the whole session, the
+   * profile, session plan and documents, the files attached, and the answer on screen.
+   */
+  'assist:chat': {
+    request: { message: string; onScreenId?: string | undefined }
     response: { id: string }
   }
   /** Cancels the answer in progress. */

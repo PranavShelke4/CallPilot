@@ -20,6 +20,7 @@ import {
   regenerateAnswer,
   answerRendered,
   runAssist,
+  runChat,
   runQuickAction,
   rateAnswer,
   noteAnswerEdit,
@@ -262,6 +263,10 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.LlmGetUsage, () => getLlmUsage())
 
   registerHandler(ch.AssistRun, ({ question, source }) => ({ id: runAssist(question, source) }))
+
+  registerHandler(ch.AssistChat, ({ message, onScreenId }) => ({
+    id: runChat(message, onScreenId)
+  }))
 
   registerHandler(ch.AssistStop, () => stopAnswer())
 
