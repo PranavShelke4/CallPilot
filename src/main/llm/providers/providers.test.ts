@@ -151,7 +151,7 @@ describe('AnthropicProvider (official SDK, mock server)', () => {
     server.handler = (_r, res) => sse(res, anthropicStream(['Hello', ', world']))
     const { text, usage } = await run(provider(), { model: 'claude-opus-5-5', images: [PNG] })
     expect(text).toBe('Hello, world')
-    expect(usage).toEqual({ inputTokens: 25, outputTokens: 12 })
+    expect(usage).toEqual({ inputTokens: 25, outputTokens: 12, cachedInputTokens: 0 })
 
     const req = server.requests[0]!
     expect(req.url).toMatch(/^\/v1\/messages/)
@@ -175,6 +175,57 @@ describe('AnthropicProvider (official SDK, mock server)', () => {
       },
       { type: 'text', text: 'What is in the picture?' }
     ])
+  })
+
+  it('caches the session prefix: its own system block with cache_control, then the rest', async () => {
+    const stream = anthropicStream(['ok'])
+    const start = stream[0]!.data as { message: { usage: Record<string, number> } }
+    start.message.usage = {
+      input_tokens: 40,
+      output_tokens: 1,
+      cache_read_input_tokens: 4000,
+      cache_creation_input_tokens: 0
+    }
+    server.handler = (_r, res) => sse(res, stream)
+    const { usage } = await run(provider(), {
+      model: 'claude-opus-5-5',
+      systemPrefix: 'Stable session prefix.',
+      system: 'Per-request rules.'
+    })
+    expect(server.requests[0]!.body['system']).toEqual([
+      { type: 'text', text: 'Stable session prefix.', cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: 'Per-request rules.' }
+    ])
+    // input_tokens excludes cache reads: they're added back, and reported separately.
+    expect(usage).toEqual({ inputTokens: 4040, outputTokens: 12, cachedInputTokens: 4000 })
+  })
+
+  it('reuses one keep-alive connection for consecutive requests (shared agent)', async () => {
+    const ports: number[] = []
+    server.handler = (_r, res) => {
+      ports.push(res.socket?.remotePort ?? -1)
+      sse(res, anthropicStream(['ok']))
+    }
+    // Requests seconds apart (like answers) find the previous socket idle and reuse it. (One
+    // fired in the same tick as the last response opens a second socket, also kept alive.)
+    await run(provider(), { model: 'claude-opus-5-5' })
+    await new Promise((r) => setTimeout(r, 20))
+    await run(provider(), { model: 'claude-opus-5-5' }) // a new client, the same agent
+    await new Promise((r) => setTimeout(r, 20))
+    await run(provider(), { model: 'claude-opus-5-5' })
+    expect(ports).toHaveLength(3)
+    expect(new Set(ports).size).toBe(1)
+  })
+
+  it('warm(): a 1-token request, timed to its first token', async () => {
+    server.handler = (_r, res) => sse(res, anthropicStream(['O']))
+    const ms = await provider().warm('claude-haiku-5-5')
+    expect(ms).toBeGreaterThanOrEqual(0)
+    expect(server.requests[0]!.body).toMatchObject({
+      model: 'claude-haiku-5-5',
+      max_tokens: 1,
+      system: 'Reply with OK.'
+    })
   })
 
   it('omits the refusal fallback for models without it (Haiku)', async () => {
@@ -278,7 +329,7 @@ describe('OpenAiProvider (official SDK, mock server)', () => {
       ])
     const { text, usage } = await run(provider(), { model: 'gpt-6.2-sol', images: [PNG] })
     expect(text).toBe('Hi there')
-    expect(usage).toEqual({ inputTokens: 30, outputTokens: 4 })
+    expect(usage).toEqual({ inputTokens: 30, outputTokens: 4, cachedInputTokens: 0 })
 
     const req = server.requests[0]!
     expect(req.url).toBe('/v1/responses')
@@ -301,6 +352,41 @@ describe('OpenAiProvider (official SDK, mock server)', () => {
       },
       { type: 'input_text', text: 'What is in the picture?' }
     ])
+  })
+
+  it('keeps the prefix first, routes by prompt_cache_key, reports cached tokens', async () => {
+    server.handler = (_r, res) =>
+      sse(res, [
+        {
+          event: 'response.completed',
+          data: {
+            type: 'response.completed',
+            sequence_number: 0,
+            response: {
+              id: 'r',
+              usage: {
+                input_tokens: 3000,
+                output_tokens: 2,
+                total_tokens: 3002,
+                input_tokens_details: { cached_tokens: 2048 }
+              }
+            }
+          }
+        }
+      ])
+    const { usage } = await run(provider(), {
+      model: 'gpt-6.2-sol',
+      systemPrefix: 'Stable session prefix.',
+      system: 'Per-request rules.',
+      cacheKey: 'cp-abc',
+      maxTokens: 1
+    })
+    expect(server.requests[0]!.body).toMatchObject({
+      instructions: 'Stable session prefix.\n\nPer-request rules.',
+      prompt_cache_key: 'cp-abc',
+      max_output_tokens: 16 // the Responses API minimum
+    })
+    expect(usage).toEqual({ inputTokens: 3000, outputTokens: 2, cachedInputTokens: 2048 })
   })
 
   it('maps 401 to auth without echoing the provider text', async () => {
@@ -373,7 +459,7 @@ describe('GeminiProvider (official SDK, mock server)', () => {
       ])
     const { text, usage } = await run(provider(), { model: 'gemini-3.8-flash', images: [PNG] })
     expect(text).toBe('Bonjour')
-    expect(usage).toEqual({ inputTokens: 18, outputTokens: 7 }) // thinking tokens are billed output
+    expect(usage).toEqual({ inputTokens: 18, outputTokens: 7, cachedInputTokens: 0 }) // thinking tokens are billed output
 
     const req = server.requests[0]!
     expect(req.url).toMatch(/models\/gemini-3\.8-flash:streamGenerateContent/)
@@ -389,6 +475,21 @@ describe('GeminiProvider (official SDK, mock server)', () => {
     expect(config).not.toHaveProperty('temperature') // ignored by Gemini 3.6+ / 4
     expect(config['thinkingConfig']).toEqual({ thinkingLevel: 'LOW' })
     expect(JSON.stringify(req.body['systemInstruction'])).toContain('You are concise.')
+  })
+
+  it('keeps the session prefix first in the system instruction', async () => {
+    server.handler = (_r, res) =>
+      sse(res, [
+        { data: { candidates: [{ content: { role: 'model', parts: [{ text: 'ok' }] } }] } }
+      ])
+    await run(provider(), {
+      model: 'gemini-3.5-pro',
+      systemPrefix: 'Stable session prefix.',
+      system: 'Per-request rules.'
+    })
+    expect(JSON.stringify(server.requests[0]!.body['systemInstruction'])).toContain(
+      'Stable session prefix.\\n\\nPer-request rules.'
+    )
   })
 
   it('sends temperature to models that accept it (3.5 Flash-Lite)', async () => {

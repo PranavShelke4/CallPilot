@@ -17,7 +17,9 @@ import { app } from 'electron'
 import { cloud } from '../cloud'
 import { CloudLlmProvider } from '../cloud/llm'
 import { getApiKey } from '../keys'
+import { mark } from '../latency'
 import { createLogger } from '../logger'
+import { currentSession } from '../sessions'
 import { getSettings } from '../settings'
 import { AnthropicProvider } from './providers/anthropic'
 import { GeminiProvider } from './providers/gemini'
@@ -77,8 +79,16 @@ function providerFor(id: LlmProviderId): LlmProvider | null {
   return provider
 }
 
+/**
+ * The two lanes from Settings > AI & Answers:
+ *   quality lane  llmProvider / llmModel: answers
+ *   fast lane     fastLlmProvider / fastLlmModel ('' = the quality provider / its fast model):
+ *                 quick checks and the answer failover
+ */
 const service = new LlmService({
   providerFor,
+  // t_llm_start / t_first_token for every request (answers use the answer id).
+  mark: (event, id) => void mark(event, currentSession().id, id),
   selection: () => {
     const { llmProvider, llmModel } = getSettings()
     return { provider: llmProvider, model: effectiveModel(llmProvider, llmModel) }
@@ -137,20 +147,13 @@ export async function listLlmModels(provider: LlmProviderId): Promise<LlmModelLi
 }
 
 /**
- * Warm-up (Settings > Speed): one tiny request on the fast lane when a session starts, so the
- * connection is open (TLS, DNS) before the first real answer. Failures are ignored.
+ * Warm-up (Settings > Speed): one tiny request per lane when a session starts, so each lane's
+ * connection (TLS, DNS, HTTP/2) is open on the shared agent before the first real answer.
+ * Each lane's time to first token goes in the usage log. Failures are ignored.
  */
 let warmedFor: string | null = null
 export function warmUpLlm(sessionId: string): void {
   if (!getSettings().warmUpOnStart || warmedFor === sessionId) return
   warmedFor = sessionId
-  void service
-    .complete({
-      system: 'Reply with OK.',
-      messages: [{ role: 'user', content: 'OK' }],
-      maxTokens: 1,
-      timeoutMs: 10_000
-    })
-    .then(() => log.info('AI connection warmed up'))
-    .catch(() => {})
+  void service.warmLanes().catch(() => {})
 }

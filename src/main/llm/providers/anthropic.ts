@@ -6,13 +6,19 @@
  *     server-side-fallback-2026-07-01) is on for models that support it: if the model
  *     declines, the API retries the same request on a fallback model in the same call
  *   - SDK retries are off: LlmService retries uniformly across providers
+ *   - prompt caching: the session-static system prefix is its own system block with
+ *     cache_control, so every request in a session reads it from the cache (prefixes under the
+ *     model's minimum cacheable length are simply not cached)
+ *   - requests go through the shared keep-alive / HTTP/2 agent (../http.ts)
  */
 import Anthropic from '@anthropic-ai/sdk'
 import { LLM_CONFIG, modelInfo, supportsVision } from '@shared/llmModels'
+import { llmFetch } from '../http'
 import {
   imageMimeType,
   kindForStatus,
   LlmError,
+  measureWarm,
   parseRetryAfter,
   type LlmProvider,
   type LlmStreamRequest
@@ -46,6 +52,20 @@ function toLlmError(error: unknown): LlmError {
   return new LlmError('network', error instanceof Error ? error.message : String(error))
 }
 
+/**
+ * The system prompt as blocks: the session-static prefix with a cache breakpoint, then the
+ * per-request rest (after the breakpoint, so it never invalidates the cached prefix).
+ */
+export function anthropicSystem(
+  req: Pick<LlmStreamRequest, 'systemPrefix' | 'system'>
+): string | Anthropic.Beta.BetaTextBlockParam[] {
+  if (!req.systemPrefix) return req.system
+  return [
+    { type: 'text', text: req.systemPrefix, cache_control: { type: 'ephemeral' } },
+    ...(req.system ? [{ type: 'text' as const, text: req.system }] : [])
+  ]
+}
+
 export class AnthropicProvider implements LlmProvider {
   private readonly client: Anthropic
 
@@ -55,12 +75,17 @@ export class AnthropicProvider implements LlmProvider {
       authToken: null, // never fall back to ANTHROPIC_AUTH_TOKEN from the environment
       maxRetries: 0,
       timeout: options.timeoutMs ?? 120_000,
+      fetch: llmFetch,
       ...(options.baseURL ? { baseURL: options.baseURL } : {})
     })
   }
 
   supportsVision(model: string): boolean {
     return supportsVision('anthropic', model)
+  }
+
+  warm(model: string): Promise<number> {
+    return measureWarm(this, model)
   }
 
   async listModels(): Promise<string[]> {
@@ -109,7 +134,7 @@ export class AnthropicProvider implements LlmProvider {
         {
           model: req.model,
           max_tokens: req.maxTokens,
-          system: req.system,
+          system: anthropicSystem(req),
           messages,
           ...(info?.effort ? { output_config: { effort: info.effort as 'low' } } : {}),
           ...(info?.refusalFallback
@@ -130,9 +155,13 @@ export class AnthropicProvider implements LlmProvider {
       }
       if (req.signal.aborted) throw new LlmError('aborted', 'Request cancelled')
       const final = await stream.finalMessage()
+      // input_tokens excludes cached tokens: count them in, and report the cache reads.
+      const cacheRead = final.usage.cache_read_input_tokens ?? 0
+      const cacheWrite = final.usage.cache_creation_input_tokens ?? 0
       req.onUsage?.({
-        inputTokens: final.usage.input_tokens,
-        outputTokens: final.usage.output_tokens
+        inputTokens: final.usage.input_tokens + cacheRead + cacheWrite,
+        outputTokens: final.usage.output_tokens,
+        cachedInputTokens: cacheRead
       })
       if (final.stop_reason === 'refusal') {
         throw new LlmError('refused', 'Claude declined to answer this request.')

@@ -176,7 +176,8 @@ same zod schema as before.
 ### Latency marks
 
 `mark(event, sessionId, answerId?)` in `src/main/latency.ts` records `performance.now()` for:
-`question_final`, `question_detected`, `answer_started`, `first_token` and `answer_done`. With
+`question_final`, `question_detected`, `answer_started`, `first_token` and `answer_done`, plus
+`llm_start` / `llm_first_token` for every LLM request (t_llm_start, t_first_token). With
 Deepgram Flux, Them's end of turn adds `speech_end` (the last word's end, recorded after the fact
 with `markAt`) and `eot_received` (when the EndOfTurn arrived), so the summary also shows
 speech end → end of turn and speech end → first token.
@@ -434,20 +435,42 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
 
 ## Answers (LLM)
 
-`src/main/llm/` streams answers from Anthropic, OpenAI or Google Gemini through their official
-SDKs (`@anthropic-ai/sdk`, `openai` Responses API, `@google/genai`). Keys are read in the main
-process only.
+`src/main/llm/` streams answers from Anthropic, OpenAI, Google Gemini, Groq and Cerebras through
+the official SDKs (`@anthropic-ai/sdk`, `openai` Responses API, `@google/genai`; Groq and Cerebras
+through `openai` on their OpenAI-compatible endpoints). Keys are read in the main process only.
+
+- **Two lanes** (Settings → AI & Answers): the quality lane (`llmProvider` / `llmModel`) answers;
+  the fast lane (`fastLlmProvider` / `fastLlmModel`, default the quality provider's fast model)
+  runs quick checks and is the answer's failover.
+- **One hot connection per provider** (`http.ts`): every SDK gets `fetch` bound to one shared undici
+  `Agent` with keep-alive (60 s idle) and HTTP/2 where the server offers it, so requests reuse
+  the connection the warm-up opened.
+- **Warm-up** (Settings → Speed): at session start, `warm()` sends each lane one minimal request
+  (1 output token; OpenAI's minimum is 16) and its time to first token goes in the usage log.
+- **Prompt caching:** the system prompt is split into a session-static `systemPrefix` (role, fact
+  rules, profile, session details, custom instructions; built once per session and byte-identical
+  on every request) and the per-request rest (format rules or coding structure, document
+  excerpts). Anthropic gets the prefix as its own system block with `cache_control`; OpenAI
+  (with a `prompt_cache_key` derived from the prefix), Gemini, Groq and Cerebras get it first and
+  cache it automatically. Cache reads show in the usage log (`cachedInputTokens`). Prefixes below
+  a model's minimum cacheable length (about 1–4k tokens) aren't cached.
 
 - **Models live in one file:** `src/shared/llmModels.ts` (default, vision fallback, and which
   models accept temperature / images). Checked against each provider's docs; update it when
   providers release or retire models. Settings → AI & Answers picks the provider and model, and can
   list every model the provider's API offers to your key.
-- Every provider implements `LlmProvider` (`stream`, `listModels`, `supportsVision`).
+- Every provider implements `LlmProvider` (`stream`, `listModels`, `supportsVision`, `warm`).
   `service.ts` (`LlmService`) adds, uniformly:
   - **cancellation:** a new assist aborts the previous one (`AbortController`)
-  - **retries** on 429 / 5xx / network errors with backoff, honouring `Retry-After`, only before
-    the first token (retrying later would duplicate text already shown); SDK retries are off
-  - **timeouts:** 30 s to the first token, 30 s between chunks, 3 min in total
+  - **retries:** a live answer is retried once on 429 / 5xx / network errors, with jitter
+    (honouring a `Retry-After` of up to 2 s), and only before the first token (retrying later
+    would duplicate text already shown); SDK retries are off
+  - **failover:** no first token within 6 s, or a failure the retry didn't fix, and the answer
+    moves to the other lane's provider/model (once; skipped when both lanes are the same or the
+    other can't read an attached image). The usage log notes `failoverFrom`.
+  - **timeouts** after the first token: 30 s between chunks, 3 min in total
+  - **marks:** `llm_start` and `llm_first_token` for every request (answers carry the answer id),
+    and the time to first token in the usage log
   - **vision fallback:** with an image attached and a text-only model selected, the provider's
     configured vision model answers instead
   - **usage log:** tokens in/out per request for the session (`llm:getUsage`), provider-reported

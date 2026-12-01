@@ -55,6 +55,10 @@ function lastThemLine(transcript: string): string {
 export interface AssistDeps {
   /** Streams an answer (LlmService.assist: starting one cancels the previous). */
   stream(req: {
+    /** The answer id (latency marks). */
+    id: string
+    /** Session-static, byte-stable start of the system prompt (provider prompt cache). */
+    systemPrefix: string
     system: string
     messages: ChatMsg[]
     maxTokens: number
@@ -307,6 +311,8 @@ ${DEEPER_INSTRUCTION}`
     try {
       // Starting the stream cancels the previous answer synchronously.
       const stream = this.deps.stream({
+        id: entry.id,
+        systemPrefix: prompt.systemPrefix,
         system: prompt.system,
         messages: prompt.messages,
         maxTokens: prompt.maxTokens,

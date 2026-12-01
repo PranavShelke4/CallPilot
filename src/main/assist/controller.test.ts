@@ -30,7 +30,11 @@ function setup(script: (req: Req, call: number) => AsyncIterable<string>) {
   let ids = 0
   const deps: AssistDeps = {
     stream: (req) => {
-      requests.push(req)
+      // The whole system prompt as sent: the cached session prefix, then the per-request rest.
+      requests.push({
+        ...req,
+        system: `${req.systemPrefix}\n\n${req.system}`
+      })
       return script(req, requests.length - 1)
     },
     cancel: vi.fn(),

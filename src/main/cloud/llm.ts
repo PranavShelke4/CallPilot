@@ -1,6 +1,12 @@
 /** Answers through CallPilot cloud: the server calls the provider with its own keys. */
 import { LLM_CONFIG, supportsVision, type LlmProviderId } from '@shared/llmModels'
-import { LlmError, type LlmProvider, type LlmStreamRequest } from '../llm/types'
+import {
+  fullSystem,
+  LlmError,
+  measureWarm,
+  type LlmProvider,
+  type LlmStreamRequest
+} from '../llm/types'
 import type { CloudLlmProvider as CloudProvider } from '@shared/cloud'
 import { CloudError, type CloudClient } from './client'
 
@@ -42,6 +48,11 @@ export class CloudLlmProvider implements LlmProvider {
     return supportsVision(this.provider, model)
   }
 
+  /** The CallPilot server's connection to the provider is warmed by the same tiny request. */
+  warm(model: string): Promise<number> {
+    return measureWarm(this, model)
+  }
+
   async listModels(): Promise<string[]> {
     return LLM_CONFIG[this.provider].models.map((m) => m.id)
   }
@@ -59,7 +70,7 @@ export class CloudLlmProvider implements LlmProvider {
         {
           provider,
           model: req.model,
-          system: req.system,
+          system: fullSystem(req),
           messages: req.messages,
           ...(req.images?.length ? { images: req.images.map((b) => b.toString('base64')) } : {}),
           ...(req.documents?.length

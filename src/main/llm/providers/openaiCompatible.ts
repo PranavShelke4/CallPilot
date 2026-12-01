@@ -13,9 +13,12 @@ import {
   kindForStatus,
   LlmError,
   parseRetryAfter,
+  fullSystem,
+  measureWarm,
   type LlmProvider,
   type LlmStreamRequest
 } from '../types'
+import { llmFetch } from '../http'
 import type { ProviderOptions } from './anthropic'
 
 export type CompatibleProviderId = 'groq' | 'cerebras'
@@ -58,12 +61,17 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       apiKey,
       maxRetries: 0,
       timeout: options.timeoutMs ?? 120_000,
+      fetch: llmFetch,
       baseURL: options.baseURL ?? config.baseURL
     })
   }
 
   supportsVision(model: string): boolean {
     return supportsVision(this.id, model)
+  }
+
+  warm(model: string): Promise<number> {
+    return measureWarm(this, model)
   }
 
   async listModels(): Promise<string[]> {
@@ -82,7 +90,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     }
     const info = modelInfo(this.id, req.model)
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: 'system', content: req.system },
+      // The stable prefix first (providers that cache prompts match on the prefix).
+      { role: 'system', content: fullSystem(req) },
       ...req.messages.map((m) => ({ role: m.role, content: m.content }))
     ]
     try {
@@ -104,7 +113,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
         if (chunk.usage) {
           req.onUsage?.({
             inputTokens: chunk.usage.prompt_tokens,
-            outputTokens: chunk.usage.completion_tokens
+            outputTokens: chunk.usage.completion_tokens,
+            cachedInputTokens: chunk.usage.prompt_tokens_details?.cached_tokens ?? 0
           })
         }
       }

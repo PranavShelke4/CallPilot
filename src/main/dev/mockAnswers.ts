@@ -77,6 +77,10 @@ const sleep = (ms: number, signal: AbortSignal) =>
 
 /** Streams a canned answer in small tokens (~25 ms apart) after a short "thinking" delay. */
 export class MockLlmProvider implements LlmProvider {
+  async warm(): Promise<number> {
+    return 0
+  }
+
   async *stream(req: LlmStreamRequest): AsyncIterable<string> {
     // The question check (stage 2) and session notes get a plain reply.
     if (req.system.includes('You check one utterance')) {
