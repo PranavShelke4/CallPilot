@@ -25,6 +25,7 @@ import type {
 } from './audio'
 import type { TranscriptSegment, TranscriptionStatus } from './transcript'
 import type { SttTestProgress, SttTestResult } from './stt'
+import type { LatencyDiagnostics } from './latency'
 import type { ProvidersState } from './providers'
 import type { AttachmentInfo, ScreenRect } from './attachments'
 import type {
@@ -85,6 +86,7 @@ export const IpcChannels = {
     AssistRun: 'assist:run',
     AssistStop: 'assist:stop',
     AssistRegenerate: 'assist:regenerate',
+    AssistRendered: 'assist:rendered',
     AssistGetHistory: 'assist:getHistory',
     AssistRunAction: 'assist:runAction',
     AttachmentsAdd: 'attachments:add',
@@ -125,6 +127,7 @@ export const IpcChannels = {
     ListeningGet: 'listening:get',
     HomeSessions: 'home:sessions',
     DiagnosticsLatency: 'diagnostics:latency',
+    DiagnosticsMeasureProviders: 'diagnostics:measureProviders',
     VoiceProfile: 'voice:profile',
     AudioTestRecord: 'audio:testRecord',
     PrivacyDeleteAll: 'privacy:deleteAll',
@@ -265,6 +268,8 @@ export interface IpcInvokeMap {
     request: { id: string; adjust?: RegenerateAdjust | undefined }
     response: { id: string | null }
   }
+  /** Overlay -> main: the answer's first line was painted at `at` (ms since epoch). */
+  'assist:rendered': { request: { id: string; at: number }; response: void }
   /** Runs a quick action by id (the built-in "ask" is handled by the overlay). */
   'assist:runAction': { request: { id: string }; response: { id: string | null } }
   /** Overlay -> main: a dropped file (image, PDF or code/text). Rejects with a user message. */
@@ -351,14 +356,10 @@ export interface IpcInvokeMap {
   'resumes:duplicate': { request: { id: string }; response: Resume }
   'resumes:delete': { request: { id: string }; response: void }
   'resumes:setDefault': { request: { id: string }; response: void }
-  /** Settings > Speed: p50/p95 per step and the latest answers' latencies. */
-  'diagnostics:latency': {
-    request: void
-    response: {
-      summary: Record<string, { count: number; p50: number; p95: number }>
-      answers: { answerId: string; totalMs: number; providerMs: number | null }[]
-    }
-  }
+  /** Settings > Speed > Diagnostics: p50/p95 per stage (last 50 answers), warm TTFT, tips. */
+  'diagnostics:latency': { request: void; response: LatencyDiagnostics }
+  /** Measures every configured LLM provider's warm time to first token, then as above. */
+  'diagnostics:measureProviders': { request: void; response: LatencyDiagnostics }
   /** Settings > Profiles & Voice: 👍 / 👎 counts and the latest ratings. */
   'voice:profile': {
     request: void

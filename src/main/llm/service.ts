@@ -132,7 +132,8 @@ const sameLane = (a: Selection, b: Selection) => a.provider === b.provider && a.
 const laneLabel = (s: Selection) => `${LLM_CONFIG[s.provider].label} ${s.model}`
 
 export interface WarmResult {
-  lane: 'quality' | 'fast'
+  /** The lane it was warmed for; null for a provider measured for comparison. */
+  lane: 'quality' | 'fast' | null
   provider: LlmProviderId
   model: string
   ttftMs: number | null
@@ -142,6 +143,8 @@ export interface WarmResult {
 export class LlmService {
   /** The live stream on each lane. */
   private current: Record<LlmLane, AbortController | null> = { quality: null, fast: null }
+  /** The latest warm time to first token per provider (Diagnostics compares them). */
+  private warmResults = new Map<LlmProviderId, WarmResult & { measuredAt: number }>()
   private usage: LlmUsageEntry[] = []
   private readonly timeouts: Timeouts
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>
@@ -187,12 +190,44 @@ export class LlmService {
    */
   async warmLanes(): Promise<WarmResult[]> {
     const { quality, fast } = this.lanes()
-    const lanes: { lane: WarmResult['lane']; selection: Selection }[] = [
+    return this.warmEach([
       { lane: 'quality', selection: quality },
       ...(sameLane(quality, fast) ? [] : [{ lane: 'fast' as const, selection: fast }])
-    ]
+    ])
+  }
+
+  /**
+   * Measures providers' warm time to first token (Settings › Speed › Diagnostics): one tiny
+   * request each, on the model given. A provider a lane uses is reported with that lane.
+   */
+  async measureProviders(selections: readonly Selection[]): Promise<WarmResult[]> {
+    const { quality, fast } = this.lanes()
+    const laneOf = (s: Selection): WarmResult['lane'] =>
+      sameLane(s, fast) ? 'fast' : sameLane(s, quality) ? 'quality' : null
+    return this.warmEach(selections.map((selection) => ({ lane: laneOf(selection), selection })))
+  }
+
+  /** The latest warm result per provider, fastest first. */
+  getWarmResults(): (WarmResult & { measuredAt: number })[] {
+    const { quality, fast } = this.lanes()
+    return [...this.warmResults.values()]
+      .map((r) => ({
+        ...r,
+        // Lanes may have changed since it was measured.
+        lane: sameLane(r, fast)
+          ? ('fast' as const)
+          : sameLane(r, quality)
+            ? ('quality' as const)
+            : null
+      }))
+      .sort((a, b) => (a.ttftMs ?? Infinity) - (b.ttftMs ?? Infinity))
+  }
+
+  private warmEach(
+    targets: readonly { lane: WarmResult['lane']; selection: Selection }[]
+  ): Promise<WarmResult[]> {
     return Promise.all(
-      lanes.map(async ({ lane, selection }): Promise<WarmResult> => {
+      targets.map(async ({ lane, selection }): Promise<WarmResult> => {
         const startedAt = Date.now()
         const base = { lane, provider: selection.provider, model: selection.model }
         const record = (status: LlmUsageEntry['status'], ttftMs?: number, error?: string) =>
@@ -221,8 +256,9 @@ export class LlmService {
         try {
           const ttftMs = await provider.warm(selection.model)
           record('ok', ttftMs)
+          this.warmResults.set(selection.provider, { ...base, ttftMs, measuredAt: Date.now() })
           this.deps.log?.info(
-            `Warmed the ${lane} lane (${laneLabel(selection)}): ${ttftMs} ms to first token`
+            `Warmed ${lane ? `the ${lane} lane` : 'for comparison'} (${laneLabel(selection)}): ${ttftMs} ms to first token`
           )
           return { ...base, ttftMs }
         } catch (error) {

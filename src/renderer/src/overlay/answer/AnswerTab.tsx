@@ -20,10 +20,34 @@ import { AttachmentChip } from '../Attachments'
 import { CopyButton } from './CopyButton'
 import { jargonTerms } from './jargon'
 import { AnswerMarkdown } from './Markdown'
+import { firstLineReady } from './answerUtils'
 
 const PLATFORM: 'darwin' | 'win32' = navigator.userAgent.includes('Mac') ? 'darwin' : 'win32'
 
 const isActive = (e: AnswerEntry | undefined) => e?.state === 'thinking' || e?.state === 'streaming'
+
+/** Answers whose first line was reported as painted (once each). */
+const firstLineReported = new Set<string>()
+
+/**
+ * Tells main when the answer's first line is painted (latency_json first_line_rendered and the
+ * ⚡ badge): after the frame that shows it.
+ */
+function useFirstLineReport(entry: AnswerEntry | undefined): void {
+  const ready = !!entry && firstLineReady(entry.text, entry.state)
+  const id = entry?.id
+  useEffect(() => {
+    if (!ready || !id || firstLineReported.has(id)) return
+    firstLineReported.add(id)
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        void bridge()
+          .invoke('assist:rendered', { id, at: Date.now() })
+          .catch(() => {})
+      }, 0)
+    )
+  }, [ready, id])
+}
 
 function useShortcutMap(): (action: ShortcutAction) => string | null {
   const [state, setState] = useState<ShortcutsState | null>(null)
@@ -108,7 +132,7 @@ function LatencyBadge({ ms }: { ms: number | undefined }) {
   return (
     <span
       className={cx('rounded-pill px-2 py-0.5 text-[11px] font-medium tabular-nums', tone)}
-      title="From the end of the question to the first word of the answer"
+      title="From the end of their speech to the answer's first line on screen"
     >
       ⚡ {ms.toLocaleString()} ms
     </span>
@@ -233,6 +257,7 @@ export function AnswerTab() {
   const [tall, setTall] = useState(false)
   // Follows the answer and the Deeper answer streaming under it.
   const deeperLength = entry ? (children[entry.id]?.text.length ?? 0) : 0
+  useFirstLineReport(entry)
   const [scrollRef, onScroll] = useStickToBottom(
     entry?.id,
     (entry?.text.length ?? 0) + deeperLength

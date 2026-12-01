@@ -12,15 +12,42 @@ import { readRatings } from './assist/feedback'
 import { onAudioChunk, startTestCapture, stopTestCapture } from './audio'
 import { encodeWav } from './audio/wav'
 import { getDb } from './db/mongo'
-import { latencySummary, recentLatencies } from './latency'
+import type { LatencyDiagnostics } from '@shared/latency'
+import { primarySttProvider, TURN_PROVIDERS } from '@shared/stt'
+import { getWarmTtft, measureProviderTtft } from './llm'
+import { speedTips, stageStats } from './speed/diagnostics'
+import { badgeMs, timeline } from './speed/timeline'
 import { createLogger, logDirectory } from './logger'
 import { screenshotFolder } from './screenshot'
 import { getSettings, updateSettings } from './settings'
 
 const log = createLogger('settings-tools')
 
-export function latencyDiagnostics() {
-  return { summary: latencySummary(), answers: recentLatencies(40) }
+/**
+ * Settings › Speed › Diagnostics: p50/p95 per stage over the last 50 answers, providers' warm
+ * time to first token, and tips.
+ */
+export function latencyDiagnostics(): LatencyDiagnostics {
+  const rows = timeline.recent(50)
+  const stages = stageStats(rows)
+  const warm = getWarmTtft()
+  return {
+    answers: rows.length,
+    stages,
+    badges: rows.map(badgeMs).filter((v): v is number => v !== null),
+    warm,
+    tips: speedTips({
+      warm,
+      stages,
+      modelTurnDetection: TURN_PROVIDERS.includes(primarySttProvider(getSettings()))
+    })
+  }
+}
+
+/** Measures every configured provider's warm time to first token, then reports as above. */
+export async function measureProvidersDiagnostics(): Promise<LatencyDiagnostics> {
+  await measureProviderTtft()
+  return latencyDiagnostics()
 }
 
 export function voiceProfileSummary() {

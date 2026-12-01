@@ -273,7 +273,13 @@ async function applySessionPlan(id: string, row: Document): Promise<void> {
   setSessionContext({
     instructions: style?.instructions ?? String(row['instructions'] ?? ''),
     context: sessionContextText(input),
-    resumeText
+    resumeText,
+    plan: {
+      round: input.round ?? '',
+      interviewers: (input.interviewers ?? []).map((i) => i.name.trim()).filter(Boolean),
+      jd: input.jd ?? null,
+      deal: input.deal ?? null
+    }
   })
 }
 

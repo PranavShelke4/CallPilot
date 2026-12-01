@@ -78,6 +78,8 @@ function setup(
   } = {}
 ) {
   const rec = recorder()
+  const timings: Record<string, object[]> = {}
+  let clock = 1000
   const settings: PipelineSettings = {
     autoAnswer: true,
     bankThreshold: 0.86,
@@ -98,7 +100,9 @@ function setup(
     },
     classify: instantClassifier(() => ({ language: 'en', ignoreSmallTalk: true })),
     isCoding: (q) => /\b(implement|write a function|design (a|an))\b/i.test(q),
-    settings: () => settings
+    settings: () => settings,
+    timing: (id, values) => (timings[id] ??= []).push(values),
+    now: () => (clock += 5)
   })
   /** Replays events in order, waiting for the pipeline after each. */
   const play = async (...events: TurnEvent[]) => {
@@ -107,27 +111,27 @@ function setup(
       await pipeline.idle()
     }
   }
-  return { ...rec, pipeline, play, settings }
+  return { ...rec, pipeline, play, settings, timings }
 }
 
 const them = 'them' as const
-const eager = (turnIndex: number, text: string): TurnEvent => ({
+const eager = (turnIndex: number, text: string, speechEndAt = 0): TurnEvent => ({
   type: 'eager',
   speaker: them,
   turnIndex,
   text,
-  speechEndAt: 0
+  speechEndAt
 })
 const resumed = (turnIndex: number): TurnEvent => ({ type: 'resumed', speaker: them, turnIndex })
-const end = (turnIndex: number, text: string): TurnEvent => ({
+const end = (turnIndex: number, text: string, speechEndAt = 0, eotReceivedAt = 1): TurnEvent => ({
   type: 'end',
   speaker: them,
   turnIndex,
   text,
   start: 0,
   end: 0,
-  speechEndAt: 0,
-  eotReceivedAt: 1
+  speechEndAt,
+  eotReceivedAt
 })
 
 describe('eager → end', () => {
@@ -309,6 +313,32 @@ describe('back-to-back questions', () => {
     await t.play(end(0, 'How do you handle on-call?'))
     expect(t.pipeline.handledQuestion('How do you handle on call')).toBe(true)
     expect(t.pipeline.handledQuestion('What is your favourite database?')).toBe(false)
+  })
+})
+
+describe('latency_json timings', () => {
+  it('a draft gets eager_eot and a tentative speech end, then the final turn timings', async () => {
+    const t = setup()
+    await t.play(eager(0, 'How would you scale the payments service', 900))
+    await t.play(end(0, 'How would you scale the payments service?', 880, 1400))
+    const [atEager, atEnd] = t.timings['a1']! as { eager_eot: number }[]
+    expect(atEager).toMatchObject({ speech_end: 900, bank_ms: expect.any(Number) })
+    expect(atEager!.eager_eot).toBeGreaterThan(0)
+    expect(atEnd).toEqual({ speech_end: 880, eot: 1400, eager_eot: atEager!.eager_eot })
+  })
+
+  it('an answer without an eager signal gets the end of turn and its bank lookup time', async () => {
+    const t = setup()
+    await t.play(end(0, 'Walk me through your last project.', 500, 800))
+    expect(t.timings['a1']).toEqual([
+      { speech_end: 500, eot: 800, eager_eot: null, bank_ms: expect.any(Number) }
+    ])
+  })
+
+  it('a Deeper answer shares its turn timings', async () => {
+    const t = setup()
+    await t.play(end(0, 'Can you implement an LRU cache?', 500, 800))
+    expect(t.timings['a2']).toEqual([{ speech_end: 500, eot: 800, eager_eot: null }])
   })
 })
 

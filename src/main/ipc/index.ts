@@ -18,6 +18,7 @@ import { getLlmUsage, listLlmModels } from '../llm'
 import {
   getAnswerHistory,
   regenerateAnswer,
+  answerRendered,
   runAssist,
   runQuickAction,
   rateAnswer,
@@ -107,6 +108,7 @@ import {
   deleteAllData,
   exportSettings,
   latencyDiagnostics,
+  measureProvidersDiagnostics,
   openLogsFolder,
   recordAudioTest,
   resetSettings,
@@ -263,6 +265,8 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.AssistStop, () => stopAnswer())
 
   registerHandler(ch.AssistRegenerate, ({ id, adjust }) => ({ id: regenerateAnswer(id, adjust) }))
+  // The overlay painted an answer's first line (latency_json and the ⚡ badge).
+  registerHandler(ch.AssistRendered, ({ id, at }) => answerRendered(id, at))
 
   registerHandler(ch.AssistGetHistory, () => getAnswerHistory())
 
@@ -398,6 +402,7 @@ export function registerIpcHandlers(): void {
   })
 
   registerHandler(ch.DiagnosticsLatency, () => latencyDiagnostics())
+  registerHandler(ch.DiagnosticsMeasureProviders, () => measureProvidersDiagnostics())
 
   registerHandler(ch.VoiceProfile, () => voiceProfileSummary())
 

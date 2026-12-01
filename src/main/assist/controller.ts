@@ -1,8 +1,8 @@
 /**
  * Answers for the overlay's Answer tab.
  *
- * run()        snapshots the last ~60 s of transcript and the detected (or typed) question,
- *              builds the prompt and streams the answer
+ * run()        snapshots the last ~6 turns, the points the user already made, and the detected
+ *              (or typed) question, builds the prompt and streams the answer
  * regenerate() re-answers from the same snapshot, or runs a footer action on it:
  *              Expand   2–3 more points or an example, appended to the same answer
  *              Deeper   senior-level depth on the quality lane, under the answer's divider
@@ -21,7 +21,6 @@
 import { randomUUID } from 'node:crypto'
 import {
   ANSWER_HISTORY_LIMIT,
-  ASSIST_WINDOW_SECONDS,
   type AnswerEntry,
   type AnswerKind,
   type AnswerSource,
@@ -44,7 +43,14 @@ import {
 import type { Attachment } from '../attachments'
 import type { AnswerUsage } from '../llm/service'
 import { LlmError, type ChatMsg, type PdfDocument } from '../llm/types'
-import { detectQuestion, formatTranscript, recentSegments, sessionTranscript } from './context'
+import {
+  alreadySaidPoints,
+  detectQuestion,
+  formatTranscript,
+  lastTurns,
+  recentSegments,
+  sessionTranscript
+} from './context'
 
 /** Everything the prompt needs besides the transcript and question, plus Coding mode. */
 export type PromptSettings = Omit<PromptInput, 'transcript' | 'question' | 'coding'> & {
@@ -99,7 +105,10 @@ export interface AssistDeps {
 }
 
 interface Snapshot {
+  /** The last ~6 turns (quick actions: their own window). */
   transcript: string
+  /** Points the user already made, before those turns. */
+  alreadySaid?: string[] | undefined
   question: string | null
   action?: ActionTemplate | undefined
   /** Screenshots and files sent with it (kept so Regenerate sends them again). */
@@ -170,11 +179,12 @@ export class AssistController {
       attachments?: Attachment[] | undefined
     } = {}
   ): string {
-    const now = this.deps.now?.() ?? Date.now()
-    const segments = recentSegments(this.deps.transcript(), now, ASSIST_WINDOW_SECONDS * 1000)
+    const all = this.deps.transcript()
+    const segments = lastTurns(all)
     const typed = options.question?.trim()
     const snapshot: Snapshot = {
       transcript: formatTranscript(segments),
+      alreadySaid: alreadySaidPoints(all),
       question:
         typed ||
         this.deps.detectedQuestion?.() ||
@@ -196,11 +206,11 @@ export class AssistController {
     kind: Extract<AnswerKind, 'draft' | 'answer' | 'deep'>
     parentId?: string | undefined
   }): string {
-    const now = this.deps.now?.() ?? Date.now()
-    const segments = recentSegments(this.deps.transcript(), now, ASSIST_WINDOW_SECONDS * 1000)
+    const all = this.deps.transcript()
     const deep = options.kind === 'deep'
     const snapshot: Snapshot = {
-      transcript: formatTranscript(segments),
+      transcript: formatTranscript(lastTurns(all)),
+      alreadySaid: alreadySaidPoints(all),
       question: options.question,
       deep
     }
@@ -474,8 +484,11 @@ export class AssistController {
     const prompt = buildPrompt({
       ...settings,
       docs,
-      answer: { ...settings.answer, length },
+      // The session's settings stay in the cached prefix; a different length is an override.
+      answer: settings.answer,
+      lengthOverride: length,
       transcript: snapshot.transcript,
+      alreadySaid: snapshot.alreadySaid,
       question: snapshot.question,
       action: snapshot.action,
       coding,

@@ -275,7 +275,7 @@ describe('AssistController footer actions', () => {
 })
 
 describe('AssistController', () => {
-  it('answers from the last 60 s and the detected question, streaming events', async () => {
+  it('answers from the last ~6 turns and the detected question, streaming events', async () => {
     const t = setup(() => chunks('- Use a ', 'token bucket'))
     const id = t.controller.run()
     await settle()
@@ -298,7 +298,7 @@ describe('AssistController', () => {
 
     const message = t.requests[0]!.messages[0]!.content
     expect(message).toContain('Them: Thanks for joining.')
-    expect(message).not.toContain('two minutes ago') // outside the 60 s window
+    expect(message).toContain('two minutes ago') // the 6 latest turns, however old
     expect(message).toContain('<question>\nHow would you design a rate limiter?\n</question>')
     expect(t.requests[0]!.system).toContain('a job interview')
     expect(t.requests[0]!.maxTokens).toBe(900)

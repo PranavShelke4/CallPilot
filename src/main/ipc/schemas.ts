@@ -275,6 +275,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     adjust: z.enum(['shorter', 'longer', 'deeper', 'expand']).optional()
   }),
   'assist:getHistory': z.undefined(),
+  'assist:rendered': z.strictObject({ id: z.uuid(), at: z.number().int().positive() }),
   'assist:runAction': z.strictObject({ id: z.string().max(60) }),
   'attachments:add': z.strictObject({
     name: z.string().min(1).max(260),
@@ -378,6 +379,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'resumes:delete': z.strictObject({ id: z.string().min(1).max(100) }),
   'resumes:setDefault': z.strictObject({ id: z.string().min(1).max(100) }),
   'diagnostics:latency': z.undefined(),
+  'diagnostics:measureProviders': z.undefined(),
   'voice:profile': z.undefined(),
   'audio:testRecord': z.strictObject({
     source: z.enum(AUDIO_SOURCES),

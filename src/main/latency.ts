@@ -148,6 +148,11 @@ export function clearMarks(): void {
   byAnswer.clear()
 }
 
+/** A mark's time (performance clock) as wall-clock ms since epoch. */
+export function markToEpoch(t: number): number {
+  return Math.round(Date.now() - (now() - t))
+}
+
 /** Tests: replace the clock. */
 export function setClock(fn: () => number): void {
   now = fn

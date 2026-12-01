@@ -41,7 +41,7 @@ const CODING_STRONG = [
   /\b(implement|write|code)\b.{0,30}\b(function|method|class|algorithm|program|solution|query)\b/,
   /\b(dynamic programming|memoi[sz]ation|backtracking|binary search|two pointers?|sliding window|topological sort|breadth[- ]first|depth[- ]first)\b/,
   /\b(sql query|write a query|select\b.+\bfrom\b|group by|left join|inner join)\b/,
-  /\bleetcode\b|\bpalindrome|\banagram|\bfibonacci\b|\btwo sum\b|\breverse (a|the) (string|list|linked list)\b/,
+  /\bleetcode\b|\bpalindrome|\banagram|\bfibonacci\b|\btwo sum\b|\breverse (a|the) (string|list|linked list)\b|\blru cache\b/,
   /\b(linked list|binary tree|binary search tree|hash ?map|hash ?table|trie|min[- ]heap|max[- ]heap|priority queue)\b/
 ]
 

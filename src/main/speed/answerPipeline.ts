@@ -26,6 +26,7 @@ import type { LlmLane } from '@shared/llmModels'
 import type { TurnEvent } from '@shared/transcript'
 import { classifyUtterance } from '../assist/questionDetector'
 import { normalizedEditDistance } from './editDistance'
+import type { LatencyJson } from './timeline'
 
 /** A draft is promoted when the final question is at least this close to the draft's. */
 export const PROMOTE_MAX_DISTANCE = 0.15
@@ -95,6 +96,11 @@ export interface AnswerPipelineDeps {
   /** Coding or system design question (gets a Deeper answer). */
   isCoding(question: string): boolean
   settings(): PipelineSettings
+  /**
+   * The answer's turn timings (latency_json): speech_end, eager_eot, eot, bank_ms. speech_end
+   * and eot from the final end of turn replace the eager ones.
+   */
+  timing?(id: string, values: Partial<LatencyJson>): void
   now?: () => number
   log?: { info(m: string): void } | undefined
 }
@@ -119,6 +125,9 @@ interface TurnState {
   bank: { id: string; question: string } | null
   /** Bumped by every event of the turn: async work from an older event stops. */
   version: number
+  /** When the eager end of turn arrived, and the speech end it reported. */
+  eagerAt: number | null
+  eagerSpeechEnd: number | null
 }
 
 export class AnswerPipeline {
@@ -134,17 +143,21 @@ export class AnswerPipeline {
   handle(event: TurnEvent): void {
     if (event.speaker !== 'them') return
     switch (event.type) {
-      case 'eager':
-        this.run(() => this.onEager(event.turnIndex, event.text))
+      case 'eager': {
+        const at = this.now()
+        this.run(() => this.onEager(event.turnIndex, event.text, at, event.speechEndAt))
         break
+      }
       case 'resumed':
         // Queued like the others: an eager step still awaiting the bank must finish first, so
         // the draft it starts is the one dropped here.
         this.run(async () => this.onResumed(event.turnIndex))
         break
-      case 'end':
-        this.run(() => this.onEnd(event.turnIndex, event.text))
+      case 'end': {
+        const timing = { speech_end: event.speechEndAt, eot: event.eotReceivedAt ?? this.now() }
+        this.run(() => this.onEnd(event.turnIndex, event.text, timing))
         break
+      }
       case 'start':
         break
     }
@@ -197,7 +210,14 @@ export class AnswerPipeline {
       if (id && this.deps.sink.isLive(id)) this.deps.sink.abort(id)
       this.live[lane] = null
     }
-    this.turn = { turnIndex, draft: null, bank: null, version: 0 }
+    this.turn = {
+      turnIndex,
+      draft: null,
+      bank: null,
+      version: 0,
+      eagerAt: null,
+      eagerSpeechEnd: null
+    }
     return this.turn
   }
 
@@ -228,14 +248,27 @@ export class AnswerPipeline {
     turn.bank = null
   }
 
-  /** The bank answer for this question, if one matches well enough. */
-  private async bankHit(question: string): Promise<BankHit | null> {
+  /** The bank answer for this question, if one matches well enough, and the lookup's time. */
+  private async bankHit(question: string): Promise<{ hit: BankHit | null; ms: number }> {
+    const started = this.now()
     const hit = await (this.deps.bank ?? EMPTY_BANK).match(question)
-    return hit && hit.score >= this.deps.settings().bankThreshold ? hit : null
+    const ms = this.now() - started
+    return { hit: hit && hit.score >= this.deps.settings().bankThreshold ? hit : null, ms }
   }
 
-  private async onEager(turnIndex: number, text: string): Promise<void> {
+  private timing(id: string, values: Partial<LatencyJson>): void {
+    this.deps.timing?.(id, values)
+  }
+
+  private async onEager(
+    turnIndex: number,
+    text: string,
+    at: number,
+    speechEnd: number | null
+  ): Promise<void> {
     const turn = this.turnFor(turnIndex)
+    turn.eagerAt = at
+    turn.eagerSpeechEnd = speechEnd
     const version = turn.version
     const { isQuestion, question } = this.deps.classify(text)
     if (!isQuestion || !this.deps.settings().autoAnswer) return
@@ -245,13 +278,13 @@ export class AnswerPipeline {
     this.dropDraft(turn)
     this.dropBank(turn)
 
-    const hit = await this.bankHit(question)
+    const { hit, ms } = await this.bankHit(question)
     if (turn !== this.turn || turn.version !== version) return // the turn moved on meanwhile
-    if (hit) {
-      turn.bank = { id: this.deps.sink.showBank(question, hit), question }
-      return
-    }
-    turn.draft = { id: this.stream(question, 'fast', 'draft'), question }
+    const id = hit ? this.deps.sink.showBank(question, hit) : this.stream(question, 'fast', 'draft')
+    // Tentative: the end of turn brings the final speech end.
+    this.timing(id, { eager_eot: at, speech_end: speechEnd, bank_ms: ms })
+    if (hit) turn.bank = { id, question }
+    else turn.draft = { id, question }
   }
 
   private onResumed(turnIndex: number): void {
@@ -263,8 +296,13 @@ export class AnswerPipeline {
     this.dropBank(turn)
   }
 
-  private async onEnd(turnIndex: number, text: string): Promise<void> {
+  private async onEnd(
+    turnIndex: number,
+    text: string,
+    timing: { speech_end: number | null; eot: number }
+  ): Promise<void> {
     const turn = this.turnFor(turnIndex)
+    const turnTiming = { ...timing, eager_eot: turn.eagerAt }
     const version = turn.version
     const { isQuestion, question } = this.deps.classify(text)
     if (!isQuestion) {
@@ -283,6 +321,7 @@ export class AnswerPipeline {
 
     // The bank answer from the eager turn still fits: done.
     if (turn.bank && normalizedEditDistance(turn.bank.question, question) < PROMOTE_MAX_DISTANCE) {
+      this.timing(turn.bank.id, turnTiming)
       return
     }
     let answerId: string
@@ -295,19 +334,22 @@ export class AnswerPipeline {
       this.deps.sink.promote(draft.id, question) // keeps streaming, no restart
       turn.draft = null
       answerId = draft.id
+      this.timing(answerId, turnTiming)
     } else {
       this.dropDraft(turn)
       this.dropBank(turn)
-      const hit = await this.bankHit(question)
+      const { hit, ms } = await this.bankHit(question)
       if (turn !== this.turn || turn.version !== version) return
       if (hit) {
         turn.bank = { id: this.deps.sink.showBank(question, hit), question }
+        this.timing(turn.bank.id, { ...turnTiming, bank_ms: ms })
         return
       }
       answerId = this.stream(question, 'fast', 'answer')
+      this.timing(answerId, { ...turnTiming, bank_ms: ms })
     }
     if (settings.expert || this.deps.isCoding(question)) {
-      this.stream(question, 'quality', 'deep', answerId)
+      this.timing(this.stream(question, 'quality', 'deep', answerId), turnTiming)
     }
   }
 }

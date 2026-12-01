@@ -175,6 +175,20 @@ same zod schema as before.
 
 ### Latency marks
 
+**Per-answer timeline (`latency_json`):** every answer records `speech_end`, `eager_eot`, `eot`,
+`bank_ms`, `llm_start`, `first_token`, `first_line_rendered` and `done` (wall-clock ms; `bank_ms`
+is a duration; steps that don't apply are null), kept in `src/main/speed/timeline.ts` and saved
+with the answer in MongoDB (`answers.latency_json`, migration 4). The speed pipeline sets the
+turn timings (a draft's speech end is corrected at the end of the turn); the overlay reports
+`first_line_rendered` after painting the first line (a line break, 80 characters, or the
+finished answer). The **⚡ badge** is `first_line_rendered − speech_end` (or − the request for
+answers without a turn). **Settings › Speed › Diagnostics** shows ⚡ per answer, p50 / p95 per
+stage (end of turn, bank, AI first token, on screen, first line, full answer) over the last 50
+answers, every provider's warm time to first token (Measure providers sends one tiny request
+each), and tips such as "Groq TTFT 4× faster than your current fast lane". When the median ⚡ of
+the last 5 answers is above 1.5 s, a one-time toast suggests switching the fast lane, naming the
+fastest provider measured.
+
 `mark(event, sessionId, answerId?)` in `src/main/latency.ts` records `performance.now()` for:
 `question_final`, `question_detected`, `answer_started`, `first_token` and `answer_done`, plus
 `llm_start` / `llm_first_token` for every LLM request (t_llm_start, t_first_token). With
@@ -478,14 +492,26 @@ through `openai` on their OpenAI-compatible endpoints). Keys are read in the mai
   the connection the warm-up opened.
 - **Warm-up** (Settings → Speed): at session start, `warm()` sends each lane one minimal request
   (1 output token; OpenAI's minimum is 16) and its time to first token goes in the usage log.
-- **Prompt caching:** the system prompt is split into a session-static `systemPrefix` (role, fact
-  rules, profile, session details, custom instructions; built once per session and byte-identical
-  on every request) and the per-request rest (format rules or coding structure, document
-  excerpts). Anthropic gets the prefix as its own system block with `cache_control`; OpenAI
+- **Prompts** (`promptBuilder.ts`) are split for caching. The **static prefix** is built once per
+  session and byte-identical on every request: role and answer rules, session type, company +
+  role + round + interviewers, the resume summary (≤800 tokens), the JD analysis (≤400) or the
+  deal, story bank titles, the voice profile (preferred / banned phrases), custom instructions
+  (they win over format, length and tone, not over the facts rules) and the language. The
+  **dynamic part** is the last ~6 turns (Them / Me), "already said" (the user's own points from
+  before those turns, so follow-ups build on them), the question with its detected type
+  (`src/shared/questionType.ts`: behavioral, technical, coding, system design, HR, general), and
+  the RAG snippets; a per-answer length (Longer, Deeper) is an override there, so the prefix
+  stays cached. Anthropic gets the prefix as its own system block with `cache_control`; OpenAI
   (with a `prompt_cache_key` derived from the prefix), Gemini, Groq and Cerebras get it first and
-  cache it automatically. Cache reads show in the usage log (`cachedInputTokens`). Prefixes below
-  a model's minimum cacheable length (about 1–4k tokens) aren't cached.
-
+  cache it automatically. Cache reads show in the usage log (`cachedInputTokens`).
+- **Answer rules:** first line = the direct answer in ≤20 words, then the format setting (default
+  3 bullets of ≤18 words), and an optional "If asked more:" line. Behavioral → STAR from the
+  story bank, numbers only from the resume; technical → approach, trade-offs and an example from
+  the user's projects; coding → the coding structure; salary / notice / HR → values from the
+  instructions or profile, else an honest template with placeholders. Never invented employers,
+  titles, numbers, certifications or projects; an honest bridge instead. Sales: discovery
+  questions, value in the prospect's pain, objections from the deal context, nothing promised
+  beyond the playbook. Snapshot tests cover each session type × question type × format.
 - **Models live in one file:** `src/shared/llmModels.ts` (default, vision fallback, and which
   models accept temperature / images). Checked against each provider's docs; update it when
   providers release or retire models. Settings → AI & Answers picks the provider and model, and can

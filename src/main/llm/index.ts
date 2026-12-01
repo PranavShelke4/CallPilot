@@ -27,6 +27,8 @@ import { GeminiProvider } from './providers/gemini'
 import { OpenAiProvider } from './providers/openai'
 import { OpenAiCompatibleProvider } from './providers/openaiCompatible'
 import { LlmService, type AssistRequest, type CompleteRequest } from './service'
+import { timeline } from '../speed/timeline'
+import type { WarmTtft } from '@shared/latency'
 import { LlmError, type LlmProvider } from './types'
 
 import { isMockAnswers, MockLlmProvider } from '../dev/mockAnswers'
@@ -89,7 +91,16 @@ function providerFor(id: LlmProviderId): LlmProvider | null {
 const service = new LlmService({
   providerFor,
   // t_llm_start / t_first_token for every request (answers use the answer id).
-  mark: (event, id) => void mark(event, currentSession().id, id),
+  mark: (event, id) => {
+    mark(event, currentSession().id, id)
+    // Answers' latency_json (quick checks aren't answers: no timeline row, nothing recorded).
+    if (timeline.has(id)) {
+      timeline.patch(
+        id,
+        event === 'llm_start' ? { llm_start: Date.now() } : { first_token: Date.now() }
+      )
+    }
+  },
   selection: () => {
     const { llmProvider, llmModel } = getSettings()
     return { provider: llmProvider, model: effectiveModel(llmProvider, llmModel) }
@@ -158,4 +169,51 @@ export function warmUpLlm(sessionId: string): void {
   if (!getSettings().warmUpOnStart || warmedFor === sessionId) return
   warmedFor = sessionId
   void service.warmLanes().catch(() => {})
+}
+
+/**
+ * Settings › Speed › Diagnostics: every provider with a key (or CallPilot cloud) answers one
+ * tiny request on its fast model (or the lane's model when a lane uses it); each one's warm
+ * time to first token is kept for the tips.
+ */
+export async function measureProviderTtft(): Promise<void> {
+  const { quality, fast } = service.lanes()
+  const cloudMode = getSettings().cloudMode === 'cloud'
+  const ids = (Object.keys(LLM_CONFIG) as LlmProviderId[]).filter((id) => {
+    if (cloudMode || isMockAnswers()) return true
+    try {
+      return !!getApiKey(id)
+    } catch {
+      return false
+    }
+  })
+  await service.measureProviders(
+    ids.map((provider) => ({
+      provider,
+      model:
+        provider === fast.provider
+          ? fast.model
+          : provider === quality.provider
+            ? quality.model
+            : LLM_CONFIG[provider].fastModel
+    }))
+  )
+}
+
+/** The latest warm time to first token per provider, fastest first. */
+export function getWarmTtft(): WarmTtft[] {
+  return service.getWarmResults().flatMap((r) =>
+    r.ttftMs === null
+      ? []
+      : [
+          {
+            provider: r.provider,
+            label: LLM_CONFIG[r.provider].label,
+            model: r.model,
+            ttftMs: r.ttftMs,
+            lane: r.lane,
+            measuredAt: r.measuredAt
+          }
+        ]
+  )
 }

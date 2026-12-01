@@ -6,20 +6,38 @@
  * (`assist:questionDetected`); Assist answers the latest one if it's recent.
  */
 import { broadcast } from '../ipc/streams'
-import { answerTimings, mark } from '../latency'
+import { answerTimings, mark, markToEpoch } from '../latency'
 import { saveRating } from './feedback'
 import { isMockAnswers } from '../dev/mockAnswers'
-import { phraseRules } from '@shared/answers'
 import { turnSilenceMs } from '@shared/transcript'
 import { ASSIST_WINDOW_SECONDS, type AssistEvent, type DetectedQuestion } from '@shared/assist'
 import { IpcChannels } from '@shared/ipc'
-import { assist, cancelAssist, completeLlm, LlmError } from '../llm'
+import {
+  assist,
+  cancelAssist,
+  completeLlm,
+  getWarmTtft,
+  LlmError,
+  measureProviderTtft
+} from '../llm'
 import { createLogger } from '../logger'
-import { getSettings } from '../settings'
+import { getSettings, updateSettings } from '../settings'
 import { getTranscriptSnapshot, onTranscriptUpdate, onTurn } from '../stt'
 import { getOverlayWindow, sendToOverlay, showOverlay } from '../windows'
 import { profileText, retrieve, wholeDocuments } from '../rag'
-import { currentSession, recordAnswer, recordTranscriptUpdate } from '../sessions'
+import {
+  currentSession,
+  recordAnswer,
+  recordTranscriptUpdate,
+  updateAnswerLatency
+} from '../sessions'
+import { badgeMs, timeline } from '../speed/timeline'
+import {
+  fastLaneSuggestion,
+  quantile,
+  shouldSuggestFastLane,
+  SLOW_WINDOW
+} from '../speed/diagnostics'
 import { AUTO_ANSWER_INTERVAL_MS, autoAnswerDecision, RateLimiter } from './autoAnswer'
 import { clearPendingAttachments, queueAttachment, takePendingAttachments } from '../attachments'
 import { ACTION_TEMPLATES, customActionTemplate, screenshotTemplate } from '../llm/promptBuilder'
@@ -111,16 +129,36 @@ onTurn((event) => {
 
 /** Latency marks for an answer: started, first token, done (src/main/latency.ts). */
 const awaitingFirstToken = new Set<string>()
+/** A turn this long before an answer is the one it answers (manual answers, the detector). */
+const TURN_LINK_MS = 15_000
 function markAnswer(event: AssistEvent): void {
   const session = currentSession().id
   if (event.type === 'started') {
-    mark('answer_started', session, event.entry.id)
-    awaitingFirstToken.add(event.entry.id)
-    if (isMockAnswers()) mockKind(event.entry.id)
+    const { entry } = event
+    mark('answer_started', session, entry.id)
+    awaitingFirstToken.add(entry.id)
+    timeline.start(entry.id, entry.createdAt)
+    // Answers the speed pipeline didn't start: the turn they follow, from the latency marks
+    // (the pipeline sets its own answers' turn timings, replacing these).
+    const t = answerTimings(entry.id)
+    if (
+      t?.speech_end !== undefined &&
+      t.answer_started !== undefined &&
+      t.answer_started - t.speech_end < TURN_LINK_MS
+    ) {
+      timeline.patch(entry.id, {
+        speech_end: markToEpoch(t.speech_end),
+        ...(t.eot_received !== undefined ? { eot: markToEpoch(t.eot_received) } : {})
+      })
+    }
+    // A bank answer arrives finished.
+    if (entry.state === 'done') answerDone(entry.id)
+    if (isMockAnswers()) mockKind(entry.id)
   } else if (event.type === 'delta' && awaitingFirstToken.delete(event.id)) {
     mark('first_token', session, event.id)
-    const latencyMs = answerLatency(event.id)
-    if (latencyMs !== null) controller.setMeta(event.id, { latencyMs })
+  } else if (event.type === 'removed') {
+    awaitingFirstToken.delete(event.id)
+    timeline.delete(event.id)
   } else if (event.type === 'delta' && mockDrafts.has(event.id)) {
     // Mock: the draft becomes the full answer partway through.
     const count = (mockDrafts.get(event.id) ?? 0) + 1
@@ -132,21 +170,61 @@ function markAnswer(event: AssistEvent): void {
   } else if (event.type === 'state' && ['done', 'cancelled', 'error'].includes(event.state)) {
     awaitingFirstToken.delete(event.id)
     mark('answer_done', session, event.id)
+    timeline.patch(event.id, { done: Date.now() })
   }
 }
 
+/** A bank answer is finished as soon as it shows. */
+function answerDone(id: string): void {
+  timeline.patch(id, { done: Date.now() })
+  saveAnswer(id)
+}
+
 /**
- * The latency badge: from the end of the question (speech-to-text's final text, if it came
- * just before this answer) or else from the request, to the first token.
+ * The ⚡ badge: first line on screen − speech end (or − the request, for answers without a
+ * turn). Updated whenever either end changes (a draft's speech end is corrected at the end
+ * of the turn).
  */
-function answerLatency(id: string): number | null {
-  const t = answerTimings(id)
-  if (!t?.answer_started || !t.first_token) return null
-  const fromQuestion =
-    t.question_final !== undefined && t.answer_started - t.question_final < 15_000
-      ? t.question_final
-      : t.answer_started
-  return Math.round(t.first_token - fromQuestion)
+function refreshBadge(id: string): void {
+  const row = timeline.get(id)
+  if (!row) return
+  const ms = badgeMs(row)
+  const entry = controller.history().find((e) => e.id === id)
+  if (ms === null || !entry || entry.latencyMs === ms) return
+  controller.setMeta(id, { latencyMs: ms })
+}
+
+/** The overlay painted the answer's first line. */
+export function answerRendered(id: string, at: number): void {
+  if (!timeline.patch(id, { first_line_rendered: Math.min(at, Date.now()) })) return
+  refreshBadge(id)
+  const row = timeline.get(id)
+  // Finished already (a fast answer, a bank answer): its saved timeline gets the render time.
+  if (row?.latency.done !== null && row) void updateAnswerLatency(id, row.latency)
+  maybeSuggestFastLane()
+}
+
+/**
+ * Once: if the median ⚡ of the last 5 answers is above 1.5 s, suggest a faster fast lane,
+ * naming the fastest provider measured (the configured ones are measured first).
+ */
+function maybeSuggestFastLane(): void {
+  const badges = timeline
+    .recent(50)
+    .map(badgeMs)
+    .filter((v): v is number => v !== null)
+  if (!shouldSuggestFastLane(badges, getSettings().fastLaneSuggestionShown)) return
+  updateSettings({ fastLaneSuggestionShown: true })
+  const p50 = quantile(badges.slice(-SLOW_WINDOW), 0.5)
+  log.info(`Answers are slow (p50 ${p50} ms over ${SLOW_WINDOW}): suggesting a faster fast lane`)
+  void measureProviderTtft()
+    .catch(() => {})
+    .then(() =>
+      sendToOverlay(IpcChannels.events.OverlayToast, {
+        text: fastLaneSuggestion(p50, getWarmTtft()),
+        tone: 'warning'
+      })
+    )
 }
 
 /** Dev mock: shows every source tag (Bank, Draft → Answer, Answer). */
@@ -186,7 +264,8 @@ function saveAnswer(id: string): void {
     model: usage?.model ?? '',
     tokensIn: usage?.inputTokens ?? 0,
     tokensOut: usage?.outputTokens ?? 0,
-    createdAt: entry.createdAt
+    createdAt: entry.createdAt,
+    latency: timeline.get(id)?.latency
   })
 }
 
@@ -221,22 +300,32 @@ const controller = new AssistController({
       answer: { format: s.answerFormat, length: s.answerLength, tone: s.answerTone },
       language: s.transcriptionLanguage,
       codingMode: { enabled: s.codingMode, language: s.codingLanguage },
-      session: { company: session.company, role: session.role, details: session.context },
+      session: {
+        company: session.company,
+        role: session.role,
+        round: session.plan?.round,
+        interviewers: session.plan?.interviewers,
+        jd: session.plan?.jd,
+        deal: session.plan?.deal,
+        details: session.context
+      },
       // The session's resume (wizard) wins over the general profile.
       profile: session.resumeText || profileText(),
-      instructions: [session.instructions, phraseRules(s.preferredPhrases, s.bannedPhrases)]
-        .filter(Boolean)
-        .join('\n\n'),
+      instructions: session.instructions,
+      voice: { preferred: s.preferredPhrases, banned: s.bannedPhrases },
+      // The prep pack's story bank (titles) when it exists.
+      stories: [],
       // Used when document search can't run (no embedding key): documents whole, capped.
       docs: wholeDocuments()
     }
   },
   emit: (event) => {
     if (event.type === 'state' && event.state === 'error') log.warn(`Answer failed: ${event.error}`)
-    if (event.type === 'state' && event.state === 'done') saveAnswer(event.id)
     // The overlay gets the event first, then any details it triggers (latency, kind).
     broadcast('assist', event)
     markAnswer(event)
+    // Saved after the timeline has its "done" time.
+    if (event.type === 'state' && event.state === 'done') saveAnswer(event.id)
   },
   detectedQuestion: recentDetectedQuestion,
   retrieve: (query) => retrieve(query),
@@ -343,6 +432,11 @@ const pipeline = new AnswerPipeline({
     return { language: s.transcriptionLanguage, ignoreSmallTalk: s.ignoreSmallTalk }
   }),
   isCoding: (question) => detectCodingKind(question) !== null,
+  // The turn's timings (the final end of turn corrects the eager ones), then the ⚡ badge.
+  timing: (id, values) => {
+    timeline.patch(id, values, { correct: true })
+    refreshBadge(id)
+  },
   settings: () => {
     const s = getSettings()
     return {

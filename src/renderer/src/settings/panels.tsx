@@ -1,8 +1,14 @@
 /** The Settings window's newer controls: overlay preview, audio test, AI lanes, speed charts... */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AudioSource } from '@shared/audio'
 import { ANSWER_FORMAT_LABELS, ANSWER_FORMATS, ANSWER_TONES } from '@shared/answers'
 import { LLM_CONFIG, LLM_PROVIDERS, type LlmProviderId } from '@shared/llmModels'
+import {
+  STAGE_LABELS,
+  type LatencyDiagnostics as LatencyDiagnosticsData,
+  type StageStat,
+  type WarmTtft
+} from '@shared/latency'
 import { glassColors } from '@shared/tokens'
 import type { AppSettings, AppSettingsPatch } from '@shared/types'
 import { DEPTH_LENGTH, DEPTHS, DEPTH_LABELS, sampleAnswer } from '@shared/wizard'
@@ -340,11 +346,6 @@ export function SampleAnswer({ settings }: { settings: AppSettings }) {
 
 // --- Speed --------------------------------------------------------------------------------
 
-interface Diagnostics {
-  summary: Record<string, { count: number; p50: number; p95: number }>
-  answers: { answerId: string; totalMs: number; providerMs: number | null }[]
-}
-
 function quantile(values: number[], q: number): number {
   if (!values.length) return 0
   const s = [...values].sort((a, b) => a - b)
@@ -354,12 +355,18 @@ function quantile(values: number[], q: number): number {
   return Math.round(s[lo]! + (s[hi]! - s[lo]!) * (i - lo))
 }
 
+const ms = (v: number) => `${v.toLocaleString()} ms`
+
+/** The ⚡ target: answers slower than this count as slow (and can trigger the suggestion). */
+const SLOW_MS = 1500
+
+/** ⚡ per answer, oldest first: one bar each, the 1.5 s target as a reference line. */
 function LatencyChart({ title, values }: { title: string; values: number[] }) {
   const W = 300
   const H = 96
   const p50 = quantile(values, 0.5)
   const p95 = quantile(values, 0.95)
-  const max = Math.max(500, ...values) * 1.1
+  const max = Math.max(SLOW_MS * 1.2, ...values) * 1.1
   const y = (v: number) => H - (v / max) * H
   const bw = values.length ? W / values.length : W
   return (
@@ -367,8 +374,8 @@ function LatencyChart({ title, values }: { title: string; values: number[] }) {
       <figcaption className="flex items-baseline justify-between gap-2 text-label">
         <span className="font-medium text-fg">{title}</span>
         <span className="text-muted tabular-nums">
-          p50 <span className="text-fg">{p50.toLocaleString()} ms</span> · p95{' '}
-          <span className="text-fg">{p95.toLocaleString()} ms</span>
+          p50 <span className="text-fg">{ms(p50)}</span> · p95{' '}
+          <span className="text-fg">{ms(p95)}</span>
         </span>
       </figcaption>
       <svg
@@ -382,38 +389,29 @@ function LatencyChart({ title, values }: { title: string; values: number[] }) {
           <rect
             key={i}
             x={i * bw + bw * 0.15}
-            width={bw * 0.7}
+            width={Math.max(1, bw * 0.7)}
             y={y(v)}
             height={H - y(v)}
             rx={1.5}
-            className="fill-accent/60"
+            className="fill-accent/70 hover:fill-accent"
           >
-            <title>{`${v.toLocaleString()} ms`}</title>
+            <title>{`Answer ${i + 1}: ${ms(v)}`}</title>
           </rect>
         ))}
-        {[
-          { v: p50, cls: 'stroke-success' },
-          { v: p95, cls: 'stroke-warning' }
-        ].map(({ v, cls }) => (
-          <line
-            key={cls}
-            x1={0}
-            x2={W}
-            y1={y(v)}
-            y2={y(v)}
-            className={cls}
-            strokeWidth={1.2}
-            strokeDasharray="4 3"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
+        <line
+          x1={0}
+          x2={W}
+          y1={y(SLOW_MS)}
+          y2={y(SLOW_MS)}
+          className="stroke-warning"
+          strokeWidth={1}
+          strokeDasharray="4 3"
+          vectorEffect="non-scaling-stroke"
+        />
       </svg>
       <span className="flex gap-3 text-caption text-subtle">
         <span className="inline-flex items-center gap-1">
-          <span className="h-0.5 w-3 bg-success" /> p50
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-0.5 w-3 bg-warning" /> p95
+          <span className="h-0.5 w-3 border-t border-dashed border-warning" /> 1.5 s target
         </span>
         <span className="ml-auto">last {values.length} answers</span>
       </span>
@@ -421,40 +419,174 @@ function LatencyChart({ title, values }: { title: string; values: number[] }) {
   )
 }
 
+/**
+ * p50 per stage as a bar, p95 as a tick, on one shared scale (so stages compare). The numbers
+ * sit beside each bar in text ink; the list doubles as the table view.
+ */
+function StageBars({ stages }: { stages: StageStat[] }) {
+  const shown = stages.filter((s) => s.count > 0)
+  const max = Math.max(500, ...shown.map((s) => s.p95)) * 1.05
+  const pct = (v: number) => `${Math.min(100, (v / max) * 100)}%`
+  return (
+    <figure className="flex flex-col gap-2 rounded-card border border-glass-border bg-glass p-3">
+      <figcaption className="flex items-baseline justify-between gap-2 text-label">
+        <span className="font-medium text-fg">Per stage (p50 bar, p95 tick)</span>
+        <span className="text-caption text-subtle">last 50 answers</span>
+      </figcaption>
+      <ul className="flex flex-col gap-1.5">
+        {stages.map((s) => {
+          const info = STAGE_LABELS[s.stage]
+          return (
+            <li
+              key={s.stage}
+              className="grid grid-cols-[8.5rem_1fr_8rem] items-center gap-2 text-label"
+              title={`${info.label}: ${info.detail}. ${
+                s.count
+                  ? `p50 ${ms(s.p50)}, p95 ${ms(s.p95)} over ${s.count} answers`
+                  : 'no data yet'
+              }`}
+            >
+              <span className="truncate text-fg">{info.label}</span>
+              <span className="relative h-2.5 rounded-pill bg-glass-strong">
+                {s.count > 0 && (
+                  <>
+                    <span
+                      className="absolute inset-y-0 left-0 rounded-pill bg-accent"
+                      style={{ width: pct(s.p50) }}
+                    />
+                    <span
+                      aria-hidden
+                      className="absolute -inset-y-0.5 w-0.5 rounded-pill bg-fg"
+                      style={{ left: pct(s.p95) }}
+                    />
+                  </>
+                )}
+              </span>
+              <span className="text-right text-muted tabular-nums">
+                {s.count ? (
+                  <>
+                    <span className="text-fg">{s.p50.toLocaleString()}</span> /{' '}
+                    {s.p95.toLocaleString()} ms
+                  </>
+                ) : (
+                  '–'
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </figure>
+  )
+}
+
+/** Providers' warm time to first token, fastest first, with the lane each one serves. */
+function WarmTable({ warm }: { warm: WarmTtft[] }) {
+  const max = Math.max(1, ...warm.map((w) => w.ttftMs))
+  return (
+    <figure className="flex flex-col gap-2 rounded-card border border-glass-border bg-glass p-3">
+      <figcaption className="text-label font-medium text-fg">Warm time to first token</figcaption>
+      {warm.length === 0 ? (
+        <p className="text-label text-muted">
+          Measured when a session starts (each lane), or for every provider with Measure providers.
+        </p>
+      ) : (
+        <table className="w-full text-label">
+          <thead className="text-caption text-subtle">
+            <tr>
+              <th className="pb-1 text-left font-normal">Provider</th>
+              <th className="pb-1 text-left font-normal">Model</th>
+              <th className="pb-1 text-left font-normal">Lane</th>
+              <th className="w-1/3 pb-1 text-right font-normal">TTFT</th>
+            </tr>
+          </thead>
+          <tbody>
+            {warm.map((w) => (
+              <tr
+                key={w.provider}
+                title={`Measured ${new Date(w.measuredAt).toLocaleTimeString()}`}
+              >
+                <td className="py-0.5 text-fg">{w.label}</td>
+                <td className="truncate py-0.5 text-muted">{w.model}</td>
+                <td className="py-0.5 text-muted">{w.lane ?? '–'}</td>
+                <td className="py-0.5">
+                  <span className="flex items-center justify-end gap-2 tabular-nums">
+                    <span className="h-1.5 flex-1 rounded-pill bg-glass-strong">
+                      <span
+                        className="block h-full rounded-pill bg-accent"
+                        style={{ width: `${(w.ttftMs / max) * 100}%` }}
+                      />
+                    </span>
+                    <span className="w-16 text-right text-fg">{ms(w.ttftMs)}</span>
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </figure>
+  )
+}
+
 export function LatencyDiagnostics() {
-  const [data, setData] = useState<Diagnostics | null>(null)
+  const [data, setData] = useState<LatencyDiagnosticsData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const refresh = () =>
-    void bridge()
-      .invoke('diagnostics:latency')
+  const [measuring, setMeasuring] = useState(false)
+  const load = (channel: 'diagnostics:latency' | 'diagnostics:measureProviders') =>
+    bridge()
+      .invoke(channel)
       .then((d) => {
         setData(d)
         setError(null)
       })
       .catch((e: unknown) => setError(errorText(e)))
+  const refresh = () => void load('diagnostics:latency')
+  const measure = () => {
+    setMeasuring(true)
+    void load('diagnostics:measureProviders').finally(() => setMeasuring(false))
+  }
   useEffect(() => {
-    refresh()
+    void bridge()
+      .invoke('diagnostics:latency')
+      .then(setData)
+      .catch((e: unknown) => setError(errorText(e)))
   }, [])
-  const total = useMemo(() => data?.answers.map((a) => a.totalMs) ?? [], [data])
-  const provider = useMemo(
-    () => data?.answers.map((a) => a.providerMs).filter((v): v is number => v !== null) ?? [],
-    [data]
-  )
   return (
     <div className="flex flex-col gap-3">
       {error && <p className="text-label text-danger">{error}</p>}
-      {data && total.length === 0 ? (
+      {data && data.answers === 0 ? (
         <p className="rounded-card border border-dashed border-glass-border px-4 py-6 text-center text-label text-muted">
           No answers yet since CallPilot started. Answer a few questions in a session, then refresh.
         </p>
-      ) : (
-        <div className="flex gap-3">
-          <LatencyChart title="Question end → first word" values={total} />
-          <LatencyChart title="AI provider (request → first word)" values={provider} />
+      ) : data ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          <LatencyChart title="⚡ Speech end → first line on screen" values={data.badges} />
+          <StageBars stages={data.stages} />
         </div>
+      ) : null}
+      {data && <WarmTable warm={data.warm} />}
+      {data && data.tips.length > 0 && (
+        <ul className="flex flex-col gap-1.5" aria-label="Tips">
+          {data.tips.map((tip) => (
+            <li
+              key={tip}
+              className="rounded-md border border-glass-border bg-glass px-3 py-2 text-label text-fg"
+            >
+              💡 {tip}
+            </li>
+          ))}
+        </ul>
       )}
-      <span>
+      <span className="flex items-center gap-2">
         <PillButton label="Refresh" onClick={refresh} />
+        <PillButton
+          label={measuring ? 'Measuring…' : 'Measure providers'}
+          onClick={measure}
+          disabled={measuring}
+          title="Sends one tiny request to each provider with a key and times its first token"
+        />
+        {measuring && <Spinner size={12} />}
       </span>
     </div>
   )
