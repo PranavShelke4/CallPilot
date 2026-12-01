@@ -67,17 +67,18 @@ locally, either turn Smart App Control off or develop inside WSL2.
 
 ## Scripts
 
-| Script              | What it does                                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------- |
-| `npm run dev`       | Run the app in development with hot reload                                               |
-| `npm run build`     | Typecheck, then build main, preload and renderer to `out/`                               |
-| `npm run preview`   | Run the production build locally                                                         |
-| `npm run lint`      | ESLint                                                                                   |
-| `npm run format`    | Prettier (write)                                                                         |
-| `npm run test`      | Vitest (single run). `npm run test:watch` to watch                                       |
-| `npm run typecheck` | `tsc` for the Node side (main/preload) and the web side (renderer)                       |
-| `npm run test:e2e`  | Build, then launch the app (own data folder) and check the overlay and renderer security |
-| `npm run bench`     | Performance harness (same as `npm run perf`, see below)                                  |
+| Script                    | What it does                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run dev`             | Run the app in development with hot reload                                               |
+| `npm run build`           | Typecheck, then build main, preload and renderer to `out/`                               |
+| `npm run preview`         | Run the production build locally                                                         |
+| `npm run lint`            | ESLint                                                                                   |
+| `npm run format`          | Prettier (write)                                                                         |
+| `npm run test`            | Vitest (single run). `npm run test:watch` to watch                                       |
+| `npm run test:classifier` | The question classifier's labelled set, printing precision / recall per type             |
+| `npm run typecheck`       | `tsc` for the Node side (main/preload) and the web side (renderer)                       |
+| `npm run test:e2e`        | Build, then launch the app (own data folder) and check the overlay and renderer security |
+| `npm run bench`           | Performance harness (same as `npm run perf`, see below)                                  |
 
 ## Project structure
 
@@ -788,18 +789,30 @@ One-click buttons under the answer panel (Settings → Quick actions to edit):
 ## Question detection and Auto Answer
 
 `src/main/assist/questionDetector.ts` watches what **Them** says. Final segments are joined
-until Them has been silent for ~800 ms, so a multi-sentence question is judged whole.
+until Them has been silent for ~800 ms, so a multi-sentence question is judged whole. It asks
+`src/main/assist/classifier.ts`:
 
-- **Stage 1 (instant, free):** heuristics (a "?", wh-words, "can you", "tell me", "walk me
-  through", "explain"...), for English and Hindi (Devanagari and Hinglish: "kya", "batao",
-  "samjhaiye", "explain kariye"). Each utterance is a question, a statement or uncertain.
-- **Stage 2 (only if uncertain):** the selected provider's fast model (Claude Haiku 5.5,
-  GPT-6 Luna or Gemini 3.5 Flash-Lite) returns `{"isQuestion", "cleanedQuestion"}` as JSON.
-  It never cancels an answer in progress.
-- Small talk ("How are you?", "Can you hear me?") is skipped (Settings → Answers → Ignore small
-  talk), and the same question within 3 minutes is reported once.
-- Detected questions go to the overlay as `assist:questionDetected`; Ctrl+Enter answers the
-  latest one if it's under 60 s old. `npm test` prints precision/recall on 60 labelled samples.
+- **Stage 1 (≤2 ms, heuristics):** question shape (a "?" from STT, wh-words, "tell me about",
+  "walk me through", "how would you", "can you explain", "what's your", imperative prompts
+  such as "design", "implement", "given an array…"), for English and Hindi (Devanagari and
+  Hinglish: "kya", "batao", "samjhaiye", "design karo"). Each utterance is a question, a
+  statement or uncertain; questions get a type and `needsScreen` from rules.
+- **Stage 2 (only if uncertain):** the fast lane in JSON mode (≤150 tokens) returns
+  `{isQuestion, type, cleanedQuestion, needsScreen}`. JSON mode is the provider's own
+  (Anthropic `output_config.format`, OpenAI `text.format` json_schema, Groq / Cerebras
+  `json_object`, Gemini `responseMimeType`); the cloud relay relies on the prompt. It never
+  cancels an answer in progress.
+- **Types:** intro, behavioral, technical, coding, system_design, hr_salary, company,
+  smalltalk, clarification, plus `other` for questions that fit none. The answer prompt states
+  the type (its rules differ per type).
+- A multi-part question keeps every part in `cleanedQuestion` (from its first question
+  sentence to its last).
+- Small talk ("How are you?", "Can you hear me?") is labelled and not answered by default
+  (Settings → Answers → Ignore small talk); the same question within 3 minutes is reported once.
+- Detected questions go to the overlay as `assist:questionDetected` (with `type` and
+  `needsScreen`); Ctrl+Enter answers the latest one if it's under 60 s old.
+- `npm run test:classifier` runs 120 labelled utterances through stage 1 and prints precision
+  and recall per type (uncertain ones count as missed: stage 2 would get them).
 
 **Auto Answer** (the "Auto" button in the overlay header, or Settings → Answers):
 

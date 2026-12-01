@@ -31,6 +31,7 @@ import {
 } from '@shared/assist'
 import { ANSWER_LENGTHS, type AnswerLength } from '@shared/answers'
 import type { LlmLane } from '@shared/llmModels'
+import type { QuestionType } from '@shared/questionType'
 import { detectCodingKind, type CodingLanguage } from '@shared/coding'
 import type { TranscriptSegment } from '@shared/transcript'
 import {
@@ -109,6 +110,8 @@ interface Snapshot {
   transcript: string
   /** Points the user already made, before those turns. */
   alreadySaid?: string[] | undefined
+  /** The classifier's label for the question, when it has one. */
+  questionType?: QuestionType | undefined
   question: string | null
   action?: ActionTemplate | undefined
   /** Screenshots and files sent with it (kept so Regenerate sends them again). */
@@ -205,6 +208,7 @@ export class AssistController {
     lane: LlmLane
     kind: Extract<AnswerKind, 'draft' | 'answer' | 'deep'>
     parentId?: string | undefined
+    questionType?: QuestionType | undefined
   }): string {
     const all = this.deps.transcript()
     const deep = options.kind === 'deep'
@@ -212,6 +216,7 @@ export class AssistController {
       transcript: formatTranscript(lastTurns(all)),
       alreadySaid: alreadySaidPoints(all),
       question: options.question,
+      questionType: options.questionType,
       deep
     }
     return this.start(
@@ -490,6 +495,7 @@ export class AssistController {
       transcript: snapshot.transcript,
       alreadySaid: snapshot.alreadySaid,
       question: snapshot.question,
+      questionType: snapshot.questionType,
       action: snapshot.action,
       coding,
       attachments: snapshot.attachments?.map((a) => ({

@@ -21,7 +21,14 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { LLM_CONFIG, type LlmLane, type LlmProviderId, type LlmUsageEntry } from '@shared/llmModels'
-import { LlmError, type ChatMsg, type LlmProvider, type LlmUsage, type PdfDocument } from './types'
+import {
+  LlmError,
+  type ChatMsg,
+  type JsonOutput,
+  type LlmProvider,
+  type LlmUsage,
+  type PdfDocument
+} from './types'
 
 export interface AssistRequest {
   /** Ties the request's marks to the answer (default: a new id). */
@@ -60,6 +67,8 @@ export interface CompleteRequest {
   /** Default 10 s. */
   timeoutMs?: number | undefined
   signal?: AbortSignal | undefined
+  /** JSON mode (a quick check that returns a JSON object). */
+  json?: JsonOutput | undefined
 }
 
 export interface Selection {
@@ -329,6 +338,7 @@ export class LlmService {
         maxTokens: req.maxTokens,
         signal: abort.signal,
         cacheKey: cacheKeyFor(req.systemPrefix),
+        ...(req.json ? { json: req.json } : {}),
         onUsage: (u) => {
           reported = u
         }

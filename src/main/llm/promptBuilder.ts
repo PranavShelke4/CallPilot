@@ -482,6 +482,10 @@ function answerRules(input: PrefixInput): string {
     '- Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.',
     '- Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.',
     '- Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].',
+    '- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.',
+    '- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.',
+    '- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.',
+    '- Small talk: one short, friendly line, then let them lead.',
     '- Don’t repeat the points under "Already said"; for follow-ups, build on them.'
   ].join('\n')
 }
@@ -645,9 +649,8 @@ export function typeOf(
   input: Pick<PromptInput, 'question' | 'questionType' | 'coding'>
 ): QuestionType {
   if (input.questionType) return input.questionType
-  if (input.coding?.kind === 'coding' || input.coding?.kind === 'system-design') {
-    return input.coding.kind
-  }
+  if (input.coding?.kind === 'coding') return 'coding'
+  if (input.coding?.kind === 'system-design') return 'system_design'
   return questionType(input.question ?? '')
 }
 

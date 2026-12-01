@@ -110,6 +110,8 @@ export class GeminiProvider implements LlmProvider {
           // The stable prefix first: Gemini caches a repeated prefix implicitly.
           systemInstruction: fullSystem(req),
           maxOutputTokens: req.maxTokens,
+          // JSON mode: a valid JSON object (the prompt describes the shape).
+          ...(req.json ? { responseMimeType: 'application/json' } : {}),
           abortSignal: req.signal,
           ...(info?.temperature ? { temperature: req.temperature } : {}),
           ...(info?.effort

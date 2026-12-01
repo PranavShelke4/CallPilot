@@ -102,6 +102,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
           max_completion_tokens: req.maxTokens,
           stream: true,
           stream_options: { include_usage: true },
+          // JSON mode: a valid JSON object (the prompt describes the shape).
+          ...(req.json ? { response_format: { type: 'json_object' as const } } : {}),
           ...(info?.temperature !== false ? { temperature: req.temperature } : {}),
           ...(info?.effort ? { reasoning_effort: info.effort as OpenAI.ReasoningEffort } : {})
         },

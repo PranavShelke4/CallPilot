@@ -3,6 +3,7 @@ import type { AnswerLength } from './answers'
 import type { AttachmentInfo } from './attachments'
 import type { CodingKind } from './coding'
 import type { LlmLane } from './llmModels'
+import type { QuestionType } from './questionType'
 
 /** thinking: waiting for the first token · streaming: tokens arriving · then a final state. */
 export type AnswerState = 'thinking' | 'streaming' | 'done' | 'cancelled' | 'error'
@@ -90,6 +91,10 @@ export interface DetectedQuestion {
   /** heuristic: stage 1 rules · llm: confirmed and cleaned by the fast model. */
   source: 'heuristic' | 'llm'
   detectedAt: number
+  /** What kind of question (the classifier's label). */
+  type?: QuestionType | undefined
+  /** It refers to something on screen: a screenshot would help. */
+  needsScreen?: boolean | undefined
 }
 
 export const ANSWER_HISTORY_LIMIT = 50

@@ -136,7 +136,15 @@ export class AnthropicProvider implements LlmProvider {
           max_tokens: req.maxTokens,
           system: anthropicSystem(req),
           messages,
-          ...(info?.effort ? { output_config: { effort: info.effort as 'low' } } : {}),
+          ...(info?.effort || req.json
+            ? {
+                output_config: {
+                  ...(info?.effort ? { effort: info.effort as 'low' } : {}),
+                  // JSON mode: structured outputs, constrained to the schema.
+                  ...(req.json ? { format: { type: 'json_schema' as const, schema: req.json.schema } } : {})
+                }
+              }
+            : {}),
           ...(info?.refusalFallback
             ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
             : {})

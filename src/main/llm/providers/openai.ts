@@ -112,6 +112,19 @@ export class OpenAiProvider implements LlmProvider {
           instructions: fullSystem(req),
           input,
           ...(req.cacheKey ? { prompt_cache_key: req.cacheKey } : {}),
+          // JSON mode: structured outputs, constrained to the schema.
+          ...(req.json
+            ? {
+                text: {
+                  format: {
+                    type: 'json_schema' as const,
+                    name: req.json.name,
+                    schema: req.json.schema,
+                    strict: true
+                  }
+                }
+              }
+            : {}),
           // The Responses API needs at least 16 output tokens.
           max_output_tokens: Math.max(MIN_OUTPUT_TOKENS, req.maxTokens),
           stream: true,

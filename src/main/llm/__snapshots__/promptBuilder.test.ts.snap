@@ -71,6 +71,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -182,6 +186,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -293,6 +301,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -460,6 +472,123 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × clarification × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × clarification × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × clarification × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
 exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × coding × bullets 1`] = `
 {
   "maxTokens": 2000,
@@ -604,7 +733,358 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × general × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × company × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × company × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × company × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × hr_salary × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × hr_salary × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × hr_salary × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × intro × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × intro × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × intro × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > client-meeting × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × other × bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -643,7 +1123,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × general × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × other × full-script 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -682,7 +1162,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × general × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × other × script-bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -721,7 +1201,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × hr × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × smalltalk × bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -730,7 +1210,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > clien
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -738,9 +1218,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -760,7 +1240,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × hr × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × smalltalk × full-script 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -769,7 +1249,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > clien
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -777,9 +1257,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -799,7 +1279,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × hr × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × smalltalk × script-bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -808,7 +1288,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > clien
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -816,9 +1296,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -838,7 +1318,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × system-design × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × system_design × bullets 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -886,7 +1366,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × system-design × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × system_design × full-script 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -934,7 +1414,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × system-design × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > client-meeting × system_design × script-bullets 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -1216,6 +1696,123 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
+exports[`buildPrompt snapshots (session type × question type × format) > general × clarification × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × clarification × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × clarification × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
 exports[`buildPrompt snapshots (session type × question type × format) > general × coding × bullets 1`] = `
 {
   "maxTokens": 2000,
@@ -1360,7 +1957,358 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × general × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × company × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × company × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × company × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × hr_salary × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × hr_salary × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × hr_salary × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × intro × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × intro × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × intro × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > general × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > general × other × bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -1399,7 +2347,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × general × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × other × full-script 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -1438,7 +2386,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × general × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × other × script-bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -1477,7 +2425,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × hr × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × smalltalk × bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -1486,7 +2434,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > gener
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -1494,9 +2442,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -1516,7 +2464,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × hr × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × smalltalk × full-script 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -1525,7 +2473,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > gener
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -1533,9 +2481,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -1555,7 +2503,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × hr × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × smalltalk × script-bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -1564,7 +2512,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > gener
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -1572,9 +2520,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -1594,7 +2542,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × system-design × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × system_design × bullets 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -1642,7 +2590,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × system-design × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × system_design × full-script 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -1690,7 +2638,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > general × system-design × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > general × system_design × script-bullets 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -1972,6 +2920,123 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
+exports[`buildPrompt snapshots (session type × question type × format) > interview × clarification × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × clarification × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × clarification × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
 exports[`buildPrompt snapshots (session type × question type × format) > interview × coding × bullets 1`] = `
 {
   "maxTokens": 2000,
@@ -2116,7 +3181,358 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × general × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × company × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × company × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × company × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × hr_salary × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × hr_salary × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × hr_salary × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × intro × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × intro × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × intro × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > interview × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > interview × other × bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2155,7 +3571,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × general × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × other × full-script 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2194,7 +3610,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × general × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × other × script-bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2233,7 +3649,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × hr × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × smalltalk × bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2242,7 +3658,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > inter
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -2250,9 +3666,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -2272,7 +3688,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × hr × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × smalltalk × full-script 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2281,7 +3697,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > inter
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -2289,9 +3705,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -2311,7 +3727,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × hr × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × smalltalk × script-bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2320,7 +3736,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > inter
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -2328,9 +3744,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -2350,7 +3766,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × system-design × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × system_design × bullets 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -2398,7 +3814,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × system-design × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × system_design × full-script 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -2446,7 +3862,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > interview × system-design × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > interview × system_design × script-bullets 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -2728,6 +4144,123 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
+exports[`buildPrompt snapshots (session type × question type × format) > sales × clarification × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × clarification × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × clarification × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Sorry, could you repeat that?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (clarification question):
+<question>
+Sorry, could you repeat that?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
 exports[`buildPrompt snapshots (session type × question type × format) > sales × coding × bullets 1`] = `
 {
   "maxTokens": 2000,
@@ -2872,7 +4405,358 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × general × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × company × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × company × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × company × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: Why do you want to join Globex?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (about the company question):
+<question>
+Why do you want to join Globex?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × hr_salary × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × hr_salary × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × hr_salary × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: What are your salary expectations?
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (salary / notice period / HR question):
+<question>
+What are your salary expectations?
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × intro × bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × intro × full-script 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × full-script"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × intro × script-bullets 1`] = `
+{
+  "maxTokens": 900,
+  "messages": [
+    {
+      "content": "The conversation, last turns (most recent last):
+<transcript>
+Them: Thanks for joining today.
+Me: Happy to be here.
+Them: So, tell me about yourself.
+</transcript>
+
+Already said (points I made earlier; don't repeat them, build on them):
+<already_said>
+- I led the Postgres migration at Acme.
+</already_said>
+
+The question to answer (introduction question):
+<question>
+So, tell me about yourself.
+</question>
+
+Write what I should say to answer it.",
+      "role": "user",
+    },
+  ],
+  "prefix": "see "the static prefix per session type × format > sales × script-bullets"",
+  "system": "Relevant excerpts from the user’s documents:
+<documents>
+<document source="pricing.pdf">
+Team plan: $40 per seat per month. Annual billing: 2 months free.
+</document>
+<document source="case-study.md">
+Globex reduced failed payments by 18% in the first quarter.
+</document>
+</documents>",
+}
+`;
+
+exports[`buildPrompt snapshots (session type × question type × format) > sales × other × bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2911,7 +4795,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × general × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × other × full-script 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2950,7 +4834,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × general × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × other × script-bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2989,7 +4873,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × hr × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × smalltalk × bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -2998,7 +4882,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > sales
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -3006,9 +4890,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -3028,7 +4912,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × hr × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × smalltalk × full-script 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -3037,7 +4921,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > sales
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -3045,9 +4929,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -3067,7 +4951,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × hr × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × smalltalk × script-bullets 1`] = `
 {
   "maxTokens": 900,
   "messages": [
@@ -3076,7 +4960,7 @@ exports[`buildPrompt snapshots (session type × question type × format) > sales
 <transcript>
 Them: Thanks for joining today.
 Me: Happy to be here.
-Them: What are your salary expectations?
+Them: How are you doing today?
 </transcript>
 
 Already said (points I made earlier; don't repeat them, build on them):
@@ -3084,9 +4968,9 @@ Already said (points I made earlier; don't repeat them, build on them):
 - I led the Postgres migration at Acme.
 </already_said>
 
-The question to answer (salary / notice period / HR question):
+The question to answer (small talk question):
 <question>
-What are your salary expectations?
+How are you doing today?
 </question>
 
 Write what I should say to answer it.",
@@ -3106,7 +4990,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × system-design × bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × system_design × bullets 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -3154,7 +5038,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × system-design × full-script 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × system_design × full-script 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -3202,7 +5086,7 @@ Globex reduced failed payments by 18% in the first quarter.
 }
 `;
 
-exports[`buildPrompt snapshots (session type × question type × format) > sales × system-design × script-bullets 1`] = `
+exports[`buildPrompt snapshots (session type × question type × format) > sales × system_design × script-bullets 1`] = `
 {
   "maxTokens": 2500,
   "messages": [
@@ -3418,6 +5302,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -3516,6 +5404,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -3621,6 +5513,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -3719,6 +5615,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -3820,6 +5720,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -3918,6 +5822,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4017,6 +5925,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4086,6 +5998,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4154,6 +6070,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4222,6 +6142,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4288,6 +6212,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4354,6 +6282,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4420,6 +6352,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4487,6 +6423,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4554,6 +6494,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4621,6 +6565,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4691,6 +6639,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4761,6 +6713,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:
@@ -4831,6 +6787,10 @@ How to answer:
 - Technical questions: the approach, the trade-offs, and one concrete example from the user’s own projects.
 - Coding and system design questions: follow the coding structure when it is given with the question; otherwise explain the approach, give the code in a fenced block with a language tag, and state the complexity.
 - Salary, notice period and other HR questions: use the values from the custom instructions or the profile when they are given; otherwise a safe, honest answer with placeholders in square brackets for the user to fill in, e.g. [your expected range].
+- "Tell me about yourself" (introduction): a 30–45 second pitch from the resume: who I am now, two highlights that fit this role, and why I’m here.
+- Questions about the company ("why us?"): tie the job description and what was said about the company to one or two things from my background; don’t state company facts that weren’t given.
+- A clarification request ("could you repeat that?", "what do you mean?"): restate my last point briefly and more plainly.
+- Small talk: one short, friendly line, then let them lead.
 - Don’t repeat the points under "Already said"; for follow-ups, build on them.
 
 Facts:

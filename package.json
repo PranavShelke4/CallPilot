@@ -14,6 +14,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:classifier": "vitest run src/main/assist/classifier.test.ts --silent=false",
     "tokens": "vitest run src/shared/tokens.test.ts -u",
     "test:e2e": "electron-vite build && vitest run -c vitest.e2e.config.mts",
     "bench": "node scripts/perf/run.mjs",

@@ -39,6 +39,18 @@ export interface LlmStreamRequest {
   onUsage?: (usage: LlmUsage) => void
   /** Routes requests with the same prefix together, for providers that take it (OpenAI). */
   cacheKey?: string | undefined
+  /**
+   * JSON mode: the reply is one JSON object matching `schema` (Anthropic and OpenAI enforce the
+   * schema; Groq, Cerebras and Gemini guarantee valid JSON).
+   */
+  json?: JsonOutput | undefined
+}
+
+export interface JsonOutput {
+  /** A short name for the schema (OpenAI requires one). */
+  name: string
+  /** JSON Schema: an object with additionalProperties false and every property required. */
+  schema: Record<string, unknown>
 }
 
 export interface LlmProvider {

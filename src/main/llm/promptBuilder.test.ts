@@ -53,25 +53,30 @@ const BASE: PromptInput = {
 
 /** One question per type (their type is detected, and checked below). */
 const QUESTIONS: Record<QuestionType, string> = {
+  intro: 'So, tell me about yourself.',
   behavioral: 'Tell me about a time you disagreed with a teammate.',
   technical: 'How does Kafka guarantee message ordering?',
   coding: 'Write a function to reverse a linked list.',
-  'system-design': 'How would you design a URL shortener?',
-  hr: 'What are your salary expectations?',
-  general: 'What did you think of the city so far?'
+  system_design: 'How would you design a URL shortener?',
+  hr_salary: 'What are your salary expectations?',
+  company: 'Why do you want to join Globex?',
+  smalltalk: 'How are you doing today?',
+  clarification: 'Sorry, could you repeat that?',
+  other: 'What did you think of the city so far?'
 }
 
 describe('question types', () => {
-  it.each(QUESTION_TYPES)('detects %s questions', (type) => {
+  // Small talk is recognised by the classifier (its greeting list), not by type rules.
+  it.each(QUESTION_TYPES.filter((t) => t !== 'smalltalk'))('detects %s questions', (type) => {
     expect(questionType(QUESTIONS[type])).toBe(type)
   })
 
   it('more shapes', () => {
     expect(questionType('Describe a situation where you missed a deadline')).toBe('behavioral')
-    expect(questionType('When can you start? What is your notice period?')).toBe('hr')
+    expect(questionType('When can you start? What is your notice period?')).toBe('hr_salary')
     expect(questionType('Explain the difference between REST and gRPC')).toBe('technical')
     expect(questionType('Implement an LRU cache')).toBe('coding')
-    expect(questionType('')).toBe('general')
+    expect(questionType('')).toBe('other')
   })
 })
 
@@ -97,10 +102,14 @@ describe('buildPrompt snapshots (session type × question type × format)', () =
             mode,
             answer: { ...BASE.answer, format },
             question: QUESTIONS[type],
+            // The classifier labels the question in the app.
+            questionType: type,
             transcript: `Them: Thanks for joining today.\nMe: Happy to be here.\nThem: ${QUESTIONS[type]}`,
-            ...(type === 'coding' || type === 'system-design'
-              ? { coding: { kind: type, language: 'go' as const } }
-              : {})
+            ...(type === 'coding'
+              ? { coding: { kind: 'coding' as const, language: 'go' as const } }
+              : type === 'system_design'
+                ? { coding: { kind: 'system-design' as const, language: 'go' as const } }
+                : {})
           })
           // The prefix is snapshotted once per session type × format (above).
           expect(built.systemPrefix).toBe(

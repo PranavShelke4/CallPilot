@@ -10,7 +10,8 @@ import {
   SILENCE_MS,
   STALE_UTTERANCE_MS,
   type QuestionDetectorOptions,
-  type Stage2Check
+  type Stage2Check,
+  type Stage2Result
 } from './questionDetector'
 
 // ---------------------------------------------------------------------------------------
@@ -102,7 +103,12 @@ const oracleStage2 =
   async (utterance) => {
     calls.push(utterance)
     const sample = SAMPLES.find((s) => s.text.includes(utterance) || utterance.includes(s.text))
-    return { isQuestion: !!sample?.question, cleanedQuestion: sample?.question ? utterance : '' }
+    return {
+      isQuestion: !!sample?.question,
+      type: 'other',
+      cleanedQuestion: sample?.question ? utterance : '',
+      needsScreen: false
+    }
   }
 
 function metrics(rows: { expected: boolean; predicted: boolean }[]) {
@@ -246,7 +252,12 @@ describe('QuestionDetector', () => {
     vi.useFakeTimers()
     emitted = []
     options = { language: 'en', ignoreSmallTalk: true }
-    stage2 = vi.fn<Stage2Check>(async () => ({ isQuestion: false, cleanedQuestion: '' }))
+    stage2 = vi.fn<Stage2Check>(async () => ({
+      isQuestion: false,
+      type: 'other' as const,
+      cleanedQuestion: '',
+      needsScreen: false
+    }))
     detector = new QuestionDetector({
       options: () => options,
       emit: (q) => emitted.push(q),
@@ -274,7 +285,9 @@ describe('QuestionDetector', () => {
       {
         question: 'We have ten million users. Writes are the bottleneck. How would you scale it?',
         source: 'heuristic',
-        detectedAt: expect.any(Number)
+        detectedAt: expect.any(Number),
+        type: 'system_design',
+        needsScreen: false
       }
     ])
   })
@@ -363,7 +376,9 @@ describe('QuestionDetector', () => {
 
     stage2.mockResolvedValueOnce({
       isQuestion: true,
-      cleanedQuestion: 'How would you approach the rewrite?'
+      type: 'technical',
+      cleanedQuestion: 'How would you approach the rewrite?',
+      needsScreen: false
     })
     detector.onSegment(
       seg('them', 'how you would approach the rewrite is what I want to understand')
@@ -373,7 +388,9 @@ describe('QuestionDetector', () => {
     expect(stage2.mock.calls[0]![1]).toEqual(['Them: Tell me about yourself.']) // earlier lines as context
     expect(emitted.at(-1)).toMatchObject({
       question: 'How would you approach the rewrite?',
-      source: 'llm'
+      source: 'llm',
+      type: 'technical',
+      needsScreen: false
     })
   })
 
@@ -388,12 +405,12 @@ describe('QuestionDetector', () => {
   })
 
   it('a new session drops pending text and late stage 2 results', async () => {
-    let resolve: (v: { isQuestion: boolean; cleanedQuestion: string }) => void = () => {}
+    let resolve: (v: Stage2Result) => void = () => {}
     stage2.mockImplementationOnce(() => new Promise((r) => (resolve = r)))
     detector.onSegment(seg('them', 'What you said about latency was interesting.'))
     await vi.advanceTimersByTimeAsync(SILENCE_MS)
     detector.onUpdate({ type: 'reset', sessionId: 'new' })
-    resolve({ isQuestion: true, cleanedQuestion: 'Late?' })
+    resolve({ isQuestion: true, type: 'other', cleanedQuestion: 'Late?', needsScreen: false })
     await detector.idle()
     detector.onSegment(seg('them', 'Pending before reset.'))
     detector.onUpdate({ type: 'reset', sessionId: 'newer' })
@@ -404,13 +421,25 @@ describe('QuestionDetector', () => {
 
 describe('stage 2 helpers', () => {
   it('parses the JSON reply, tolerating code fences', () => {
-    expect(parseStage2Response('{"isQuestion": true, "cleanedQuestion": " Why Go? "}')).toEqual({
+    expect(
+      parseStage2Response(
+        '{"isQuestion": true, "type": "technical", "cleanedQuestion": " Why Go? ", "needsScreen": false}'
+      )
+    ).toEqual({
       isQuestion: true,
-      cleanedQuestion: 'Why Go?'
+      type: 'technical',
+      cleanedQuestion: 'Why Go?',
+      needsScreen: false
     })
     expect(
       parseStage2Response('```json\n{"isQuestion": false, "cleanedQuestion": "ignored"}\n```')
-    ).toEqual({ isQuestion: false, cleanedQuestion: '' })
+    ).toEqual({ isQuestion: false, type: 'other', cleanedQuestion: '', needsScreen: false })
+    // An unknown type becomes "other"; needsScreen only counts for a question.
+    expect(
+      parseStage2Response(
+        '{"isQuestion": true, "type": "trivia", "cleanedQuestion": "Q?", "needsScreen": true}'
+      )
+    ).toEqual({ isQuestion: true, type: 'other', cleanedQuestion: 'Q?', needsScreen: true })
     expect(() => parseStage2Response('Yes, it is a question.')).toThrow()
     expect(() => parseStage2Response('{"isQuestion": "yes"}')).toThrow()
   })
@@ -437,7 +466,16 @@ describe('QuestionDetector backlog', () => {
     const slow: Stage2Check = () => {
       calls++
       return new Promise((r) =>
-        setTimeout(() => r({ isQuestion: false, cleanedQuestion: '' }), 20_000)
+        setTimeout(
+          () =>
+            r({
+              isQuestion: false,
+              type: 'other' as const,
+              cleanedQuestion: '',
+              needsScreen: false
+            }),
+          20_000
+        )
       )
     }
     const emitted: DetectedQuestion[] = []

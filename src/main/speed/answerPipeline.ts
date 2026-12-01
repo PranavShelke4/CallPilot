@@ -24,7 +24,8 @@
  */
 import type { LlmLane } from '@shared/llmModels'
 import type { TurnEvent } from '@shared/transcript'
-import { classifyUtterance } from '../assist/questionDetector'
+import type { QuestionType } from '@shared/questionType'
+import { classifyStage1, shouldAnswer } from '../assist/classifier'
 import { normalizedEditDistance } from './editDistance'
 import type { LatencyJson } from './timeline'
 
@@ -61,6 +62,8 @@ export interface AnswerSink {
     lane: LlmLane
     kind: 'draft' | 'answer' | 'deep'
     parentId?: string | undefined
+    /** The classifier's label (the prompt states it). */
+    questionType?: QuestionType | undefined
   }): string
   /** The draft becomes the answer (keeps streaming), with the final question. */
   promote(id: string, question: string): void
@@ -76,8 +79,9 @@ export interface AnswerSink {
 
 export interface Classification {
   isQuestion: boolean
-  /** The question, cleaned (filler words dropped, the last question window). */
+  /** The question, cleaned (filler words dropped, every part of a multi-part question). */
   question: string
+  type?: QuestionType | undefined
 }
 
 export interface PipelineSettings {
@@ -106,14 +110,19 @@ export interface AnswerPipelineDeps {
 }
 
 /**
- * The instant classifier (Prompt 28, heuristics only): the question detector's stage-1 rules.
- * "Uncertain" utterances are not answered here; the detector's LLM check still sees them.
+ * The instant classifier (stage 1 of src/main/assist/classifier.ts, heuristics only). Uncertain
+ * utterances are not answered here; the question detector's LLM check still sees them. Small
+ * talk is not answered when the setting says so.
  */
 export function instantClassifier(options: () => { language: string; ignoreSmallTalk: boolean }) {
   return (text: string): Classification => {
     const { language, ignoreSmallTalk } = options()
-    const result = classifyUtterance(text, language, { ignoreSmallTalk })
-    return { isQuestion: result.verdict === 'question', question: result.text }
+    const result = classifyStage1(text, { language })
+    return {
+      isQuestion: result.stage1 === 'question' && shouldAnswer(result, ignoreSmallTalk),
+      question: result.cleanedQuestion,
+      type: result.type
+    }
   }
 }
 
@@ -226,11 +235,18 @@ export class AnswerPipeline {
     question: string,
     lane: LlmLane,
     kind: 'draft' | 'answer' | 'deep',
-    parentId?: string
+    parentId?: string,
+    questionType?: QuestionType
   ): string {
     const previous = this.live[lane]
     if (previous && this.deps.sink.isLive(previous)) this.deps.sink.abort(previous)
-    const id = this.deps.sink.startAnswer({ question, lane, kind, parentId })
+    const id = this.deps.sink.startAnswer({
+      question,
+      lane,
+      kind,
+      parentId,
+      ...(questionType ? { questionType } : {})
+    })
     this.live[lane] = id
     return id
   }
@@ -270,7 +286,7 @@ export class AnswerPipeline {
     turn.eagerAt = at
     turn.eagerSpeechEnd = speechEnd
     const version = turn.version
-    const { isQuestion, question } = this.deps.classify(text)
+    const { isQuestion, question, type } = this.deps.classify(text)
     if (!isQuestion || !this.deps.settings().autoAnswer) return
     // Already drafting (or answered from the bank) for about this question: keep it.
     const current = turn.draft ?? turn.bank
@@ -280,7 +296,9 @@ export class AnswerPipeline {
 
     const { hit, ms } = await this.bankHit(question)
     if (turn !== this.turn || turn.version !== version) return // the turn moved on meanwhile
-    const id = hit ? this.deps.sink.showBank(question, hit) : this.stream(question, 'fast', 'draft')
+    const id = hit
+      ? this.deps.sink.showBank(question, hit)
+      : this.stream(question, 'fast', 'draft', undefined, type)
     // Tentative: the end of turn brings the final speech end.
     this.timing(id, { eager_eot: at, speech_end: speechEnd, bank_ms: ms })
     if (hit) turn.bank = { id, question }
@@ -304,7 +322,7 @@ export class AnswerPipeline {
     const turn = this.turnFor(turnIndex)
     const turnTiming = { ...timing, eager_eot: turn.eagerAt }
     const version = turn.version
-    const { isQuestion, question } = this.deps.classify(text)
+    const { isQuestion, question, type } = this.deps.classify(text)
     if (!isQuestion) {
       this.dropDraft(turn)
       this.dropBank(turn)
@@ -345,11 +363,11 @@ export class AnswerPipeline {
         this.timing(turn.bank.id, { ...turnTiming, bank_ms: ms })
         return
       }
-      answerId = this.stream(question, 'fast', 'answer')
+      answerId = this.stream(question, 'fast', 'answer', undefined, type)
       this.timing(answerId, { ...turnTiming, bank_ms: ms })
     }
     if (settings.expert || this.deps.isCoding(question)) {
-      this.timing(this.stream(question, 'quality', 'deep', answerId), turnTiming)
+      this.timing(this.stream(question, 'quality', 'deep', answerId, type), turnTiming)
     }
   }
 }

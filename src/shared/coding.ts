@@ -27,9 +27,11 @@ export type CodingKind = 'coding' | 'system-design' | 'auto'
 
 const SYSTEM_DESIGN = [
   /\bsystem design\b/,
-  /\bdesign (a|an|the)\b.{0,40}\b(system|service|platform|app|application|backend|api|architecture|feed|chat|cache|shortener|limiter|queue|storage|search|notification|payment)s?\b/,
+  /\bdesign (a|an|the)\b.{0,40}\b(system|service|platform|app|application|backend|api|architecture|feed|chat|cache|shortener|limiter|queue|storage|search|notification|payment|layer)s?\b/,
   /\bdesign (twitter|instagram|whatsapp|uber|netflix|youtube|dropbox|google drive|a url shortener|tinyurl|a rate limiter|a chat app)\b/,
   /\b(architect|architecture) (for|of)\b/,
+  /\barchitect (a|an|the)\b/,
+  /\bdesign kar(o|en|enge|oge|na|iye)\b/,
   /\b(scale|scaling) (this|it|the system|to (millions|billions))\b/,
   /\b(load balanc|sharding|replication|consistent hashing|cap theorem|high availability|distributed (system|cache|queue|lock))/,
   /\bmillions? of (users|requests)\b/
@@ -42,6 +44,8 @@ const CODING_STRONG = [
   /\b(dynamic programming|memoi[sz]ation|backtracking|binary search|two pointers?|sliding window|topological sort|breadth[- ]first|depth[- ]first)\b/,
   /\b(sql query|write a query|select\b.+\bfrom\b|group by|left join|inner join)\b/,
   /\bleetcode\b|\bpalindrome|\banagram|\bfibonacci\b|\btwo sum\b|\breverse (a|the) (string|list|linked list)\b|\blru cache\b/,
+  /\bgiven (an?|two|the) (array|list|string|integer|number|tree|graph|matrix|linked list)/,
+  /\boptimi[sz]e (the|this|that|my|your) (function|code|solution|algorithm|query|loop)\b/,
   /\b(linked list|binary tree|binary search tree|hash ?map|hash ?table|trie|min[- ]heap|max[- ]heap|priority queue)\b/
 ]
 

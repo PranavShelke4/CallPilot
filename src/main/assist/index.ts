@@ -49,6 +49,8 @@ import {
   buildStage2Messages,
   parseStage2Response,
   QuestionDetector,
+  STAGE2_MAX_TOKENS,
+  STAGE2_SCHEMA,
   STAGE2_SYSTEM,
   type Stage2Check
 } from './questionDetector'
@@ -65,7 +67,8 @@ const stage2: Stage2Check = async (utterance, context, signal) => {
     const reply = await completeLlm({
       system: STAGE2_SYSTEM,
       messages: buildStage2Messages(utterance, context),
-      maxTokens: 200,
+      maxTokens: STAGE2_MAX_TOKENS,
+      json: { name: 'question_check', schema: STAGE2_SCHEMA },
       timeoutMs: 6000,
       signal
     })
@@ -76,7 +79,7 @@ const stage2: Stage2Check = async (utterance, context, signal) => {
     if (error instanceof LlmError && error.kind === 'auth') {
       if (!noKeyLogged) log.info(`Question check skipped: ${error.message}`)
       noKeyLogged = true
-      return { isQuestion: false, cleanedQuestion: '' }
+      return { isQuestion: false, type: 'other', cleanedQuestion: '', needsScreen: false }
     }
     throw error
   }
