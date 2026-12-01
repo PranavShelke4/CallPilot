@@ -6,8 +6,12 @@
  * regenerate() re-answers from the same snapshot, optionally one length step shorter/longer
  * stop()       cancels the answer in progress (its partial text is kept)
  *
- * Every answer is a new history entry. Starting one cancels the one still running (the LLM
- * service does that), which then ends as 'cancelled'.
+ * Every answer is a new history entry. Answers you start (Ctrl+Enter, Ask, actions, Regenerate)
+ * cancel everything still running, which then ends as 'cancelled'.
+ *
+ * The speed pipeline (src/main/speed) drives answers through answerQuestion() / showBank() /
+ * promote() / discard() / abort(): drafts on the fast lane, Deeper answers on the quality lane
+ * under their parent. At most one stream runs per lane.
  */
 import { randomUUID } from 'node:crypto'
 import {
@@ -22,6 +26,7 @@ import {
   type RegenerateAdjust
 } from '@shared/assist'
 import { ANSWER_LENGTHS, type AnswerLength } from '@shared/answers'
+import type { LlmLane } from '@shared/llmModels'
 import { detectCodingKind, type CodingLanguage } from '@shared/coding'
 import type { TranscriptSegment } from '@shared/transcript'
 import {
@@ -57,6 +62,10 @@ export interface AssistDeps {
   stream(req: {
     /** The answer id (latency marks). */
     id: string
+    /** The lane that streams it: a new stream on a lane cancels that lane's previous one. */
+    lane: LlmLane
+    /** Cancels just this answer. */
+    signal: AbortSignal
     /** Session-static, byte-stable start of the system prompt (provider prompt cache). */
     systemPrefix: string
     system: string
@@ -66,7 +75,8 @@ export interface AssistDeps {
     documents?: PdfDocument[]
     onUsage?: (usage: AnswerUsage) => void
   }): AsyncIterable<string>
-  cancel(): void
+  /** Cancels the stream on `lane`, or every stream. */
+  cancel(lane?: LlmLane): void
   transcript(): readonly TranscriptSegment[]
   settings(): PromptSettings
   emit(event: AssistEvent): void
@@ -110,8 +120,10 @@ export class AssistController {
   private entries: AnswerEntry[] = []
   private snapshots = new Map<string, Snapshot>()
   private usage = new Map<string, AnswerUsage>()
-  /** The answer started last; an older one still searching documents must not start. */
-  private latestId: string | null = null
+  /** The answer started last on each lane; an older one still searching documents must not start. */
+  private latest: Record<LlmLane, string | null> = { quality: null, fast: null }
+  /** Per answer: cancels just that one. */
+  private aborts = new Map<string, AbortController>()
   private busy = false
 
   constructor(private readonly deps: AssistDeps) {}
@@ -148,7 +160,89 @@ export class AssistController {
       attachments: options.attachments
     }
     const source: AnswerSource = typed ? (options.source ?? 'ask') : 'assist'
+    this.deps.cancel()
     return this.start(snapshot, this.deps.settings().answer.length, source)
+  }
+
+  /**
+   * Speed pipeline: answers `question` on a lane as a draft, an answer or a Deeper answer under
+   * `parentId`. Cancels only that lane's previous stream.
+   */
+  answerQuestion(options: {
+    question: string
+    lane: LlmLane
+    kind: Extract<AnswerKind, 'draft' | 'answer' | 'deep'>
+    parentId?: string | undefined
+  }): string {
+    const now = this.deps.now?.() ?? Date.now()
+    const segments = recentSegments(this.deps.transcript(), now, ASSIST_WINDOW_SECONDS * 1000)
+    const deep = options.kind === 'deep'
+    const snapshot: Snapshot = {
+      transcript: formatTranscript(segments),
+      question: options.question,
+      deep
+    }
+    return this.start(
+      snapshot,
+      deep ? 'long' : this.deps.settings().answer.length,
+      deep ? 'deeper' : 'auto',
+      {
+        lane: options.lane,
+        kind: options.kind,
+        parentId: options.parentId
+      }
+    )
+  }
+
+  /** Speed pipeline: a prepared answer from the bank, shown at once (no stream). */
+  showBank(question: string, text: string): string {
+    const entry: AnswerEntry = {
+      id: this.deps.newId?.() ?? randomUUID(),
+      question,
+      text,
+      state: 'done',
+      length: this.deps.settings().answer.length,
+      source: 'auto',
+      kind: 'bank',
+      createdAt: this.deps.now?.() ?? Date.now()
+    }
+    this.add(entry, { transcript: '', question })
+    return entry.id
+  }
+
+  /** Speed pipeline: the draft stands; it becomes the answer (keeps streaming). */
+  promote(id: string, question: string): void {
+    const entry = this.entries.find((e) => e.id === id)
+    if (!entry) return
+    entry.kind = 'answer'
+    entry.question = question
+    const snapshot = this.snapshots.get(id)
+    if (snapshot) snapshot.question = question
+    this.deps.emit({ type: 'meta', id, kind: 'answer', question })
+  }
+
+  /** Cancels one answer; its text so far stays. */
+  abort(id: string): void {
+    this.aborts.get(id)?.abort()
+  }
+
+  /** Whether the answer is still thinking or streaming. */
+  isLive(id: string): boolean {
+    const entry = this.entries.find((e) => e.id === id)
+    return !!entry && ACTIVE.has(entry.state)
+  }
+
+  /** Cancels an answer and takes it off screen (a draft for a turn that went on). */
+  discard(id: string): void {
+    this.abort(id)
+    const index = this.entries.findIndex((e) => e.id === id)
+    if (index === -1) return
+    this.entries.splice(index, 1)
+    this.snapshots.delete(id)
+    this.usage.delete(id)
+    this.aborts.delete(id)
+    this.deps.emit({ type: 'removed', id })
+    this.updateBusy()
   }
 
   /** Runs a quick action on the transcript it needs (recent minutes or the whole session). */
@@ -157,6 +251,7 @@ export class AssistController {
     attachments?: Attachment[],
     source: 'action' | 'screenshot' = 'action'
   ): string {
+    this.deps.cancel()
     const all = this.deps.transcript()
     const transcript =
       action.context.kind === 'session'
@@ -176,6 +271,7 @@ export class AssistController {
     const entry = this.entries.find((e) => e.id === id)
     const snapshot = this.snapshots.get(id)
     if (!entry || !snapshot) throw new Error('That answer is no longer in the history')
+    this.deps.cancel()
     if (adjust === 'deeper') return this.start({ ...snapshot, deep: true }, 'long', 'deeper')
     const length = adjust ? stepLength(entry.length, adjust) : entry.length
     if (!length) return null
@@ -204,6 +300,7 @@ export class AssistController {
     this.entries = []
     this.snapshots.clear()
     this.usage.clear()
+    this.aborts.clear()
     this.deps.emit({ type: 'reset' })
     this.updateBusy()
   }
@@ -222,7 +319,17 @@ export class AssistController {
     return kind ? { kind, language: mode.language } : undefined
   }
 
-  private start(snapshot: Snapshot, length: AnswerLength, source: AnswerSource): string {
+  private start(
+    snapshot: Snapshot,
+    length: AnswerLength,
+    source: AnswerSource,
+    options: {
+      lane?: LlmLane
+      kind?: AnswerKind
+      parentId?: string | undefined
+    } = {}
+  ): string {
+    const lane = options.lane ?? 'quality'
     const { codingMode, ...settings } = this.deps.settings()
     const coding = this.codingFor(snapshot, { ...settings, codingMode })
     const entry: AnswerEntry = {
@@ -237,21 +344,30 @@ export class AssistController {
       state: 'thinking',
       length,
       source,
-      kind: source === 'deeper' ? 'deep' : 'answer',
+      kind: options.kind ?? (source === 'deeper' ? 'deep' : 'answer'),
+      lane,
+      ...(options.parentId ? { parentId: options.parentId } : {}),
       createdAt: this.deps.now?.() ?? Date.now()
     }
+    this.add(entry, snapshot)
+    this.latest[lane] = entry.id
+    this.aborts.set(entry.id, new AbortController())
+    void this.prepareAndConsume(entry, snapshot, length, settings, coding)
+    return entry.id
+  }
+
+  /** Adds an answer to the history (and the overlay). */
+  private add(entry: AnswerEntry, snapshot: Snapshot): void {
     this.entries.push(entry)
     this.snapshots.set(entry.id, snapshot)
     while (this.entries.length > ANSWER_HISTORY_LIMIT) {
       const old = this.entries.shift()!
       this.snapshots.delete(old.id)
       this.usage.delete(old.id)
+      this.aborts.delete(old.id)
     }
     this.deps.emit({ type: 'started', entry: { ...entry } })
     this.updateBusy()
-    this.latestId = entry.id
-    void this.prepareAndConsume(entry, snapshot, length, settings, coding)
-    return entry.id
   }
 
   /** Searches the documents (if available), builds the prompt, then streams. */
@@ -268,9 +384,12 @@ export class AssistController {
       const found = await this.deps.retrieve(query).catch(() => null)
       if (found) docs = found
     }
-    // A newer answer started meanwhile: this one is superseded (and must not cancel that one).
-    if (this.latestId !== entry.id) {
-      this.setState(entry, 'cancelled')
+    // A newer answer started on this lane meanwhile, or this one was cancelled or dropped: it
+    // is superseded (and must not cancel that one).
+    const lane = entry.lane ?? 'quality'
+    const abort = this.aborts.get(entry.id)
+    if (this.latest[lane] !== entry.id || !abort || abort.signal.aborted) {
+      if (this.entries.includes(entry)) this.setState(entry, 'cancelled')
       return
     }
     const prompt = buildPrompt({
@@ -296,22 +415,25 @@ export class AssistController {
 ${DEEPER_INSTRUCTION}`
       prompt.maxTokens = Math.max(prompt.maxTokens, DEEPER_MAX_TOKENS)
     }
-    await this.consume(entry, prompt, snapshot.attachments ?? [])
+    await this.consume(entry, prompt, snapshot.attachments ?? [], abort.signal)
   }
 
   private async consume(
     entry: AnswerEntry,
     prompt: BuiltPrompt,
-    attachments: Attachment[]
+    attachments: Attachment[],
+    signal: AbortSignal
   ): Promise<void> {
     const images = attachments.flatMap((a) => (a.image ? [a.image] : []))
     const documents = attachments.flatMap((a) =>
       a.pdf ? [{ name: a.info.name, data: a.pdf }] : []
     )
     try {
-      // Starting the stream cancels the previous answer synchronously.
+      // Starting the stream cancels the previous one on its lane synchronously.
       const stream = this.deps.stream({
         id: entry.id,
+        lane: entry.lane ?? 'quality',
+        signal,
         systemPrefix: prompt.systemPrefix,
         system: prompt.system,
         messages: prompt.messages,
@@ -323,12 +445,14 @@ ${DEEPER_INSTRUCTION}`
         }
       })
       for await (const chunk of stream) {
+        if (!this.entries.includes(entry)) continue // discarded: drain quietly
         if (entry.state === 'thinking') this.setState(entry, 'streaming')
         entry.text += chunk
         this.deps.emit({ type: 'delta', id: entry.id, text: chunk })
       }
       this.setState(entry, 'done')
     } catch (error) {
+      if (!this.entries.includes(entry)) return // discarded: nothing to show
       if (error instanceof LlmError && error.kind === 'aborted') {
         this.setState(entry, 'cancelled')
       } else {
@@ -338,6 +462,7 @@ ${DEEPER_INSTRUCTION}`
   }
 
   private setState(entry: AnswerEntry, state: AnswerState, error?: string): void {
+    if (!this.entries.includes(entry)) return
     entry.state = state
     entry.error = error
     this.deps.emit({ type: 'state', id: entry.id, state, error })

@@ -433,6 +433,31 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
 - Dev only: `CALLPILOT_FAKE_AUDIO=<file.wav>` (PCM16 mono 16 kHz) replaces system audio with that
   file, looped and fed straight into the pipeline, so tests run without playing sound.
 
+## Speed pipeline (SPEC B5)
+
+`src/main/speed/answerPipeline.ts` answers Them's questions from the turn events, starting
+before the turn is confirmed:
+
+- **eagerEndOfTurn:** the instant classifier (the question detector's heuristic stage 1; unclear
+  utterances are left to the detector's LLM check) decides whether it's a question. If so, the
+  answer bank is checked (Settings → Speed → Answer bank match, default 0.85): a match shows the
+  prepared answer at once (**Bank ⚡**). Otherwise a fast-lane stream starts as a **Draft**
+  (shown at 60% opacity).
+- **turnResumed:** the draft (or eager bank answer) is cancelled and taken off screen; the
+  previous answer shows again.
+- **endOfTurn:** a draft whose question is about the same as the final one (normalised edit
+  distance < 0.15, `editDistance.ts`) is promoted to **Answer** and keeps streaming. Otherwise it
+  is dropped, the bank checked again, and a fresh fast-lane answer starts. Coding / system design
+  questions, or depth Expert, also get a quality-lane answer under a **Deeper** divider.
+- **Guarantees:** at most one live stream per lane (`LlmService` keeps one per lane); a new
+  question cancels the previous question's streams (their text stays); with Auto Answer off the
+  question only shows as an "Answer this →" chip. Questions the pipeline handled aren't answered
+  again by the question detector.
+- The answer bank comes with the prep pack (Prompt 24): until it exists, `EMPTY_BANK` never
+  matches. The pipeline acts through an `AnswerSink` (the answer controller), so its tests replay
+  scripted event sequences: eager → end, eager → resumed → eager → end, end without eager, and
+  back-to-back questions.
+
 ## Answers (LLM)
 
 `src/main/llm/` streams answers from Anthropic, OpenAI, Google Gemini, Groq and Cerebras through

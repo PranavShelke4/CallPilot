@@ -3,7 +3,8 @@
  *   quality lane  answers (Assist): selection()
  *   fast lane     quick checks, drafts and warm-ups: fastSelection()
  *
- *   - cancellation: a new assist() aborts the previous one (AbortController)
+ *   - cancellation: at most one live stream per lane; a new assist() on a lane aborts that
+ *     lane's previous one (AbortController), and callers can pass their own signal
  *   - retries: a live answer is retried at most once, on 429 / 5xx / network errors, with
  *     jittered backoff (honouring Retry-After), and only before the first token arrives:
  *     retrying after text has streamed would duplicate it
@@ -19,12 +20,16 @@
  *   - usage log: tokens in/out (and cache reads) per request for the session
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { LLM_CONFIG, type LlmProviderId, type LlmUsageEntry } from '@shared/llmModels'
+import { LLM_CONFIG, type LlmLane, type LlmProviderId, type LlmUsageEntry } from '@shared/llmModels'
 import { LlmError, type ChatMsg, type LlmProvider, type LlmUsage, type PdfDocument } from './types'
 
 export interface AssistRequest {
   /** Ties the request's marks to the answer (default: a new id). */
   id?: string | undefined
+  /** Which lane streams it (default quality). A new request cancels that lane's previous one. */
+  lane?: LlmLane | undefined
+  /** Cancels this request (in addition to a newer request on the same lane). */
+  signal?: AbortSignal | undefined
   /** Session-static start of the system prompt (cached by the provider). */
   systemPrefix?: string | undefined
   system: string
@@ -135,7 +140,8 @@ export interface WarmResult {
 }
 
 export class LlmService {
-  private current: AbortController | null = null
+  /** The live stream on each lane. */
+  private current: Record<LlmLane, AbortController | null> = { quality: null, fast: null }
   private usage: LlmUsageEntry[] = []
   private readonly timeouts: Timeouts
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>
@@ -157,10 +163,12 @@ export class LlmService {
     return { quality, fast }
   }
 
-  /** Cancels the running request, if any. */
-  cancel(): void {
-    this.current?.abort()
-    this.current = null
+  /** Cancels the running stream on `lane`, or on both lanes. */
+  cancel(lane?: LlmLane): void {
+    for (const l of lane ? [lane] : (['quality', 'fast'] as const)) {
+      this.current[l]?.abort()
+      this.current[l] = null
+    }
   }
 
   /** The session's usage log, oldest first. */
@@ -348,17 +356,20 @@ export class LlmService {
   }
 
   /**
-   * Streams an answer on the quality lane. Starting a new assist cancels the previous one,
-   * whose stream then ends with an LlmError of kind 'aborted'.
+   * Streams an answer on a lane (default quality). Starting a new one on the same lane cancels
+   * the previous one there, whose stream then ends with an LlmError of kind 'aborted'.
    */
   async *assist(req: AssistRequest): AsyncIterable<string> {
-    this.cancel()
+    const lane = req.lane ?? 'quality'
+    this.cancel(lane)
     const outer = new AbortController()
-    this.current = outer
+    this.current[lane] = outer
+    if (req.signal?.aborted) outer.abort()
+    else req.signal?.addEventListener('abort', () => outer.abort(), { once: true })
     const id = req.id ?? randomUUID()
     const hasImages = (req.images?.length ?? 0) + (req.documents?.length ?? 0) > 0
 
-    let selection = this.deps.selection()
+    let selection = lane === 'fast' ? this.lanes().fast : this.deps.selection()
     let provider = this.deps.providerFor(selection.provider)
     if (!provider) {
       throw new LlmError(
@@ -410,7 +421,7 @@ export class LlmService {
         entry.outputTokens = estimateTokens(output)
       }
       this.usage.push(entry)
-      if (this.current === outer) this.current = null
+      if (this.current[lane] === outer) this.current[lane] = null
       req.onUsage?.({
         model,
         inputTokens: entry.inputTokens,

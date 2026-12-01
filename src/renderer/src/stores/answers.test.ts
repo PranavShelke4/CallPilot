@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ANSWER_HISTORY_LIMIT, type AnswerEntry } from '@shared/assist'
-import { applyAssistEvent, currentIndex, pendingQuestion } from './answers'
+import { applyAssistEvent, currentIndex, pendingQuestion, splitHistory } from './answers'
 
 const entry = (id: string): AnswerEntry => ({
   id,
@@ -14,7 +14,7 @@ const entry = (id: string): AnswerEntry => ({
 })
 
 describe('applyAssistEvent', () => {
-  const empty = { entries: [], viewIndex: null, startedCount: 0 }
+  const empty = { entries: [], children: {}, viewIndex: null, startedCount: 0 }
 
   it('appends started answers and brings them into view', () => {
     let s = applyAssistEvent(empty, { type: 'started', entry: entry('a') })
@@ -32,6 +32,55 @@ describe('applyAssistEvent', () => {
     s = applyAssistEvent(s, { type: 'delta', id: 'a', text: 'lo' })
     s = applyAssistEvent(s, { type: 'state', id: 'a', state: 'error', error: 'Boom' })
     expect(s.entries[0]).toMatchObject({ text: 'Hello', state: 'error', error: 'Boom' })
+  })
+
+  it('keeps a Deeper answer under its parent, out of the history', () => {
+    let s = applyAssistEvent(empty, { type: 'started', entry: entry('a') })
+    s = { ...s, viewIndex: 0 }
+    s = applyAssistEvent(s, {
+      type: 'started',
+      entry: { ...entry('d'), parentId: 'a', kind: 'deep' }
+    })
+    expect(s.entries.map((e) => e.id)).toEqual(['a'])
+    expect(s.children['a']).toMatchObject({ id: 'd', kind: 'deep' })
+    expect(s.viewIndex).toBe(0) // the view doesn't jump
+    expect(s.startedCount).toBe(1)
+    s = applyAssistEvent(s, { type: 'delta', id: 'd', text: 'More detail' })
+    s = applyAssistEvent(s, { type: 'state', id: 'd', state: 'done' })
+    expect(s.children['a']).toMatchObject({ text: 'More detail', state: 'done' })
+  })
+
+  it('a removed draft leaves the screen; the previous answer shows again', () => {
+    let s = applyAssistEvent(empty, { type: 'started', entry: entry('a') })
+    s = applyAssistEvent(s, { type: 'started', entry: { ...entry('draft'), kind: 'draft' } })
+    expect(currentIndex(s)).toBe(1)
+    s = applyAssistEvent(s, { type: 'removed', id: 'draft' })
+    expect(s.entries.map((e) => e.id)).toEqual(['a'])
+    expect(currentIndex(s)).toBe(0)
+  })
+
+  it('a promoted draft becomes the answer with the final question', () => {
+    let s = applyAssistEvent(empty, {
+      type: 'started',
+      entry: { ...entry('a'), kind: 'draft', question: 'How would you scale it' }
+    })
+    s = applyAssistEvent(s, {
+      type: 'meta',
+      id: 'a',
+      kind: 'answer',
+      question: 'How would you scale it?'
+    })
+    expect(s.entries[0]).toMatchObject({ kind: 'answer', question: 'How would you scale it?' })
+  })
+
+  it('splits a loaded history into answers and their Deeper children', () => {
+    const { entries, children } = splitHistory([
+      entry('a'),
+      { ...entry('d'), parentId: 'a' },
+      entry('b')
+    ])
+    expect(entries.map((e) => e.id)).toEqual(['a', 'b'])
+    expect(children['a']?.id).toBe('d')
   })
 
   it('reset empties the history', () => {
@@ -70,7 +119,12 @@ describe('pendingQuestion (the "Answer this" chip)', () => {
 
 describe('answer history limit', () => {
   it('keeps the same number of answers as the main process', () => {
-    let s = { entries: [] as AnswerEntry[], viewIndex: null as number | null, startedCount: 0 }
+    let s = {
+      entries: [] as AnswerEntry[],
+      children: {} as Record<string, AnswerEntry>,
+      viewIndex: null as number | null,
+      startedCount: 0
+    }
     for (let i = 0; i < ANSWER_HISTORY_LIMIT + 5; i++) {
       s = applyAssistEvent(s, { type: 'started', entry: entry(`a${i}`) })
     }

@@ -2,6 +2,7 @@
 import type { AnswerLength } from './answers'
 import type { AttachmentInfo } from './attachments'
 import type { CodingKind } from './coding'
+import type { LlmLane } from './llmModels'
 
 /** thinking: waiting for the first token · streaming: tokens arriving · then a final state. */
 export type AnswerState = 'thinking' | 'streaming' | 'done' | 'cancelled' | 'error'
@@ -47,6 +48,13 @@ export interface AnswerEntry {
   latencyMs?: number | undefined
   /** 👍 1 / 👎 -1 (saved for the voice profile). */
   rating?: 1 | -1 | undefined
+  /** The model lane that wrote it (speed pipeline: drafts on fast, Deeper on quality). */
+  lane?: LlmLane | undefined
+  /**
+   * A Deeper answer streaming under another one (coding / system design / Expert depth): shown
+   * below its parent after a "Deeper" divider, not as its own history entry.
+   */
+  parentId?: string | undefined
 }
 
 /** `assist:event` payload (main -> overlay). */
@@ -61,7 +69,11 @@ export type AssistEvent =
       latencyMs?: number | undefined
       kind?: AnswerKind | undefined
       rating?: 1 | -1 | undefined
+      /** A promoted draft takes the final wording of the question. */
+      question?: string | undefined
     }
+  /** A speculative draft was dropped (Them kept talking): take it off screen. */
+  | { type: 'removed'; id: string }
   /** A new session started: the history is empty. */
   | { type: 'reset' }
 

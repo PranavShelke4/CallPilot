@@ -10,6 +10,7 @@
 import {
   effectiveModel,
   LLM_CONFIG,
+  type LlmLane,
   type LlmModelList,
   type LlmProviderId
 } from '@shared/llmModels'
@@ -111,8 +112,9 @@ export function completeLlm(req: CompleteRequest): Promise<string> {
   return service.complete(req)
 }
 
-export function cancelAssist(): void {
-  service.cancel()
+/** Stops the answer streaming on `lane`, or every stream. */
+export function cancelAssist(lane?: LlmLane): void {
+  service.cancel(lane)
 }
 
 export function getLlmUsage() {

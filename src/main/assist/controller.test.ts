@@ -12,7 +12,13 @@ function segment(speaker: 'them' | 'me', text: string, endMsAgo: number): Transc
   return { id: `${speaker}${endMsAgo}`, speaker, text, start: end - 1000, end, isFinal: true }
 }
 
-type Req = { system: string; messages: ChatMsg[]; maxTokens: number }
+type Req = {
+  system: string
+  messages: ChatMsg[]
+  maxTokens: number
+  lane?: 'quality' | 'fast'
+  signal?: AbortSignal
+}
 
 /** A controllable fake LLM: each stream yields scripted chunks or waits for release. */
 function setup(script: (req: Req, call: number) => AsyncIterable<string>) {
@@ -65,6 +71,96 @@ const settle = () => new Promise((r) => setTimeout(r, 0))
 async function* chunks(...parts: string[]) {
   for (const p of parts) yield p
 }
+
+describe('AssistController speed pipeline operations', () => {
+  /** A stream that waits until aborted (or released). */
+  const hanging = (req: Req) =>
+    (async function* () {
+      yield 'Draft '
+      await new Promise<void>((_, reject) => {
+        const fail = () => reject(new LlmError('aborted', 'aborted'))
+        if (req.signal?.aborted) fail()
+        else req.signal?.addEventListener('abort', fail)
+      })
+    })()
+
+  it('streams drafts on the fast lane and Deeper answers on the quality lane, under the parent', async () => {
+    const t = setup((req) => hanging(req))
+    const draft = t.controller.answerQuestion({ question: 'Q?', lane: 'fast', kind: 'draft' })
+    const deep = t.controller.answerQuestion({
+      question: 'Q?',
+      lane: 'quality',
+      kind: 'deep',
+      parentId: draft
+    })
+    await settle()
+    expect(t.requests.map((r) => r.lane)).toEqual(['fast', 'quality'])
+    const [first, second] = t.controller.history()
+    expect(first).toMatchObject({ id: draft, kind: 'draft', lane: 'fast', question: 'Q?' })
+    expect(second).toMatchObject({ id: deep, kind: 'deep', lane: 'quality', parentId: draft })
+    expect(t.requests[1]!.maxTokens).toBeGreaterThanOrEqual(2500) // Deeper gets room
+    expect(t.controller.isLive(draft)).toBe(true)
+    t.controller.abort(draft)
+    t.controller.abort(deep)
+    await settle()
+    expect(t.controller.isLive(draft)).toBe(false)
+  })
+
+  it('promotes a draft in place: same stream, kind answer, the final question', async () => {
+    const t = setup((req) => hanging(req))
+    const id = t.controller.answerQuestion({
+      question: 'How would you',
+      lane: 'fast',
+      kind: 'draft'
+    })
+    await settle()
+    t.controller.promote(id, 'How would you scale it?')
+    expect(t.events.at(-1)).toEqual({
+      type: 'meta',
+      id,
+      kind: 'answer',
+      question: 'How would you scale it?'
+    })
+    expect(t.controller.history()[0]).toMatchObject({ kind: 'answer', state: 'streaming' })
+    expect(t.requests).toHaveLength(1) // no restart
+    t.controller.abort(id)
+    await settle()
+  })
+
+  it('discards a draft: cancelled, removed from the overlay, nothing after that', async () => {
+    const t = setup((req) => hanging(req))
+    const id = t.controller.answerQuestion({ question: 'Q?', lane: 'fast', kind: 'draft' })
+    await settle()
+    t.controller.discard(id)
+    await settle()
+    const after = t.events.slice(t.events.findIndex((e) => e.type === 'removed'))
+    expect(after).toEqual([{ type: 'removed', id }])
+    expect(t.controller.history()).toEqual([])
+  })
+
+  it('shows a bank answer at once, done, without a stream', () => {
+    const t = setup(() => chunks('never'))
+    const id = t.controller.showBank('Tell me about yourself?', 'I build payment systems.')
+    expect(t.events).toEqual([
+      {
+        type: 'started',
+        entry: expect.objectContaining({
+          id,
+          kind: 'bank',
+          state: 'done',
+          text: 'I build payment systems.'
+        })
+      }
+    ])
+    expect(t.requests).toEqual([])
+  })
+
+  it('answers you start yourself cancel every lane', () => {
+    const t = setup(() => chunks('x'))
+    t.controller.run({ question: 'Typed?', source: 'ask' })
+    expect(t.deps.cancel).toHaveBeenCalledWith()
+  })
+})
 
 describe('AssistController', () => {
   it('answers from the last 60 s and the detected question, streaming events', async () => {

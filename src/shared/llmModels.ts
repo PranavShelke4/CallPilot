@@ -296,6 +296,9 @@ export function effectiveEmbeddingModel(provider: EmbeddingProviderId, saved: st
 }
 
 /** One entry of the per-session usage log. */
+/** The two model lanes: quality (answers) and fast (drafts, quick checks). */
+export type LlmLane = 'quality' | 'fast'
+
 export interface LlmUsageEntry {
   id: string
   provider: LlmProviderId

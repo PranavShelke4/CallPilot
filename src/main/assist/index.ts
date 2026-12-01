@@ -25,6 +25,8 @@ import { clearPendingAttachments, queueAttachment, takePendingAttachments } from
 import { ACTION_TEMPLATES, customActionTemplate, screenshotTemplate } from '../llm/promptBuilder'
 import { captureScreenshot } from '../screenshot'
 import { AssistController } from './controller'
+import { detectCodingKind } from '@shared/coding'
+import { AnswerPipeline, EMPTY_BANK, instantClassifier } from '../speed/answerPipeline'
 import {
   buildStage2Messages,
   parseStage2Response,
@@ -73,6 +75,11 @@ const detector = new QuestionDetector({
   },
   emit: (question) => {
     mark('question_detected', currentSession().id)
+    // The speed pipeline already answered (or offered) this question at the end of the turn.
+    if (pipeline.handledQuestion(question.question)) {
+      lastDetected = question
+      return
+    }
     lastDetected = question
     log.info(`Question detected (${question.source})`)
     sendToOverlay(IpcChannels.events.AssistQuestionDetected, question)
@@ -93,6 +100,8 @@ onTranscriptUpdate((update) => {
   recordTranscriptUpdate(update)
 })
 onTurn((event) => {
+  // The speed pipeline drafts on the eager end of turn and answers at the end (SPEC B5).
+  pipeline.handle(event)
   // Flux decided Them's turn is over (eotReceivedAt is only set by turn-detecting providers;
   // other providers' utterance ends still wait for the detector's silence timer).
   if (event.type === 'end' && event.speaker === 'them' && event.eotReceivedAt !== null) {
@@ -145,7 +154,9 @@ let mockCount = 0
 const mockDrafts = new Map<string, number>()
 function mockKind(id: string): void {
   const entry = controller.history().find((e) => e.id === id)
-  if (!entry || entry.kind === 'deep') return
+  // Only plain answers: the speed pipeline's drafts, bank answers and fast-lane answers carry
+  // their real kind.
+  if (!entry || entry.kind !== 'answer' || entry.lane === 'fast') return
   const n = mockCount++ % 3
   if (n === 0) controller.setMeta(id, { kind: 'bank' })
   else if (n === 1) {
@@ -200,7 +211,7 @@ const controller = new AssistController({
     const cap = getSettings().maxAnswerTokens
     return assist(cap > 0 ? { ...req, maxTokens: Math.min(req.maxTokens, cap) } : req)
   },
-  cancel: () => cancelAssist(),
+  cancel: (lane) => cancelAssist(lane),
   transcript: () => getTranscriptSnapshot().segments,
   settings: () => {
     const s = getSettings()
@@ -303,5 +314,43 @@ export function resetAnswers(): void {
   lastDetected = null
   clearPendingAttachments()
   autoLimiter.reset()
+  pipeline.reset()
   controller.reset()
 }
+
+/**
+ * The speed pipeline (src/main/speed/answerPipeline.ts): Them's questions answered from the turn
+ * events, drafts on the fast lane, Deeper on the quality lane. The answer bank comes with the
+ * prep pack; until then nothing matches.
+ */
+const pipeline = new AnswerPipeline({
+  sink: {
+    showBank: (question, hit) => controller.showBank(question, hit.answer),
+    startAnswer: (options) => controller.answerQuestion(options),
+    promote: (id, question) => controller.promote(id, question),
+    discard: (id) => controller.discard(id),
+    abort: (id) => controller.abort(id),
+    isLive: (id) => controller.isLive(id),
+    offerQuestion: (question) => {
+      const detected: DetectedQuestion = { question, source: 'heuristic', detectedAt: Date.now() }
+      lastDetected = detected
+      sendToOverlay(IpcChannels.events.AssistQuestionDetected, detected)
+    }
+  },
+  bank: EMPTY_BANK,
+  classify: instantClassifier(() => {
+    const s = getSettings()
+    return { language: s.transcriptionLanguage, ignoreSmallTalk: s.ignoreSmallTalk }
+  }),
+  isCoding: (question) => detectCodingKind(question) !== null,
+  settings: () => {
+    const s = getSettings()
+    return {
+      autoAnswer: s.autoAnswer,
+      bankThreshold: s.answerBankThreshold,
+      // Depth Expert (wizard) is the long answer length.
+      expert: s.answerLength === 'long'
+    }
+  },
+  log
+})

@@ -147,6 +147,33 @@ function DetectedChip() {
   )
 }
 
+/**
+ * A quality-lane answer streaming under the fast one (coding / system design questions, or
+ * depth Expert), after a "Deeper" divider.
+ */
+function DeeperSection({ entry }: { entry: AnswerEntry }) {
+  return (
+    <section aria-label="Deeper answer" className="mt-3">
+      <div className="mb-2 flex items-center gap-2 text-[11px] font-medium text-violet-200">
+        <span className="h-px flex-1 bg-violet-400/30" />
+        Deeper
+        {isActive(entry) && <Spinner size={10} />}
+        <span className="h-px flex-1 bg-violet-400/30" />
+      </div>
+      {entry.text ? (
+        <AnswerMarkdown text={entry.text} streaming={isActive(entry)} />
+      ) : entry.state === 'thinking' ? (
+        <p className="text-xs text-neutral-500">Working out the details…</p>
+      ) : null}
+      {entry.state === 'error' && (
+        <p role="alert" className="mt-1 text-xs text-red-200">
+          {entry.error}
+        </p>
+      )}
+    </section>
+  )
+}
+
 const ChatIcon = () => (
   <svg
     viewBox="0 0 24 24"
@@ -195,6 +222,7 @@ function FooterButton({
 
 export function AnswerTab() {
   const entries = useAnswersStore((s) => s.entries)
+  const children = useAnswersStore((s) => s.children)
   const index = useAnswersStore(currentIndex)
   const step = useAnswersStore((s) => s.step)
   const cleared = useAnswersStore((s) => s.cleared)
@@ -203,7 +231,12 @@ export function AnswerTab() {
   const newest = entries[entries.length - 1]
   const keyFor = useShortcutMap()
   const [tall, setTall] = useState(false)
-  const [scrollRef, onScroll] = useStickToBottom(entry?.id, entry?.text.length ?? 0)
+  // Follows the answer and the Deeper answer streaming under it.
+  const deeperLength = entry ? (children[entry.id]?.text.length ?? 0) : 0
+  const [scrollRef, onScroll] = useStickToBottom(
+    entry?.id,
+    (entry?.text.length ?? 0) + deeperLength
+  )
 
   // Global shortcuts (Ctrl+Alt+← / → / Backspace) and ← / → while the overlay has focus.
   useEffect(
@@ -304,6 +337,7 @@ export function AnswerTab() {
 
   const tag = KIND_TAG[entry.kind ?? 'answer']
   const draft = entry.kind === 'draft'
+  const deeper = children[entry.id]
   const time = new Date(entry.createdAt).toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit'
@@ -360,6 +394,7 @@ export function AnswerTab() {
             </button>
           </div>
         )}
+        {deeper && <DeeperSection entry={deeper} />}
       </div>
 
       <div className="flex flex-wrap items-center gap-1 border-t border-white/5 pt-1.5">

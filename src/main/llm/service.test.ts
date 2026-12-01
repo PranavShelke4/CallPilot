@@ -374,6 +374,46 @@ describe('LlmService', () => {
     )
   })
 
+  it('keeps one live stream per lane: lanes don’t cancel each other', async () => {
+    const hang = fakeProvider(async function* (req) {
+      yield 'x'
+      await new Promise<never>((_, reject) => {
+        const fail = () => reject(new LlmError('aborted', 'aborted'))
+        if (req.signal.aborted)
+          fail() // aborted while suspended at the yield
+        else req.signal.addEventListener('abort', fail)
+      })
+    })
+    const svc = new LlmService({
+      providerFor: () => hang.provider,
+      selection: () => ({ provider: 'anthropic', model: 'claude-opus-5-5' }),
+      fastSelection: () => ({ provider: 'anthropic', model: 'claude-haiku-5-5' }),
+      sleep: async () => {}
+    })
+    const quality = svc.assist(REQ)[Symbol.asyncIterator]()
+    await quality.next()
+    const fast1 = svc.assist({ ...REQ, lane: 'fast' })[Symbol.asyncIterator]()
+    await fast1.next()
+    expect(hang.calls.map((c) => [c.model, c.signal.aborted])).toEqual([
+      ['claude-opus-5-5', false],
+      ['claude-haiku-5-5', false]
+    ])
+    const fast2 = svc.assist({ ...REQ, lane: 'fast' })[Symbol.asyncIterator]()
+    await fast2.next()
+    expect(hang.calls[1]!.signal.aborted).toBe(true) // the older fast stream
+    expect(hang.calls[0]!.signal.aborted).toBe(false) // quality untouched
+    await expect(fast1.next()).rejects.toMatchObject({ kind: 'aborted' })
+    // A caller's own signal cancels just that request.
+    const own = new AbortController()
+    const mine = svc.assist({ ...REQ, lane: 'fast', signal: own.signal })[Symbol.asyncIterator]()
+    await mine.next()
+    own.abort()
+    await expect(mine.next()).rejects.toMatchObject({ kind: 'aborted' })
+    svc.cancel()
+    await expect(quality.next()).rejects.toMatchObject({ kind: 'aborted' })
+    void fast2.next().catch(() => {})
+  })
+
   it('resetUsage clears the session log', async () => {
     const { provider } = fakeProvider(async function* () {
       yield 'x'
