@@ -237,8 +237,14 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
     line is 1.15× and semi-bold. Code blocks use Shiki (loaded lazily, no WebAssembly) and
     have a copy button. Mermaid diagrams render inline.
   - **Footer:** the source tag (Bank ⚡ / Draft / Answer / Deep), the time, and 👍 👎. Ratings
-    are saved to `voice-profile.json` for the voice profile. Then Expand, Deeper and Shorter,
-    and a row of jargon chips; click one for a quick explanation.
+    are saved to `voice-profile.json` for the voice profile. Then Expand, Deeper and Shorter
+    (below), and a row of jargon chips; click one for a quick explanation.
+  - **Expand** (Ctrl+Shift+E): 2–3 more points or an example, streamed onto the end of the same
+    answer (the top isn't regenerated). **Deeper** (Ctrl+Shift+D): the quality lane at
+    senior-level depth (trade-offs, numbers, edge cases), streaming under a Deeper divider.
+    **Shorter:** a new answer on the fast lane rewriting this one as one sentence + 2 bullets.
+    All three reuse the cached prompt prefix and the documents the answer used (no new search),
+    so they stream at once; Expand and Shorter send the answer so far plus one instruction.
   - **States:** empty, thinking, draft (60% opacity, pulsing tag), streaming, done, and error
     (inline Retry).
   - **Performance:** tokens reach the screen once per animation frame. The markdown is split
@@ -682,9 +688,9 @@ Typing in the Ask box and pressing Enter does the same with your typed question.
   has a Copy button; **Ctrl+Shift+C** copies the whole answer on screen.
 - The detected question sits on top in a small grey line. Status: thinking (pulsing amber),
   answering (green), done. The header dot shows "Thinking" too.
-- **Stop** cancels the stream (the text so far is kept). **Regenerate**, **Shorter** and
-  **Longer** answer again from the same transcript snapshot; Shorter/Longer step the length
-  setting.
+- **Stop** cancels the stream (the text so far is kept). **Regenerate** and **Longer** answer
+  again from the same transcript snapshot (Longer steps the length setting); Expand, Deeper and
+  Shorter are described above.
 - Every answer is kept for the session: ‹ › (or ← / → while the overlay has focus) browse them.
   New session clears them.
 - Settings → Answers: session mode (interview, sales, client meeting, general), format, length

@@ -3,7 +3,12 @@
  *
  * run()        snapshots the last ~60 s of transcript and the detected (or typed) question,
  *              builds the prompt and streams the answer
- * regenerate() re-answers from the same snapshot, optionally one length step shorter/longer
+ * regenerate() re-answers from the same snapshot, or runs a footer action on it:
+ *              Expand   2–3 more points or an example, appended to the same answer
+ *              Deeper   senior-level depth on the quality lane, under the answer's divider
+ *              Shorter  rewritten as one sentence + 2 bullets
+ *              All of them reuse the answer's documents and the cached prompt prefix, so they
+ *              stream at once (no new document search).
  * stop()       cancels the answer in progress (its partial text is kept)
  *
  * Every answer is a new history entry. Answers you start (Ctrl+Enter, Ask, actions, Regenerate)
@@ -101,12 +106,29 @@ interface Snapshot {
   attachments?: Attachment[] | undefined
   /** Deeper: more detail, trade-offs and an example. */
   deep?: boolean | undefined
+  /**
+   * The document snippets the answer used (set once found): follow-ups reuse them, so they
+   * skip the search and send the same per-request prompt.
+   */
+  docs?: DocSnippet[] | undefined
+  /** A follow-up on the answer's text: continue it (Expand) or rewrite it (Shorter). */
+  followUp?: { kind: 'expand' | 'shorter'; previous: string } | undefined
 }
 
-/** Added to the system prompt for Deeper. */
+/** Added to the system prompt for Deeper (quality lane). */
 export const DEEPER_INSTRUCTION =
-  'Go deeper than a normal answer: add the specifics behind each point, the trade-offs, and one concrete example or number. Keep it speakable and well structured.'
+  'Go deeper than a normal answer, at senior-level depth: the trade-offs behind each choice, concrete numbers (scale, latency, cost, limits), and the edge cases and how you would handle them. Keep it speakable and well structured.'
 export const DEEPER_MAX_TOKENS = 2500
+
+/** Expand: the model continues its own answer (sent after it, as the next user turn). */
+export const EXPAND_INSTRUCTION =
+  'Continue the same answer: add 2–3 more points or one concrete example that build on what you said. Don’t repeat, restate or rewrite anything above; start directly with the new content, in the same format and voice.'
+export const EXPAND_MAX_TOKENS = 450
+
+/** Shorter: the model rewrites its own answer. */
+export const SHORTER_INSTRUCTION =
+  'Rewrite your answer as one sentence followed by exactly 2 bullets ("- "): the key point, then the two most important details. Nothing else.'
+export const SHORTER_MAX_TOKENS = 220
 
 const ACTIVE: ReadonlySet<AnswerState> = new Set(['thinking', 'streaming'])
 
@@ -271,11 +293,63 @@ export class AssistController {
     const entry = this.entries.find((e) => e.id === id)
     const snapshot = this.snapshots.get(id)
     if (!entry || !snapshot) throw new Error('That answer is no longer in the history')
+    if (adjust === 'expand') return this.expand(entry, snapshot)
+    if (adjust === 'deeper') return this.deeper(entry, snapshot)
+    if (adjust === 'shorter' && ACTIVE.has(entry.state)) {
+      throw new Error('Wait for the answer to finish first.')
+    }
     this.deps.cancel()
-    if (adjust === 'deeper') return this.start({ ...snapshot, deep: true }, 'long', 'deeper')
+    if (adjust === 'shorter') {
+      // A rewrite of the answer's own text: quick, so on the fast lane. The prompt keeps the
+      // answer's length setting (the instruction sets the shape), so it stays cached.
+      return this.start(
+        { ...snapshot, deep: false, followUp: { kind: 'shorter', previous: entry.text } },
+        entry.length,
+        'shorter',
+        { lane: 'fast', displayLength: 'short' }
+      )
+    }
     const length = adjust ? stepLength(entry.length, adjust) : entry.length
     if (!length) return null
-    return this.start({ ...snapshot, deep: false }, length, adjust ?? 'regenerate')
+    return this.start(
+      { ...snapshot, deep: false, followUp: undefined },
+      length,
+      adjust ?? 'regenerate'
+    )
+  }
+
+  /** Expand: more points streamed onto the end of the same answer (the top isn't regenerated). */
+  private expand(entry: AnswerEntry, snapshot: Snapshot): string {
+    if (ACTIVE.has(entry.state)) throw new Error('Wait for the answer to finish first.')
+    if (!entry.text.trim()) throw new Error('There’s no answer to expand yet.')
+    const lane = entry.lane ?? 'quality'
+    this.latest[lane] = entry.id
+    this.aborts.set(entry.id, new AbortController())
+    this.setState(entry, 'thinking')
+    const { codingMode, ...settings } = this.deps.settings()
+    const coding = this.codingFor(snapshot, { ...settings, codingMode })
+    void this.prepareAndConsume(
+      entry,
+      { ...snapshot, followUp: { kind: 'expand', previous: entry.text } },
+      entry.length,
+      settings,
+      coding,
+      { append: true }
+    )
+    return entry.id
+  }
+
+  /** Deeper: a quality-lane answer under this one, after the divider. */
+  private deeper(entry: AnswerEntry, snapshot: Snapshot): string {
+    // One stream per lane: a quality-lane answer still streaming would be cancelled.
+    if (ACTIVE.has(entry.state) && (entry.lane ?? 'quality') === 'quality') {
+      throw new Error('Wait for the answer to finish first.')
+    }
+    return this.start({ ...snapshot, deep: true, followUp: undefined }, 'long', 'deeper', {
+      lane: 'quality',
+      kind: 'deep',
+      parentId: entry.id
+    })
   }
 
   /** Updates an answer's details (latency, kind, rating) and tells the overlay. */
@@ -327,6 +401,8 @@ export class AssistController {
       lane?: LlmLane
       kind?: AnswerKind
       parentId?: string | undefined
+      /** The length shown on the answer, when it differs from the prompt's (Shorter). */
+      displayLength?: AnswerLength
     } = {}
   ): string {
     const lane = options.lane ?? 'quality'
@@ -342,7 +418,7 @@ export class AssistController {
       ...(coding ? { coding: coding.kind } : {}),
       text: '',
       state: 'thinking',
-      length,
+      length: options.displayLength ?? length,
       source,
       kind: options.kind ?? (source === 'deeper' ? 'deep' : 'answer'),
       lane,
@@ -376,14 +452,17 @@ export class AssistController {
     snapshot: Snapshot,
     length: AnswerLength,
     settings: Omit<PromptSettings, 'codingMode'>,
-    coding: PromptInput['coding']
+    coding: PromptInput['coding'],
+    options: { append?: boolean } = {}
   ): Promise<void> {
-    let docs = settings.docs
+    let docs = snapshot.docs ?? settings.docs
     const query = snapshot.question ?? lastLines(snapshot.transcript, 3)
-    if (this.deps.retrieve && query) {
+    // Follow-ups reuse the documents the answer used: no search, they stream at once.
+    if (!snapshot.docs && this.deps.retrieve && query) {
       const found = await this.deps.retrieve(query).catch(() => null)
       if (found) docs = found
     }
+    snapshot.docs = docs
     // A newer answer started on this lane meanwhile, or this one was cancelled or dropped: it
     // is superseded (and must not cancel that one).
     const lane = entry.lane ?? 'quality'
@@ -415,15 +494,29 @@ export class AssistController {
 ${DEEPER_INSTRUCTION}`
       prompt.maxTokens = Math.max(prompt.maxTokens, DEEPER_MAX_TOKENS)
     }
-    await this.consume(entry, prompt, snapshot.attachments ?? [], abort.signal)
+    // A follow-up: the answer so far as the assistant's turn, then what to do with it. The
+    // system prompt (prefix and rest) is unchanged, so it's read from the provider's cache.
+    const followUp = snapshot.followUp
+    if (followUp) {
+      const expand = followUp.kind === 'expand'
+      prompt.messages = [
+        ...prompt.messages,
+        { role: 'assistant', content: followUp.previous },
+        { role: 'user', content: expand ? EXPAND_INSTRUCTION : SHORTER_INSTRUCTION }
+      ]
+      prompt.maxTokens = expand ? EXPAND_MAX_TOKENS : SHORTER_MAX_TOKENS
+    }
+    await this.consume(entry, prompt, snapshot.attachments ?? [], abort.signal, options.append)
   }
 
   private async consume(
     entry: AnswerEntry,
     prompt: BuiltPrompt,
     attachments: Attachment[],
-    signal: AbortSignal
+    signal: AbortSignal,
+    append = false
   ): Promise<void> {
+    let first = true
     const images = attachments.flatMap((a) => (a.image ? [a.image] : []))
     const documents = attachments.flatMap((a) =>
       a.pdf ? [{ name: a.info.name, data: a.pdf }] : []
@@ -441,14 +534,28 @@ ${DEEPER_INSTRUCTION}`
         ...(images.length ? { images } : {}),
         ...(documents.length ? { documents } : {}),
         onUsage: (usage) => {
-          this.usage.set(entry.id, usage)
+          // Expand adds to the answer: its tokens add to the answer's usage.
+          const before = append ? this.usage.get(entry.id) : undefined
+          this.usage.set(
+            entry.id,
+            before
+              ? {
+                  ...usage,
+                  inputTokens: before.inputTokens + usage.inputTokens,
+                  outputTokens: before.outputTokens + usage.outputTokens
+                }
+              : usage
+          )
         }
       })
       for await (const chunk of stream) {
         if (!this.entries.includes(entry)) continue // discarded: drain quietly
         if (entry.state === 'thinking') this.setState(entry, 'streaming')
-        entry.text += chunk
-        this.deps.emit({ type: 'delta', id: entry.id, text: chunk })
+        // Expand: the new points start on a new paragraph after the answer.
+        const text = append && first ? `\n\n${chunk.replace(/^\s+/, '')}` : chunk
+        first = false
+        entry.text += text
+        this.deps.emit({ type: 'delta', id: entry.id, text })
       }
       this.setState(entry, 'done')
     } catch (error) {

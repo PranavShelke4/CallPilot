@@ -78,8 +78,11 @@ export type AssistEvent =
   | { type: 'reset' }
 
 export type LengthAdjust = 'shorter' | 'longer'
-/** Regenerate variants: a length step, or Deeper (more detail, trade-offs, an example). */
-export type RegenerateAdjust = LengthAdjust | 'deeper'
+/**
+ * Footer actions on an answer: a length step (Longer, Shorter: one sentence + 2 bullets),
+ * Deeper (quality lane, under a divider) or Expand (2–3 more points appended to the same answer).
+ */
+export type RegenerateAdjust = LengthAdjust | 'deeper' | 'expand'
 
 /** `assist:questionDetected` payload: a question Them asked (see questionDetector.ts). */
 export interface DetectedQuestion {

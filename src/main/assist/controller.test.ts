@@ -3,7 +3,14 @@ import type { AssistEvent } from '@shared/assist'
 import type { TranscriptSegment } from '@shared/transcript'
 import { LlmError, type ChatMsg } from '../llm/types'
 import { ACTION_TEMPLATES, screenshotTemplate } from '../llm/promptBuilder'
-import { AssistController, stepLength, type AssistDeps } from './controller'
+import {
+  AssistController,
+  DEEPER_INSTRUCTION,
+  EXPAND_INSTRUCTION,
+  SHORTER_INSTRUCTION,
+  stepLength,
+  type AssistDeps
+} from './controller'
 
 const NOW = 1_000_000
 
@@ -13,6 +20,7 @@ function segment(speaker: 'them' | 'me', text: string, endMsAgo: number): Transc
 }
 
 type Req = {
+  systemPrefix?: string
   system: string
   messages: ChatMsg[]
   maxTokens: number
@@ -162,6 +170,110 @@ describe('AssistController speed pipeline operations', () => {
   })
 })
 
+describe('AssistController footer actions', () => {
+  /** An answer, finished, with the document search counted. */
+  async function answered() {
+    const t = setup((_req, call) =>
+      call === 0 ? chunks('- Use a token bucket per key.') : chunks(' - Burst limits', ' per tier.')
+    )
+    const retrieve = vi.fn(async () => [{ source: 'notes.md', text: 'Redis cluster, 3 nodes' }])
+    t.deps.retrieve = retrieve
+    const id = t.controller.run({ question: 'How would you design a rate limiter?', source: 'ask' })
+    await settle()
+    return { ...t, id, retrieve }
+  }
+
+  it('Expand appends 2–3 more points to the same answer (no new entry, no regenerated top)', async () => {
+    const t = await answered()
+    const before = t.events.length
+    expect(t.controller.regenerate(t.id, 'expand')).toBe(t.id)
+    await settle()
+    const history = t.controller.history()
+    expect(history).toHaveLength(1)
+    expect(history[0]!.text).toBe('- Use a token bucket per key.\n\n- Burst limits per tier.')
+    expect(history[0]!.state).toBe('done')
+    // Only state and delta events for the same answer: nothing "started".
+    const later = t.events.slice(before)
+    expect(later.some((e) => e.type === 'started')).toBe(false)
+    expect(later.filter((e) => e.type === 'delta').map((e) => 'text' in e && e.text)).toEqual([
+      '\n\n- Burst limits',
+      ' per tier.'
+    ])
+    // The answer so far, then the instruction to continue it.
+    const req = t.requests[1]!
+    expect(req.messages.slice(-2)).toEqual([
+      { role: 'assistant', content: '- Use a token bucket per key.' },
+      { role: 'user', content: EXPAND_INSTRUCTION }
+    ])
+    expect(req.maxTokens).toBe(450)
+  })
+
+  it('Expand, Deeper and Shorter reuse the cached prefix and the answer’s documents', async () => {
+    const t = await answered()
+    t.controller.regenerate(t.id, 'expand')
+    await settle()
+    t.controller.regenerate(t.id, 'deeper')
+    await settle()
+    t.controller.regenerate(t.id, 'shorter')
+    await settle()
+    const [first, expand, deeper, shorter] = t.requests
+    for (const req of [expand, deeper, shorter]) {
+      expect(req!.systemPrefix).toBe(first!.systemPrefix) // byte-identical: read from the cache
+    }
+    // Expand and Shorter send the same per-request system text too; only messages differ.
+    expect(expand!.system).toBe(first!.system)
+    expect(shorter!.system).toBe(first!.system)
+    expect(t.retrieve).toHaveBeenCalledTimes(1) // no new search: they stream at once
+  })
+
+  it('Deeper streams on the quality lane under the answer, with senior-level depth', async () => {
+    const t = await answered()
+    const deep = t.controller.regenerate(t.id, 'deeper')!
+    await settle()
+    const child = t.controller.history().find((e) => e.id === deep)!
+    expect(child).toMatchObject({ kind: 'deep', lane: 'quality', parentId: t.id, source: 'deeper' })
+    expect(t.requests[1]!.lane).toBe('quality')
+    expect(t.requests[1]!.system).toContain(DEEPER_INSTRUCTION)
+    expect(DEEPER_INSTRUCTION).toMatch(/senior-level depth/)
+    expect(DEEPER_INSTRUCTION).toMatch(/trade-offs/)
+    expect(DEEPER_INSTRUCTION).toMatch(/numbers/)
+    expect(DEEPER_INSTRUCTION).toMatch(/edge cases/)
+  })
+
+  it('Shorter rewrites the answer as one sentence + 2 bullets, on the fast lane', async () => {
+    const t = await answered()
+    const id = t.controller.regenerate(t.id, 'shorter')!
+    await settle()
+    expect(id).not.toBe(t.id)
+    expect(t.controller.history()[1]).toMatchObject({
+      source: 'shorter',
+      length: 'short',
+      lane: 'fast'
+    })
+    const req = t.requests[1]!
+    expect(req.lane).toBe('fast')
+    expect(req.messages.slice(-2)).toEqual([
+      { role: 'assistant', content: '- Use a token bucket per key.' },
+      { role: 'user', content: SHORTER_INSTRUCTION }
+    ])
+    expect(SHORTER_INSTRUCTION).toMatch(/one sentence followed by exactly 2 bullets/)
+  })
+
+  it('waits for a streaming answer before Expand / Shorter', async () => {
+    const t = setup(() =>
+      (async function* () {
+        yield 'start'
+        await new Promise(() => {})
+      })()
+    )
+    const id = t.controller.run({ question: 'Q?', source: 'ask' })
+    await settle()
+    expect(() => t.controller.regenerate(id, 'expand')).toThrow(/finish first/)
+    expect(() => t.controller.regenerate(id, 'shorter')).toThrow(/finish first/)
+    expect(() => t.controller.regenerate(id, 'deeper')).toThrow(/finish first/) // same lane
+  })
+})
+
 describe('AssistController', () => {
   it('answers from the last 60 s and the detected question, streaming events', async () => {
     const t = setup(() => chunks('- Use a ', 'token bucket'))
@@ -218,20 +330,13 @@ describe('AssistController', () => {
     expect(t.controller.history().map((e) => e.source)).toEqual(['assist', 'regenerate'])
   })
 
-  it('Shorter / Longer step the length and stop at the ends', async () => {
+  it('Longer steps the length and stops at the end', async () => {
     const t = setup(() => chunks('x'))
     const id = t.controller.run()
     await settle()
-
-    const shorter = t.controller.regenerate(id, 'shorter')!
-    await settle()
-    expect(t.controller.history()[1]).toMatchObject({ length: 'short', source: 'shorter' })
-    expect(t.requests[1]!.system).toContain('Short: about 60 words or fewer')
-    expect(t.controller.regenerate(shorter, 'shorter')).toBeNull()
-
     t.controller.regenerate(id, 'longer')
     await settle()
-    expect(t.controller.history()[2]).toMatchObject({ length: 'long', source: 'longer' })
+    expect(t.controller.history()[1]).toMatchObject({ length: 'long', source: 'longer' })
     expect(stepLength('long', 'longer')).toBeNull()
   })
 

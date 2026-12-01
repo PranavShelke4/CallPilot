@@ -271,8 +271,15 @@ export function AnswerTab() {
     const acc = keyFor(action)
     return acc ? <KeyCap shortcut={acc} platform={PLATFORM} /> : null
   }
-  const regenerate = (adjust?: 'shorter' | 'longer' | 'deeper') =>
-    entry && void bridge().invoke('assist:regenerate', { id: entry.id, adjust })
+  const regenerate = (adjust?: 'shorter' | 'longer' | 'deeper' | 'expand') =>
+    entry &&
+    void bridge()
+      .invoke('assist:regenerate', { id: entry.id, adjust })
+      .catch(() => {})
+  const shortcutHint = (action: ShortcutAction) => {
+    const acc = keyFor(action)
+    return acc ? ` (${acc.replace('CommandOrControl', PLATFORM === 'darwin' ? '⌘' : 'Ctrl')})` : ''
+  }
   const rate = (value: 1 | -1) =>
     entry &&
     void bridge()
@@ -425,22 +432,23 @@ export function AnswerTab() {
           </FooterButton>
         ) : null}
         <FooterButton
-          onClick={() => regenerate('longer')}
-          disabled={entry.length === 'long'}
-          title="A longer answer"
+          onClick={() => regenerate('expand')}
+          disabled={isActive(entry) || !entry.text.trim()}
+          title={`2–3 more points or an example, added to this answer${shortcutHint('expandAnswer')}`}
         >
           Expand
         </FooterButton>
         <FooterButton
           onClick={() => regenerate('deeper')}
-          title="More detail, trade-offs and an example"
+          disabled={isActive(entry) && (entry.lane ?? 'quality') === 'quality'}
+          title={`Senior-level depth: trade-offs, numbers, edge cases, below this answer${shortcutHint('deeperAnswer')}`}
         >
           Deeper
         </FooterButton>
         <FooterButton
           onClick={() => regenerate('shorter')}
-          disabled={entry.length === 'short'}
-          title="A shorter answer"
+          disabled={isActive(entry) || !entry.text.trim()}
+          title="Rewrite as one sentence + 2 bullets"
         >
           Shorter
         </FooterButton>

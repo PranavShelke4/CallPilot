@@ -243,7 +243,7 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
         void bridge()
           .invoke('assist:regenerate', {
             id: entry.id,
-            adjust: action === 'expandAnswer' ? 'longer' : 'deeper'
+            adjust: action === 'expandAnswer' ? 'expand' : 'deeper'
           })
           .catch(() => {})
       })

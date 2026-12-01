@@ -272,7 +272,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'assist:stop': z.undefined(),
   'assist:regenerate': z.strictObject({
     id: z.uuid(),
-    adjust: z.enum(['shorter', 'longer', 'deeper']).optional()
+    adjust: z.enum(['shorter', 'longer', 'deeper', 'expand']).optional()
   }),
   'assist:getHistory': z.undefined(),
   'assist:runAction': z.strictObject({ id: z.string().max(60) }),

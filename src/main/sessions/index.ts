@@ -286,16 +286,20 @@ export async function recordAnswer(record: AnswerRecord): Promise<void> {
   const db = await getDb()
   if (!db) return
   try {
-    await db.collection('answers').insertOne({
-      _id: record.id as never,
-      session_id: session.id,
-      question: record.question,
-      answer: record.answer,
-      model: record.model,
-      tokens_in: record.tokensIn,
-      tokens_out: record.tokensOut,
-      created_at: new Date(record.createdAt)
-    })
+    // Upsert: an expanded answer is saved again with its longer text.
+    await db.collection('answers').replaceOne(
+      { _id: record.id as never },
+      {
+        session_id: session.id,
+        question: record.question,
+        answer: record.answer,
+        model: record.model,
+        tokens_in: record.tokensIn,
+        tokens_out: record.tokensOut,
+        created_at: new Date(record.createdAt)
+      },
+      { upsert: true }
+    )
   } catch (error) {
     log.warn(`Couldn't save an answer: ${error instanceof Error ? error.message : String(error)}`)
   }

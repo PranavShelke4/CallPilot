@@ -297,7 +297,7 @@ export async function queueScreenshot(): Promise<number | null> {
 
 export function regenerateAnswer(
   id: string,
-  adjust?: 'shorter' | 'longer' | 'deeper'
+  adjust?: 'shorter' | 'longer' | 'deeper' | 'expand'
 ): string | null {
   return controller.regenerate(id, adjust)
 }
