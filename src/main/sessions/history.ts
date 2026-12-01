@@ -77,12 +77,39 @@ export async function getSessionDetail(id: string): Promise<SessionDetail> {
       startMs: Number(s['start_ms'] ?? 0)
     })),
     answers: answers.map((a) => ({
+      id: String(a['_id']),
       question: String(a['question'] ?? ''),
       answer: String(a['answer'] ?? ''),
       model: String(a['model'] ?? ''),
-      createdAt: new Date(a['created_at'] as Date).toISOString()
+      createdAt: new Date(a['created_at'] as Date).toISOString(),
+      edited: typeof a['original_answer'] === 'string'
     }))
   }
+}
+
+/**
+ * Rewrites a saved answer (the Report). The first version is kept as original_answer. Returns
+ * the question and the text before this edit (for the voice profile).
+ */
+export async function editAnswer(
+  id: string,
+  answer: string
+): Promise<{ question: string; before: string }> {
+  const db = await requireDb()
+  const row = await db.collection('answers').findOne({ _id: id as never })
+  if (!row) throw new Error('That answer is no longer saved')
+  const before = String(row['answer'] ?? '')
+  await db.collection('answers').updateOne(
+    { _id: id as never },
+    {
+      $set: {
+        answer,
+        edited_at: new Date(),
+        ...(typeof row['original_answer'] === 'string' ? {} : { original_answer: before })
+      }
+    }
+  )
+  return { question: String(row['question'] ?? ''), before }
 }
 
 /** Saves AI notes on a session; false without a database or if the session isn't saved. */

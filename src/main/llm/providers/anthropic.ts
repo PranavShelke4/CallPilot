@@ -141,7 +141,9 @@ export class AnthropicProvider implements LlmProvider {
                 output_config: {
                   ...(info?.effort ? { effort: info.effort as 'low' } : {}),
                   // JSON mode: structured outputs, constrained to the schema.
-                  ...(req.json ? { format: { type: 'json_schema' as const, schema: req.json.schema } } : {})
+                  ...(req.json
+                    ? { format: { type: 'json_schema' as const, schema: req.json.schema } }
+                    : {})
                 }
               }
             : {}),

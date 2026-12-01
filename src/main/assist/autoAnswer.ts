@@ -1,7 +1,7 @@
 /** Auto Answer's rate limit: at most one automatic answer per few seconds. */
 
 /** At most one auto answer per this interval. */
-export const AUTO_ANSWER_INTERVAL_MS = 5000
+export const AUTO_ANSWER_INTERVAL_MS = 3000
 
 /** Allows one action per interval; calls in between are refused (not queued). */
 export class RateLimiter {

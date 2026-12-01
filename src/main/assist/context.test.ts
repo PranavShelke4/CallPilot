@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Speaker, TranscriptSegment } from '@shared/transcript'
 import { detectQuestion, formatTranscript, recentSegments, sessionTranscript } from './context'
-import { alreadySaidPoints, lastTurns } from './context'
+import { alreadySaidPoints, assistQuestion, lastTurns, latestThemTurn } from './context'
 
 let n = 0
 const seg = (
@@ -155,5 +155,37 @@ describe('last turns and already said', () => {
       'We ran dual writes for two weeks before the cutover.'
     ])
     expect(alreadySaidPoints(talk.slice(0, 5))).toEqual([]) // all within the last 6 turns
+  })
+})
+
+describe('assistQuestion (Ctrl+Enter)', () => {
+  it('uses Them’s latest turn, even after Me started answering', () => {
+    const segments = [
+      seg('them', 'Why Go?', 1),
+      seg('me', 'Mostly speed.', 2),
+      seg('them', 'Okay.', 3),
+      seg('them', 'And how do you test it?', 4),
+      seg('me', 'Well…', 5)
+    ]
+    expect(latestThemTurn(segments).map((s) => s.text)).toEqual([
+      'Okay.',
+      'And how do you test it?'
+    ])
+    expect(assistQuestion(segments, null)).toBe('How do you test it?')
+  })
+
+  it('takes the detector’s question when it judged that turn, not an older one', () => {
+    const segments = [seg('them', 'how you approached it is what I want to hear', 10)]
+    const turnStart = segments[0]!.start
+    expect(
+      assistQuestion(segments, { question: 'How did you approach it?', detectedAt: turnStart + 1 })
+    ).toBe('How did you approach it?')
+    expect(assistQuestion(segments, { question: 'Older?', detectedAt: turnStart - 1 })).toBeNull()
+  })
+
+  it('is null without a clear question (small talk counts as none)', () => {
+    expect(assistQuestion([seg('them', 'That makes sense.', 1)], null)).toBeNull()
+    expect(assistQuestion([seg('them', 'Can you hear me?', 1)], null)).toBeNull()
+    expect(assistQuestion([seg('me', 'Why Go?', 1)], null)).toBeNull()
   })
 })

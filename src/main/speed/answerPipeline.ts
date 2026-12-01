@@ -105,6 +105,11 @@ export interface AnswerPipelineDeps {
    * and eot from the final end of turn replace the eager ones.
    */
   timing?(id: string, values: Partial<LatencyJson>): void
+  /**
+   * Auto Answer's rate limit: whether a new automatic answer may start now (taking the slot).
+   * One per turn: a draft promoted at the end of the turn doesn't ask again.
+   */
+  allowAuto?(): boolean
   now?: () => number
   log?: { info(m: string): void } | undefined
 }
@@ -137,6 +142,8 @@ interface TurnState {
   /** When the eager end of turn arrived, and the speech end it reported. */
   eagerAt: number | null
   eagerSpeechEnd: number | null
+  /** This turn took an Auto Answer slot (the rate limit). */
+  charged: boolean
 }
 
 export class AnswerPipeline {
@@ -225,7 +232,8 @@ export class AnswerPipeline {
       bank: null,
       version: 0,
       eagerAt: null,
-      eagerSpeechEnd: null
+      eagerSpeechEnd: null,
+      charged: false
     }
     return this.turn
   }
@@ -276,6 +284,51 @@ export class AnswerPipeline {
     this.deps.timing?.(id, values)
   }
 
+  /** Takes the turn's Auto Answer slot, if it hasn't one: false when rate-limited. */
+  private charge(turn: TurnState): boolean {
+    if (turn.charged) return true
+    if (this.deps.allowAuto && !this.deps.allowAuto()) return false
+    turn.charged = true
+    return true
+  }
+
+  /**
+   * A question the question detector found that no turn event answered (its LLM check, or a
+   * provider without turn detection): with Auto Answer on, the same pipeline answers it (bank,
+   * fast lane, Deeper for coding or Expert). Returns false when it isn't answered (Auto Answer
+   * off or rate-limited): the caller's "Answer this" chip stays.
+   */
+  answerDetected(question: string, type?: QuestionType): Promise<boolean> {
+    let answered = false
+    this.run(async () => {
+      const settings = this.deps.settings()
+      this.handled.push({ question, at: this.now() })
+      if (!settings.autoAnswer) return
+      if (this.deps.allowAuto && !this.deps.allowAuto()) {
+        this.deps.log?.info('Auto Answer skipped: rate limit')
+        return
+      }
+      // Not tied to a turn: whatever the pipeline was doing for the last turn stops.
+      if (this.turn) {
+        this.dropDraft(this.turn)
+        this.dropBank(this.turn)
+        this.turn = null
+      }
+      answered = true
+      const { hit, ms } = await this.bankHit(question)
+      if (hit) {
+        this.timing(this.deps.sink.showBank(question, hit), { bank_ms: ms })
+        return
+      }
+      const answerId = this.stream(question, 'fast', 'answer', undefined, type)
+      this.timing(answerId, { bank_ms: ms })
+      if (settings.expert || this.deps.isCoding(question)) {
+        this.stream(question, 'quality', 'deep', answerId, type)
+      }
+    })
+    return this.pending.then(() => answered)
+  }
+
   private async onEager(
     turnIndex: number,
     text: string,
@@ -293,6 +346,7 @@ export class AnswerPipeline {
     if (current && normalizedEditDistance(current.question, question) < PROMOTE_MAX_DISTANCE) return
     this.dropDraft(turn)
     this.dropBank(turn)
+    if (!this.charge(turn)) return // rate-limited: the end of turn offers it as a chip
 
     const { hit, ms } = await this.bankHit(question)
     if (turn !== this.turn || turn.version !== version) return // the turn moved on meanwhile
@@ -330,7 +384,8 @@ export class AnswerPipeline {
     }
     const settings = this.deps.settings()
     this.handled.push({ question, at: this.now() })
-    if (!settings.autoAnswer) {
+    if (!settings.autoAnswer || !this.charge(turn)) {
+      if (settings.autoAnswer) this.deps.log?.info('Auto Answer skipped: rate limit')
       this.dropDraft(turn)
       this.dropBank(turn)
       this.deps.sink.offerQuestion(question)

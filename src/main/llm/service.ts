@@ -91,6 +91,8 @@ export interface LlmServiceDeps {
   random?: () => number
   timeouts?: Partial<Timeouts>
   log?: { info(m: string): void; warn(m: string): void }
+  /** Every request's usage, as it is logged (the cost guard adds them up). */
+  onUsage?: (entry: LlmUsageEntry) => void
 }
 
 export interface Timeouts {
@@ -192,6 +194,11 @@ export class LlmService {
     this.usage = []
   }
 
+  private addUsage(entry: LlmUsageEntry): void {
+    this.usage.push(entry)
+    this.deps.onUsage?.({ ...entry })
+  }
+
   /**
    * Warm-up at session start: one tiny request per lane (once if both lanes are the same), so
    * TLS, DNS and the HTTP/2 connection are up before the first answer. Records each lane's
@@ -240,7 +247,7 @@ export class LlmService {
         const startedAt = Date.now()
         const base = { lane, provider: selection.provider, model: selection.model }
         const record = (status: LlmUsageEntry['status'], ttftMs?: number, error?: string) =>
-          this.usage.push({
+          this.addUsage({
             id: randomUUID(),
             provider: selection.provider,
             model: selection.model,
@@ -309,7 +316,7 @@ export class LlmService {
     const record = (status: LlmUsageEntry['status'], error?: string) => {
       const inputText =
         (req.systemPrefix ?? '') + req.system + req.messages.map((m) => m.content).join('\n')
-      this.usage.push({
+      this.addUsage({
         id,
         provider: selection.provider,
         model,
@@ -466,7 +473,7 @@ export class LlmService {
           estimateTokens(inputText) + (req.images?.length ?? 0) * IMAGE_TOKEN_ESTIMATE
         entry.outputTokens = estimateTokens(output)
       }
-      this.usage.push(entry)
+      this.addUsage(entry)
       if (this.current[lane] === outer) this.current[lane] = null
       req.onUsage?.({
         model,

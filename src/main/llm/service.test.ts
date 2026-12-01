@@ -68,6 +68,23 @@ describe('LlmService', () => {
     ])
   })
 
+  it('reports each request’s usage to onUsage (the cost guard)', async () => {
+    const { provider } = fakeProvider(async function* (req) {
+      yield 'ok'
+      req.onUsage?.({ inputTokens: 5, outputTokens: 2 })
+    })
+    const seen: { model: string; inputTokens: number; purpose: string }[] = []
+    const svc = service(provider, undefined, {
+      onUsage: (e: (typeof seen)[number]) => seen.push(e)
+    })
+    await collect(svc.assist(REQ))
+    await svc.complete({ ...REQ, maxTokens: 10 })
+    expect(seen).toMatchObject([
+      { model: 'claude-opus-5-5', inputTokens: 5, purpose: 'answer' },
+      { purpose: 'classify' }
+    ])
+  })
+
   it('estimates usage when the provider reports none', async () => {
     const { provider } = fakeProvider(async function* () {
       yield 'x'.repeat(40)

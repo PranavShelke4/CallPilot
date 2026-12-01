@@ -21,6 +21,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   ANSWER_HISTORY_LIMIT,
+  ASSIST_WINDOW_SECONDS,
   type AnswerEntry,
   type AnswerKind,
   type AnswerSource,
@@ -46,6 +47,7 @@ import type { AnswerUsage } from '../llm/service'
 import { LlmError, type ChatMsg, type PdfDocument } from '../llm/types'
 import {
   alreadySaidPoints,
+  assistQuestion,
   detectQuestion,
   formatTranscript,
   lastTurns,
@@ -97,8 +99,8 @@ export interface AssistDeps {
    * run (then the documents from settings() are used as they are).
    */
   retrieve?(query: string): Promise<DocSnippet[] | null>
-  /** The question detector's latest question, if recent enough to answer. */
-  detectedQuestion?(): string | null
+  /** The question detector's latest question, if recent enough to answer, and when it came. */
+  detectedQuestion?(): { question: string; detectedAt: number } | null
   /** Called when an answer starts or the last running one ends. */
   onBusyChange?(busy: boolean): void
   now?(): number
@@ -183,15 +185,29 @@ export class AssistController {
     } = {}
   ): string {
     const all = this.deps.transcript()
-    const segments = lastTurns(all)
     const typed = options.question?.trim()
+    const language = this.deps.settings().language
+    // Ctrl+Enter: the question in Them's latest turn. Without a clear one there, the answer
+    // works from the last ~60 s of conversation (and its latest question, if it has one).
+    const turnQuestion =
+      typed || assistQuestion(all, this.deps.detectedQuestion?.() ?? null, language)
+    const cutoff = (this.deps.now?.() ?? Date.now()) - ASSIST_WINDOW_SECONDS * 1000
+    const recent = turnQuestion
+      ? null
+      : recentSegments(all, cutoff + ASSIST_WINDOW_SECONDS * 1000, ASSIST_WINDOW_SECONDS * 1000)
+    const question =
+      turnQuestion ||
+      (recent
+        ? detectQuestion(
+            recent.filter((s) => s.end >= cutoff),
+            language
+          )
+        : null)
+    const segments = recent ?? lastTurns(all)
     const snapshot: Snapshot = {
       transcript: formatTranscript(segments),
       alreadySaid: alreadySaidPoints(all),
-      question:
-        typed ||
-        this.deps.detectedQuestion?.() ||
-        detectQuestion(segments, this.deps.settings().language),
+      question,
       attachments: options.attachments
     }
     const source: AnswerSource = typed ? (options.source ?? 'ask') : 'assist'

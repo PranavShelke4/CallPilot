@@ -28,23 +28,23 @@ settings of every section and highlights the matches. Every setting has a one-li
 saves as soon as you change it (a small "Saved" toast confirms), and nothing opens a dialog:
 destructive actions (Delete all data, Reset settings) confirm in place.
 
-| Section          | What's there                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Account          | Sign-in, plan, credits, or your own keys                                                                                  |
-| General          | Launch at startup, app language, version, screenshot region                                                               |
-| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                       |
-| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                  |
-| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                          |
-| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                   |
-| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, max length, coding mode, a sample answer |
-| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                           |
-| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                              |
-| Profiles & Voice | Voice profile (from 👍 / 👎), preferred and banned phrases, documents                                                     |
-| Playbooks        | Quick actions under the answer panel                                                                                      |
-| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                             |
-| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                 |
-| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                 |
-| About            | Version and build                                                                                                         |
+| Section          | What's there                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Account          | Sign-in, plan, credits, or your own keys                                                                                                |
+| General          | Launch at startup, app language, version, screenshot region                                                                             |
+| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                                     |
+| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                                |
+| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                                        |
+| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                                 |
+| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, cost warning, max length, coding mode, a sample answer |
+| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                                         |
+| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                                            |
+| Profiles & Voice | Voice profile (learned from 👍 / 👎, Shorter / Expand, Report edits), preferred and banned phrases, documents                           |
+| Playbooks        | Quick actions under the answer panel                                                                                                    |
+| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                                           |
+| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                               |
+| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                               |
+| About            | Version and build                                                                                                                       |
 
 If `npm install` finishes but `node_modules/electron/dist` is missing, Electron's binary
 download did not run. Fix it with:
@@ -496,7 +496,8 @@ through `openai` on their OpenAI-compatible endpoints). Keys are read in the mai
 - **Prompts** (`promptBuilder.ts`) are split for caching. The **static prefix** is built once per
   session and byte-identical on every request: role and answer rules, session type, company +
   role + round + interviewers, the resume summary (≤800 tokens), the JD analysis (≤400) or the
-  deal, story bank titles, the voice profile (preferred / banned phrases), custom instructions
+  deal, story bank titles, the voice profile (preferred / banned phrases, and the preferences
+  learned from feedback as of the session's start), custom instructions
   (they win over format, length and tone, not over the facts rules) and the language. The
   **dynamic part** is the last ~6 turns (Them / Me), "already said" (the user's own points from
   before those turns, so follow-ups build on them), the question with its detected type
@@ -816,9 +817,29 @@ until Them has been silent for ~800 ms, so a multi-sentence question is judged w
 
 **Auto Answer** (the "Auto" button in the overlay header, or Settings → Answers):
 
-- **On:** every detected question starts an answer right away (cancelling one still
-  streaming), at most one every 5 seconds. A question inside that window stays as a chip.
-- **Off:** detected questions show as a chip, "Answer this →".
+- **On:** every detected question goes through the speed pipeline (answer bank, fast-lane
+  draft or answer, Deeper on the quality lane for coding questions or Expert depth): from the
+  turn events, or from the question detector when only it found the question (its LLM check,
+  or a provider without turn detection). At most one automatic answer every 3 s (one per
+  turn: a promoted draft doesn't count twice); a question inside that window stays as a chip.
+- **Off:** detected questions show as a chip on Row 2, "Answer this →". **Ctrl+Enter**
+  answers the question in Them's latest turn (the detector's, if it judged that turn; else the
+  heuristics on the whole turn). With no clear question there, it answers from the last 60 s
+  of conversation (and the latest question in it, if there is one).
+
+**Voice profile** (`src/main/assist/feedback.ts`, `voiceProfile.ts`, stored in
+`voice-profile.json`): 👍 / 👎, Shorter / Expand clicks and answers rewritten in the Report
+(Edit on each answer) are feedback signals. Every 10 signals the fast lane (JSON mode)
+summarises them, with the earlier preferences, into **length** (shorter / as-is / longer),
+**tone** and **phrases to use / avoid**. A session reads the preferences when it starts and
+puts them in the prompt's static prefix, so they apply from the next session and the prefix
+stays cacheable within one. Settings → Profiles & Voice shows them.
+
+**Cost guard** (`src/main/llm/costGuard.ts`, prices in `src/shared/pricing.ts`): every LLM
+request's tokens are priced as they finish (input, cached input, output; Anthropic prices
+from the Claude API docs, other models at the Opus 5.5 rate and marked "about"). When a
+session passes Settings → AI & Answers → Cost warning (default $2, 0 = off) the overlay shows
+one warning toast. Answers keep working.
 
 ## Global shortcuts
 

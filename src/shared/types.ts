@@ -103,6 +103,8 @@ export interface AppSettings {
   /** Voice profile: phrases answers should use, and phrases they must avoid. */
   preferredPhrases: string[]
   bannedPhrases: string[]
+  /** Cost guard: warn when a session's LLM cost passes this many USD; 0 = off. */
+  costWarnUsd: number
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -151,5 +153,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fastLaneSuggestionShown: false,
   warmUpOnStart: true,
   preferredPhrases: [],
-  bannedPhrases: []
+  bannedPhrases: [],
+  costWarnUsd: 2
 }

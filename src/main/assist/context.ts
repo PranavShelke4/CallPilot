@@ -3,7 +3,7 @@
  * being asked (if one can be spotted). Pure functions, so they're easy to test.
  */
 import type { TranscriptSegment } from '@shared/transcript'
-import { classifyUtterance } from './questionDetector'
+import { classifyStage1, classifyUtterance } from './classifier'
 
 const LABEL = { them: 'Them', me: 'Me' } as const
 
@@ -67,6 +67,34 @@ export function detectQuestion(
     if (result.verdict === 'question') return result.text
   }
   return null
+}
+
+/** Them's latest turn: their last run of segments (Me may have started answering since). */
+export function latestThemTurn(segments: readonly TranscriptSegment[]): TranscriptSegment[] {
+  const spoken = segments.filter((s) => s.text.trim())
+  let end = spoken.length - 1
+  while (end >= 0 && spoken[end]!.speaker !== 'them') end--
+  if (end < 0) return []
+  let start = end
+  while (start > 0 && spoken[start - 1]!.speaker === 'them') start--
+  return spoken.slice(start, end + 1)
+}
+
+/**
+ * Ctrl+Enter's question: the one in Them's latest turn. The question detector's, when it
+ * judged that turn (it may have used the LLM check); else stage 1 on the whole turn. Null when
+ * the turn has no clear question: the answer then works from the last ~60 s of conversation.
+ */
+export function assistQuestion(
+  segments: readonly TranscriptSegment[],
+  detected: { question: string; detectedAt: number } | null,
+  language = 'en'
+): string | null {
+  const turn = latestThemTurn(segments)
+  if (!turn.length) return null
+  if (detected && detected.detectedAt >= turn[0]!.start) return detected.question
+  const result = classifyStage1(turn.map((s) => s.text.trim()).join(' '), { language })
+  return result.isQuestion && result.type !== 'smalltalk' ? result.cleanedQuestion : null
 }
 
 /** Turns in an answer's context (SPEC: "last ~6 turns"). */

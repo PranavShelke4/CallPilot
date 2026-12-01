@@ -224,6 +224,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     warmUpOnStart: z.boolean().optional(),
     preferredPhrases: z.array(z.string().max(200)).max(50).optional(),
     bannedPhrases: z.array(z.string().max(200)).max(50).optional(),
+    costWarnUsd: z.number().min(0).max(1000).optional(),
     teleprompterWpm: z
       .number()
       .int()
@@ -334,6 +335,10 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'cloud:extend': z.undefined(),
   'history:list': z.strictObject({ query: z.string().max(200) }),
   'history:detail': z.strictObject({ id: z.uuid() }),
+  'history:editAnswer': z.strictObject({
+    id: z.string().min(1).max(100),
+    answer: z.string().trim().min(1).max(20_000)
+  }),
   'history:delete': z.strictObject({ id: z.uuid() }),
   'history:markdown': z.strictObject({ id: z.uuid() }),
   'history:exportMarkdown': z.strictObject({ id: z.uuid() }),

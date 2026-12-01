@@ -27,6 +27,7 @@ import { GeminiProvider } from './providers/gemini'
 import { OpenAiProvider } from './providers/openai'
 import { OpenAiCompatibleProvider } from './providers/openaiCompatible'
 import { LlmService, type AssistRequest, type CompleteRequest } from './service'
+import { CostGuard } from './costGuard'
 import { timeline } from '../speed/timeline'
 import type { WarmTtft } from '@shared/latency'
 import { LlmError, type LlmProvider } from './types'
@@ -88,8 +89,25 @@ function providerFor(id: LlmProviderId): LlmProvider | null {
  *   fast lane     fastLlmProvider / fastLlmModel ('' = the quality provider / its fast model):
  *                 quick checks and the answer failover
  */
+let costWarning: (text: string) => void = () => {}
+
+/** Where the cost guard's warning goes (the overlay, set by Assist). */
+export function setCostWarningListener(listener: (text: string) => void): void {
+  costWarning = listener
+}
+
+/** Warns once per session when its LLM cost passes Settings → cost warning. */
+const costGuard = new CostGuard({
+  threshold: () => getSettings().costWarnUsd,
+  warn: (text) => {
+    log.warn(text)
+    costWarning(text)
+  }
+})
+
 const service = new LlmService({
   providerFor,
+  onUsage: (entry) => costGuard.add(entry),
   // t_llm_start / t_first_token for every request (answers use the answer id).
   mark: (event, id) => {
     mark(event, currentSession().id, id)
@@ -136,6 +154,12 @@ export function getLlmUsage() {
 export function resetLlmSession(): void {
   service.cancel()
   service.resetUsage()
+  costGuard.reset()
+}
+
+/** This session's LLM cost so far (an estimate from the usage log). */
+export function getSessionCost(): { usd: number; estimated: boolean } {
+  return costGuard.total()
 }
 
 /** Model ids the provider's API offers to the saved key. */

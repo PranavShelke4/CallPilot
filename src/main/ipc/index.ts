@@ -22,6 +22,7 @@ import {
   runAssist,
   runQuickAction,
   rateAnswer,
+  noteAnswerEdit,
   runScreenshot,
   stopAnswer
 } from '../assist'
@@ -89,7 +90,7 @@ import {
 } from '../sessions/home'
 import { cloud } from '../cloud'
 import { saveMarkdownFile, savePdfFile } from '../sessions/export'
-import { deleteSession, getSessionDetail, listSessions } from '../sessions/history'
+import { deleteSession, editAnswer, getSessionDetail, listSessions } from '../sessions/history'
 import { sessionMarkdown } from '../sessions/notes'
 import { getDb, getDbStatus } from '../db/mongo'
 import { parseDocument, pastedDocument } from '../documents/parse'
@@ -338,6 +339,11 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.HistoryList, ({ query }) => listSessions(query))
 
   registerHandler(ch.HistoryDetail, ({ id }) => getSessionDetail(id))
+
+  registerHandler(ch.HistoryEditAnswer, async ({ id, answer }) => {
+    const { question, before } = await editAnswer(id, answer)
+    noteAnswerEdit({ id, question, before, after: answer })
+  })
 
   registerHandler(ch.HistoryDelete, ({ id }) => deleteSession(id))
 

@@ -14,6 +14,7 @@
  *
  * Keep this file free of runtime dependencies. It is bundled into the sandboxed preload.
  */
+import type { VoicePreferences } from './voice'
 import type {
   AudioControl,
   AudioSource,
@@ -52,6 +53,16 @@ import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from 
 import type { AppInfo, AppSettings, AppSettingsPatch, OverlayStatus } from './types'
 
 /** Every channel name in the app. */
+
+/** Settings > Profiles & Voice. */
+export interface VoiceProfileView {
+  liked: number
+  disliked: number
+  recent: { question: string; rating: 1 | -1; at: string }[]
+  learned: VoicePreferences | null
+  /** Feedback signals until the next summary. */
+  untilNext: number
+}
 export const IpcChannels = {
   invoke: {
     StreamOpen: 'stream:open',
@@ -106,6 +117,7 @@ export const IpcChannels = {
     CloudExtend: 'cloud:extend',
     HistoryList: 'history:list',
     HistoryDetail: 'history:detail',
+    HistoryEditAnswer: 'history:editAnswer',
     HistoryDelete: 'history:delete',
     HistoryMarkdown: 'history:markdown',
     HistoryExportMarkdown: 'history:exportMarkdown',
@@ -299,6 +311,8 @@ export interface IpcInvokeMap {
   /** Past sessions, newest first; `query` searches titles, companies, notes and transcripts. */
   'history:list': { request: { query: string }; response: SessionSummary[] }
   'history:detail': { request: { id: string }; response: SessionDetail }
+  /** Rewrites a saved answer in the Report (the edit also teaches the voice profile). */
+  'history:editAnswer': { request: { id: string; answer: string }; response: void }
   /** Deletes a session with its transcript, answers, documents, chunks and screenshots. */
   'history:delete': { request: { id: string }; response: void }
   /** A session as Markdown (copy to clipboard). */
@@ -360,15 +374,8 @@ export interface IpcInvokeMap {
   'diagnostics:latency': { request: void; response: LatencyDiagnostics }
   /** Measures every configured LLM provider's warm time to first token, then as above. */
   'diagnostics:measureProviders': { request: void; response: LatencyDiagnostics }
-  /** Settings > Profiles & Voice: 👍 / 👎 counts and the latest ratings. */
-  'voice:profile': {
-    request: void
-    response: {
-      liked: number
-      disliked: number
-      recent: { question: string; rating: 1 | -1; at: string }[]
-    }
-  }
+  /** Settings > Profiles & Voice: 👍 / 👎 counts, the latest ratings, learned preferences. */
+  'voice:profile': { request: void; response: VoiceProfileView }
   /** Settings > Audio: records a source for a few seconds and returns a WAV file. */
   'audio:testRecord': { request: { source: AudioSource; seconds: number }; response: Uint8Array }
   /** Settings > Privacy: deletes all saved data (sessions, resumes, screenshots...). */

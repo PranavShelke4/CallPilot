@@ -7,7 +7,9 @@
  */
 import { broadcast } from '../ipc/streams'
 import { answerTimings, mark, markToEpoch } from '../latency'
-import { saveRating } from './feedback'
+import { readVoiceProfile, saveAdjustment, saveEdit, savePreferences, saveRating } from './feedback'
+import { SUMMARY_SCHEMA, VoiceLearner } from './voiceProfile'
+import type { VoicePreferences } from '@shared/voice'
 import { isMockAnswers } from '../dev/mockAnswers'
 import { turnSilenceMs } from '@shared/transcript'
 import { ASSIST_WINDOW_SECONDS, type AssistEvent, type DetectedQuestion } from '@shared/assist'
@@ -18,7 +20,8 @@ import {
   completeLlm,
   getWarmTtft,
   LlmError,
-  measureProviderTtft
+  measureProviderTtft,
+  setCostWarningListener
 } from '../llm'
 import { createLogger } from '../logger'
 import { getSettings, updateSettings } from '../settings'
@@ -38,7 +41,7 @@ import {
   shouldSuggestFastLane,
   SLOW_WINDOW
 } from '../speed/diagnostics'
-import { AUTO_ANSWER_INTERVAL_MS, autoAnswerDecision, RateLimiter } from './autoAnswer'
+import { AUTO_ANSWER_INTERVAL_MS, RateLimiter } from './autoAnswer'
 import { clearPendingAttachments, queueAttachment, takePendingAttachments } from '../attachments'
 import { ACTION_TEMPLATES, customActionTemplate, screenshotTemplate } from '../llm/promptBuilder'
 import { captureScreenshot } from '../screenshot'
@@ -104,11 +107,9 @@ const detector = new QuestionDetector({
     lastDetected = question
     log.info(`Question detected (${question.source})`)
     sendToOverlay(IpcChannels.events.AssistQuestionDetected, question)
-    // Auto Answer: answer right away (this cancels any answer still streaming). Within 5 s
-    // of the last auto answer it's skipped, and the question stays as an "Answer this" chip.
-    const decision = autoAnswerDecision(getSettings().autoAnswer, autoLimiter)
-    if (decision === 'answer') runAssist(question.question, 'auto')
-    else if (decision === 'rate-limited') log.info('Auto Answer skipped: rate limit (one per 5 s)')
+    // Auto Answer on: the speed pipeline answers it (bank, fast lane, Deeper). Off, or within
+    // 3 s of the last auto answer, the question stays as an "Answer this" chip.
+    void pipeline.answerDetected(question.question, question.type)
   },
   stage2,
   log
@@ -246,13 +247,48 @@ function mockKind(id: string): void {
   }
 }
 
+/**
+ * Voice profile learning: every 10 feedback signals the fast lane summarises them into
+ * preferences. A session reads them when it starts (the prompt prefix stays the same within it).
+ */
+const voiceLearner = new VoiceLearner({
+  read: () => readVoiceProfile(),
+  save: (preferences, summarizedAt) => void savePreferences(preferences, summarizedAt),
+  complete: (request) =>
+    completeLlm({
+      ...request,
+      json: { name: 'voice_profile', schema: SUMMARY_SCHEMA },
+      timeoutMs: 20_000
+    }),
+  log
+})
+let sessionVoice: VoicePreferences | null = readVoiceProfile().preferences
+
 /** 👍 / 👎 an answer: saved for the voice profile and shown on the answer. */
 export function rateAnswer(id: string, rating: 1 | -1 | null): void {
   const entry = controller.history().find((e) => e.id === id)
   if (!entry) throw new Error('That answer is no longer in the history')
   saveRating({ id, question: entry.question ?? entry.action ?? '', answer: entry.text }, rating)
   controller.setMeta(id, { rating: rating ?? undefined })
+  if (rating !== null) void voiceLearner.maybeSummarize()
 }
+
+/** An answer rewritten in the Report: what the user would rather say (voice profile). */
+export function noteAnswerEdit(entry: {
+  id: string
+  question: string
+  before: string
+  after: string
+}): void {
+  if (entry.before.trim() === entry.after.trim()) return
+  saveEdit(entry)
+  void voiceLearner.maybeSummarize()
+}
+
+// The cost guard's warning (src/main/llm/costGuard.ts) shows on the overlay.
+setCostWarningListener((text) =>
+  sendToOverlay(IpcChannels.events.OverlayToast, { text, tone: 'warning' })
+)
 
 /** Saves a finished answer to the session history (best effort). */
 function saveAnswer(id: string): void {
@@ -273,10 +309,10 @@ function saveAnswer(id: string): void {
 }
 
 /** The latest detected question, if it was asked within the Assist window. */
-function recentDetectedQuestion(): string | null {
+function recentDetectedQuestion(): { question: string; detectedAt: number } | null {
   if (!lastDetected) return null
   return Date.now() - lastDetected.detectedAt <= ASSIST_WINDOW_SECONDS * 1000
-    ? lastDetected.question
+    ? { question: lastDetected.question, detectedAt: lastDetected.detectedAt }
     : null
 }
 
@@ -315,7 +351,7 @@ const controller = new AssistController({
       // The session's resume (wizard) wins over the general profile.
       profile: session.resumeText || profileText(),
       instructions: session.instructions,
-      voice: { preferred: s.preferredPhrases, banned: s.bannedPhrases },
+      voice: { preferred: s.preferredPhrases, banned: s.bannedPhrases, learned: sessionVoice },
       // The prep pack's story bank (titles) when it exists.
       stories: [],
       // Used when document search can't run (no embedding key): documents whole, capped.
@@ -391,6 +427,14 @@ export function regenerateAnswer(
   id: string,
   adjust?: 'shorter' | 'longer' | 'deeper' | 'expand'
 ): string | null {
+  // Shorter / Expand say the answer was too long or too short (voice profile).
+  if (adjust === 'shorter' || adjust === 'expand') {
+    const entry = controller.history().find((e) => e.id === id)
+    if (entry) {
+      saveAdjustment({ id, question: entry.question ?? entry.action ?? '' }, adjust)
+      void voiceLearner.maybeSummarize()
+    }
+  }
   return controller.regenerate(id, adjust)
 }
 
@@ -404,6 +448,8 @@ export function getAnswerHistory() {
 
 export function resetAnswers(): void {
   lastDetected = null
+  // A new session: the latest learned preferences go in its prompt prefix.
+  sessionVoice = readVoiceProfile().preferences
   clearPendingAttachments()
   autoLimiter.reset()
   pipeline.reset()
@@ -430,6 +476,8 @@ const pipeline = new AnswerPipeline({
     }
   },
   bank: EMPTY_BANK,
+  // Auto Answer's rate limit (one per 3 s), shared by turns and detected questions.
+  allowAuto: () => autoLimiter.tryAcquire(),
   classify: instantClassifier(() => {
     const s = getSettings()
     return { language: s.transcriptionLanguage, ignoreSmallTalk: s.ignoreSmallTalk }

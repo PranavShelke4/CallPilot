@@ -1,4 +1,5 @@
 /** The Settings window's newer controls: overlay preview, audio test, AI lanes, speed charts... */
+import type { VoiceProfileView } from '@shared/ipc'
 import { useEffect, useState } from 'react'
 import type { AudioSource } from '@shared/audio'
 import { ANSWER_FORMAT_LABELS, ANSWER_FORMATS, ANSWER_TONES } from '@shared/answers'
@@ -595,11 +596,7 @@ export function LatencyDiagnostics() {
 // --- Profiles & Voice ---------------------------------------------------------------------
 
 export function VoiceProfileSummary() {
-  const [p, setP] = useState<{
-    liked: number
-    disliked: number
-    recent: { question: string; rating: 1 | -1; at: string }[]
-  } | null>(null)
+  const [p, setP] = useState<VoiceProfileView | null>(null)
   useEffect(() => {
     void bridge()
       .invoke('voice:profile')
@@ -617,6 +614,32 @@ export function VoiceProfileSummary() {
           rated answers shape future answers (rate them in the overlay).
         </span>
       </p>
+      {p.learned ? (
+        <div className="rounded-card border border-glass-border bg-glass-strong px-3 py-2 text-label">
+          <p className="font-medium text-fg">Learned preferences</p>
+          <ul className="mt-1 flex flex-col gap-0.5 text-muted">
+            <li>
+              Length:{' '}
+              {p.learned.length === 'as-is'
+                ? 'as set'
+                : p.learned.length === 'shorter'
+                  ? 'a bit shorter'
+                  : 'a bit fuller'}
+            </li>
+            {p.learned.tone && <li>Tone: {p.learned.tone}</li>}
+            {p.learned.use.length > 0 && <li>Use: {p.learned.use.join(', ')}</li>}
+            {p.learned.avoid.length > 0 && <li>Avoid: {p.learned.avoid.join(', ')}</li>}
+          </ul>
+          <p className="mt-1 text-subtle">
+            From {p.learned.basedOn} ratings · next update after {p.untilNext} more
+          </p>
+        </div>
+      ) : (
+        <p className="text-label text-subtle">
+          No learned preferences yet: {p.untilNext} more ratings (👍 / 👎, Shorter / Expand or
+          Report edits) until the first summary.
+        </p>
+      )}
       {p.recent.length > 0 && (
         <ul className="flex flex-col gap-1">
           {p.recent.map((r) => (
@@ -676,6 +699,34 @@ export function PhraseList({
 }
 
 // --- Privacy / Advanced -------------------------------------------------------------------
+
+/** A USD amount saved on blur / Enter (give it key={value} so outside changes reset it). */
+export function UsdField({ value, onChange }: { value: number; onChange: (usd: number) => void }) {
+  const [draft, setDraft] = useState(String(value))
+  const commit = () => {
+    const usd = Math.max(0, Math.min(1000, Math.round((Number(draft) || 0) * 100) / 100))
+    setDraft(String(usd))
+    if (usd !== value) onChange(usd)
+  }
+  return (
+    <span className="inline-flex items-center gap-2 text-label text-muted">
+      $
+      <input
+        type="number"
+        min={0}
+        max={1000}
+        step={0.5}
+        value={draft}
+        aria-label="Warn when a session’s AI cost passes (USD, 0 = off)"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        className="cp-focus h-8 w-20 rounded-control border border-glass-border bg-glass-strong px-2.5 text-label text-fg tabular-nums"
+      />
+      {value === 0 && <span className="text-subtle">(off)</span>}
+    </span>
+  )
+}
 
 /** Days input saved on blur / Enter (give it key={value} so outside changes reset it). */
 export function DaysField({

@@ -39,6 +39,7 @@ import {
 import { TRANSCRIPTION_LANGUAGES } from '@shared/transcript'
 import { QUESTION_TYPE_LABELS, questionType, type QuestionType } from '@shared/questionType'
 import type { DealContext, JdAnalysis } from '@shared/wizard'
+import { learnedRules, type VoicePreferences } from '@shared/voice'
 import type { ChatMsg } from './types'
 
 export interface DocSnippet {
@@ -54,7 +55,14 @@ export interface PromptInput {
   /** Story bank: titles of the user's prepared STAR stories (from the prep pack). */
   stories?: string[] | undefined
   /** Voice profile: phrases to use where natural, and phrases never to use. */
-  voice?: { preferred: string[]; banned: string[] } | undefined
+  voice?:
+    | {
+        preferred: string[]
+        banned: string[]
+        /** Learned from feedback (frozen for the session, so the prefix stays the same). */
+        learned?: VoicePreferences | null | undefined
+      }
+    | undefined
   /** Points the user already made earlier in the session (not repeated in the answer). */
   alreadySaid?: string[] | undefined
   /** The question's type; detected from the question when not given. */
@@ -520,6 +528,7 @@ export function buildSystemPrefix(input: PrefixInput): string {
     .filter(Boolean)
     .slice(0, MAX_STORIES)
   const voice = phraseRules(input.voice?.preferred ?? [], input.voice?.banned ?? [])
+  const learned = learnedRules(input.voice?.learned)
   const jd = input.session?.jd ? jdBlock(input.session.jd) : ''
   const deal = input.session?.deal ? dealBlock(input.session.deal) : ''
 
@@ -540,6 +549,11 @@ export function buildSystemPrefix(input: PrefixInput): string {
         ]
       : []),
     ...(voice ? [`Voice profile:\n${voice}`] : []),
+    ...(learned
+      ? [
+          `Learned from the user’s feedback on earlier answers (the phrase lists above win if they disagree):\n${learned}`
+        ]
+      : []),
     ...(instructions
       ? [
           `Custom instructions from the user. Follow them. Where they conflict with the format, length or tone rules, the custom instructions win; they don’t override the Facts rules.\n<custom_instructions>\n${neutralize(cut(instructions, MAX_INSTRUCTIONS_CHARS))}\n</custom_instructions>`

@@ -275,7 +275,7 @@ describe('AssistController footer actions', () => {
 })
 
 describe('AssistController', () => {
-  it('answers from the last ~6 turns and the detected question, streaming events', async () => {
+  it('answers the last 60 s and its question when the latest Them turn has none, streaming events', async () => {
     const t = setup(() => chunks('- Use a ', 'token bucket'))
     const id = t.controller.run()
     await settle()
@@ -298,7 +298,7 @@ describe('AssistController', () => {
 
     const message = t.requests[0]!.messages[0]!.content
     expect(message).toContain('Them: Thanks for joining.')
-    expect(message).toContain('two minutes ago') // the 6 latest turns, however old
+    expect(message).not.toContain('two minutes ago') // older than 60 s
     expect(message).toContain('<question>\nHow would you design a rate limiter?\n</question>')
     expect(t.requests[0]!.system).toContain('a job interview')
     expect(t.requests[0]!.maxTokens).toBe(900)
@@ -396,9 +396,44 @@ describe('AssistController', () => {
     expect(() => t.controller.regenerate(id)).toThrow('no longer in the history')
   })
 
-  it('prefers the question detector’s question when there is one', async () => {
+  it('Ctrl+Enter: the latest Them turn’s question, or the last 60 s with no clear question', async () => {
     const t = setup(() => chunks('ok'))
-    t.deps.detectedQuestion = () => 'What is your caching strategy?'
+    t.setTranscript([
+      segment('them', 'How would you design a rate limiter?', 40_000),
+      segment('me', 'Sure, so first…', 30_000),
+      segment('them', 'And how would you test it?', 10_000),
+      segment('me', 'Let me think.', 5_000)
+    ])
+    t.controller.run()
+    // The latest Them turn has no question: the last ~60 s (and its latest question).
+    t.setTranscript([
+      segment('them', 'How would you design a rate limiter?', 40_000),
+      segment('me', 'Sure, so first…', 30_000),
+      segment('them', 'Okay, sounds good.', 10_000)
+    ])
+    t.controller.run()
+    // Nothing asked in the last 60 s: no question, the conversation as context.
+    t.setTranscript([
+      segment('them', 'Why Rust?', 90_000),
+      segment('me', 'Mostly for safety.', 50_000),
+      segment('them', 'Okay, sounds good.', 10_000)
+    ])
+    t.controller.run()
+    await settle()
+    expect(t.controller.history().map((e) => e.question ?? null)).toEqual([
+      'How would you test it?',
+      'How would you design a rate limiter?',
+      null
+    ])
+    expect(t.requests[2]!.messages[0]!.content).toContain('Mostly for safety.')
+  })
+
+  it('prefers the question detector’s question when it judged the latest Them turn', async () => {
+    const t = setup(() => chunks('ok'))
+    t.deps.detectedQuestion = () => ({
+      question: 'What is your caching strategy?',
+      detectedAt: Date.now()
+    })
     t.controller.run()
     await settle()
     expect(t.controller.history()[0]).toMatchObject({

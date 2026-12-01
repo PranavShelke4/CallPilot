@@ -75,6 +75,7 @@ function setup(
   options: {
     settings?: Partial<PipelineSettings>
     bank?: Record<string, BankHit>
+    allowAuto?: () => boolean
   } = {}
 ) {
   const rec = recorder()
@@ -102,6 +103,7 @@ function setup(
     isCoding: (q) => /\b(implement|write a function|design (a|an))\b/i.test(q),
     settings: () => settings,
     timing: (id, values) => (timings[id] ??= []).push(values),
+    ...(options.allowAuto ? { allowAuto: options.allowAuto } : {}),
     now: () => (clock += 5)
   })
   /** Replays events in order, waiting for the pipeline after each. */
@@ -350,5 +352,45 @@ describe('normalizedEditDistance', () => {
     expect(
       normalizedEditDistance('How would you scale it', 'How would you scale it for millions?')
     ).toBeGreaterThan(0.15)
+  })
+})
+
+describe('Auto Answer rate limit and detected questions', () => {
+  it('one slot per turn: a promoted draft does not ask again', async () => {
+    let calls = 0
+    const t = setup({ allowAuto: () => ++calls === 1 })
+    await t.play(
+      eager(0, 'How would you scale the payments service'),
+      end(0, 'How would you scale the payments service?')
+    )
+    expect(t.log).toEqual(['start a1 fast draft', 'promote a1'])
+    expect(calls).toBe(1)
+  })
+
+  it('rate-limited: no draft, and the question stays as a chip', async () => {
+    const t = setup({ allowAuto: () => false })
+    await t.play(eager(0, 'How would you shard it'), end(0, 'How would you shard it?'))
+    expect(t.log).toEqual(['chip'])
+    expect(t.chips).toEqual(['How would you shard it?'])
+  })
+
+  it('answers a question only the detector found, through the same pipeline', async () => {
+    const t = setup()
+    expect(await t.pipeline.answerDetected('How did you approach the rewrite?', 'technical')).toBe(
+      true
+    )
+    expect(t.log).toEqual(['start a1 fast answer'])
+    // Coding questions also get a Deeper answer on the quality lane.
+    await t.pipeline.answerDetected('Implement an LRU cache.', 'coding')
+    expect(t.log.slice(-2)).toEqual(['start a2 fast answer', 'start a3 quality deep under a2'])
+    expect(t.pipeline.handledQuestion('How did you approach the rewrite?')).toBe(true)
+  })
+
+  it('does not answer a detected question with Auto Answer off or when rate-limited', async () => {
+    const off = setup({ settings: { autoAnswer: false } })
+    expect(await off.pipeline.answerDetected('Why Go?')).toBe(false)
+    const limited = setup({ allowAuto: () => false })
+    expect(await limited.pipeline.answerDetected('Why Go?')).toBe(false)
+    expect([...off.log, ...limited.log]).toEqual([])
   })
 })
