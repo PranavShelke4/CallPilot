@@ -493,7 +493,9 @@ const pipeline = new AnswerPipeline({
     const s = getSettings()
     return { language: s.transcriptionLanguage, ignoreSmallTalk: s.ignoreSmallTalk }
   }),
-  isCoding: (question) => detectCodingKind(question) !== null,
+  // The classifier's type, else keywords: coding questions start both lanes (approach + code).
+  isCoding: (question, type) =>
+    type ? type === 'coding' || type === 'system_design' : detectCodingKind(question) !== null,
   // The turn's timings (the final end of turn corrects the eager ones), then the ⚡ badge.
   timing: (id, values) => {
     timeline.patch(id, values, { correct: true })

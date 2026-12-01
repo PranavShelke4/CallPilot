@@ -95,7 +95,14 @@ export interface PromptInput {
   /** Screenshots and files sent with this request (images/PDFs go to the model separately). */
   attachments?: PromptAttachment[] | undefined
   /** Coding mode: answer with the coding / system design structure. */
-  coding?: { kind: CodingKind; language: CodingLanguage } | undefined
+  coding?:
+    | {
+        kind: CodingKind
+        language: CodingLanguage
+        /** approach: the fast lane's part (both lanes start; the quality lane writes the code). */
+        part?: 'approach' | undefined
+      }
+    | undefined
   /** From the New session form: who the conversation is with, and the role / context. */
   session?:
     | {
@@ -297,6 +304,9 @@ const LENGTH_RULE: Record<AnswerLength, string> = {
 
 const LENGTH_MAX_TOKENS: Record<AnswerLength, number> = { short: 500, medium: 900, long: 1500 }
 export const ACTION_MIN_TOKENS = 700
+/** The fast lane's approach for a coding / system design question. */
+export const APPROACH_MAX_TOKENS = 450
+
 const CODING_MAX_TOKENS: Record<CodingKind, number> = {
   coding: 2000,
   'system-design': 2500,
@@ -369,29 +379,57 @@ function codingStructure(language: CodingLanguage): string[] {
   const fence = CODING_LANGUAGE_FENCE[language]
   return [
     '1. **Problem:** the problem restated in one line.',
-    '2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).',
+    '2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).',
     `3. **Code:** one clean, idiomatic, runnable solution in ${name}, in a fenced \`\`\`${fence} block. Meaningful names; comments only where they help.`,
     '4. **Complexity:** time and space, one line each, with a few words on why.',
-    '5. **Edge cases:** two edge cases, one line each, and how the code handles them.',
-    '6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.',
+    '5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.',
+    '6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.',
     `- If the question names another programming language, use that one instead of ${name}.`
   ]
 }
 
 function systemDesignStructure(language: CodingLanguage): string[] {
   return [
-    '1. **Problem:** what is being designed, in one line.',
-    '2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.',
-    '3. **Design:** 3–6 bullets: the main components and how a request flows through them.',
-    '4. **Diagram:** a Mermaid flowchart in a fenced ```mermaid block: `flowchart LR`, the components as nodes with short quoted labels (e.g. `api["API gateway"]`) and arrows for the data flow. No styling, classes or click directives.',
-    '5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.',
-    '6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.',
+    '1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.',
+    '2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.',
+    '3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).',
+    '4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.',
+    '5. **Diagram:** a Mermaid flowchart in a fenced ```mermaid block: `flowchart LR`, the components as nodes with short quoted labels (e.g. `api["API gateway"]`) and arrows for the data flow. No styling, classes or click directives.',
     `- Write code only if asked (for example an API or a schema), in ${CODING_LANGUAGE_LABELS[language]}.`
   ]
 }
 
+/** A bug on screen (a debugging screenshot): what's wrong, the fix as a diff, and why. */
+const DEBUGGING_STRUCTURE = [
+  '1. **Bug:** what is wrong, in one or two lines (point at the line or call).',
+  '2. **Fix:** the change as a fenced ```diff block: the lines to remove prefixed with `-`, the lines to add with `+`, a few unchanged lines around them for context.',
+  '3. **Why:** one or two lines on why it failed and why the fix works.'
+]
+
+/**
+ * The fast lane's part of a coding / system design question (both lanes start): the approach
+ * at once, while the quality lane streams the full answer with the code (or the full design).
+ */
+function approachSection(kind: 'coding' | 'system-design'): string {
+  return kind === 'coding'
+    ? [
+        'This is a coding question. Give only the approach, fast (the full solution with code comes separately), in this order with these bold labels:',
+        '1. **Problem:** the problem restated in one line.',
+        '2. **Approach:** 2–3 short bullets: the idea and why it works.',
+        '3. **Complexity:** time and space, one line.',
+        'No code.'
+      ].join('\n')
+    : [
+        'This is a system design question. Give only the outline, fast (the full design with the data model and a diagram comes separately), in this order with these bold labels:',
+        '1. **Requirements:** 3 bullets (functional and non-functional).',
+        '2. **High-level components:** 3–5 bullets.',
+        'No diagram or code.'
+      ].join('\n')
+}
+
 /** The coding prompt (Coding mode): replaces the spoken-answer shape for this question. */
 function codingSection(coding: NonNullable<PromptInput['coding']>): string {
+  if (coding.part === 'approach' && coding.kind !== 'auto') return approachSection(coding.kind)
   if (coding.kind === 'coding') {
     return [
       'This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):',
@@ -410,6 +448,8 @@ function codingSection(coding: NonNullable<PromptInput['coding']>): string {
     ...codingStructure(coding.language).map((l) => `  ${l}`),
     '- A system design question: answer in this order with these bold labels:',
     ...systemDesignStructure(coding.language).map((l) => `  ${l}`),
+    '- A bug, error or failing test (debugging): answer in this order with these bold labels:',
+    ...DEBUGGING_STRUCTURE.map((l) => `  ${l}`),
     '- Anything else: the usual answer, first line first.'
   ].join('\n')
 }
@@ -744,7 +784,9 @@ export function buildPrompt(input: PromptInput): BuiltPrompt {
     messages: buildMessages(input),
     // Code, diagrams, lists and fact checks need room even with the Short setting.
     maxTokens: input.coding
-      ? CODING_MAX_TOKENS[input.coding.kind]
+      ? input.coding.part === 'approach'
+        ? APPROACH_MAX_TOKENS
+        : CODING_MAX_TOKENS[input.coding.kind]
       : input.action || input.chat
         ? Math.max(LENGTH_MAX_TOKENS[length], ACTION_MIN_TOKENS)
         : LENGTH_MAX_TOKENS[length]

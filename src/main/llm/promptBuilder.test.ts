@@ -3,6 +3,7 @@ import { ANSWER_FORMATS, MAX_INSTRUCTIONS_CHARS, SESSION_MODES } from '@shared/a
 import { QUESTION_TYPES, questionType, type QuestionType } from '@shared/questionType'
 import {
   ACTION_MIN_TOKENS,
+  APPROACH_MAX_TOKENS,
   ACTION_TEMPLATES,
   CHAT_RULES,
   buildMessages,
@@ -487,6 +488,23 @@ describe('Coding mode', () => {
   it.each(['coding', 'system-design', 'auto'] as const)('%s snapshot', (kind) => {
     expect(buildPrompt(coding(kind))).toMatchSnapshot()
   })
+
+  it.each(['coding', 'system-design'] as const)(
+    '%s: the fast lane’s approach part is short and has no code',
+    (kind) => {
+      const input = {
+        ...coding(kind),
+        coding: { kind, language: 'java' as const, part: 'approach' as const }
+      }
+      const prompt = buildPrompt(input)
+      expect(prompt.maxTokens).toBe(APPROACH_MAX_TOKENS)
+      expect(prompt.system).toContain(kind === 'coding' ? 'No code.' : 'No diagram or code.')
+      expect(prompt.system).not.toContain('```java')
+      expect(prompt.system).not.toContain('```mermaid')
+      // The prefix is the same as the quality lane's (one cache for both).
+      expect(prompt.systemPrefix).toBe(buildPrompt(coding(kind)).systemPrefix)
+    }
+  )
 
   it('coding: the six parts in order, in the preferred language', () => {
     const system = buildSystemPrompt(coding('coding'))

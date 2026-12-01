@@ -29,20 +29,23 @@ Write what I should say to answer it.",
   "system": "Look at what’s on screen first.
 - A coding problem: answer in this order with these bold labels:
   1. **Problem:** the problem restated in one line.
-  2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+  2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
   3. **Code:** one clean, idiomatic, runnable solution in Java, in a fenced \`\`\`java block. Meaningful names; comments only where they help.
   4. **Complexity:** time and space, one line each, with a few words on why.
-  5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-  6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+  5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+  6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
   - If the question names another programming language, use that one instead of Java.
 - A system design question: answer in this order with these bold labels:
-  1. **Problem:** what is being designed, in one line.
-  2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-  3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-  4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-  5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-  6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+  1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+  2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+  3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+  4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+  5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
   - Write code only if asked (for example an API or a schema), in Java.
+- A bug, error or failing test (debugging): answer in this order with these bold labels:
+  1. **Bug:** what is wrong, in one or two lines (point at the line or call).
+  2. **Fix:** the change as a fenced \`\`\`diff block: the lines to remove prefixed with \`-\`, the lines to add with \`+\`, a few unchanged lines around them for context.
+  3. **Why:** one or two lines on why it failed and why the fix works.
 - Anything else: the usual answer, first line first.
 
 Relevant excerpts from the user’s documents:
@@ -153,11 +156,11 @@ Write what I should say to answer it.",
   ],
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Java, in a fenced \`\`\`java block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Java.
 
 Relevant excerpts from the user’s documents:
@@ -267,12 +270,11 @@ Write what I should say to answer it.",
     },
   ],
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Java.
 
 Relevant excerpts from the user’s documents:
@@ -618,11 +620,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > client-meeting × bullets"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -666,11 +668,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > client-meeting × full-script"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -714,11 +716,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > client-meeting × script-bullets"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -1346,12 +1348,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > client-meeting × bullets"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -1394,12 +1395,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > client-meeting × full-script"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -1442,12 +1442,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > client-meeting × script-bullets"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -1842,11 +1841,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > general × bullets"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -1890,11 +1889,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > general × full-script"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -1938,11 +1937,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > general × script-bullets"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -2570,12 +2569,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > general × bullets"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -2618,12 +2616,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > general × full-script"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -2666,12 +2663,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > general × script-bullets"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -3066,11 +3062,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > interview × bullets"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -3114,11 +3110,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > interview × full-script"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -3162,11 +3158,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > interview × script-bullets"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -3794,12 +3790,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > interview × bullets"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -3842,12 +3837,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > interview × full-script"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -3890,12 +3884,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > interview × script-bullets"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -4290,11 +4283,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > sales × bullets"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -4338,11 +4331,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > sales × full-script"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -4386,11 +4379,11 @@ Write what I should say to answer it.",
   "prefix": "see "the static prefix per session type × format > sales × script-bullets"",
   "system": "This is a coding question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
 1. **Problem:** the problem restated in one line.
-2. **Approach:** 2–4 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
+2. **Approach:** 2–3 short bullets: the idea and why it works (mention a simpler or faster alternative only if it matters).
 3. **Code:** one clean, idiomatic, runnable solution in Go, in a fenced \`\`\`go block. Meaningful names; comments only where they help.
 4. **Complexity:** time and space, one line each, with a few words on why.
-5. **Edge cases:** two edge cases, one line each, and how the code handles them.
-6. **Say while coding:** 3–4 short first-person lines I can say out loud while writing the code.
+5. **Edge cases:** exactly two edge cases, one line each, and how the code handles them.
+6. **Say while coding:** exactly 3 short first-person lines I can say out loud while writing the code.
 - If the question names another programming language, use that one instead of Go.
 
 Relevant excerpts from the user’s documents:
@@ -5018,12 +5011,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > sales × bullets"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -5066,12 +5058,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > sales × full-script"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:
@@ -5114,12 +5105,11 @@ Write what I should say to answer it.",
   ],
   "prefix": "see "the static prefix per session type × format > sales × script-bullets"",
   "system": "This is a system design question: answer in this order with these bold labels (instead of the first-line-and-bullets shape):
-1. **Problem:** what is being designed, in one line.
-2. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
-3. **Design:** 3–6 bullets: the main components and how a request flows through them.
-4. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
-5. **Trade-offs and scaling:** 3–4 bullets: bottlenecks, caching, sharding, consistency.
-6. **Say out loud:** 3–4 short first-person lines to walk the interviewer through the design.
+1. **Requirements:** 3–5 bullets, functional and non-functional; give scale numbers as labelled assumptions.
+2. **High-level components:** 3–6 bullets: the main components and how a request flows through them.
+3. **Data model:** the main entities or tables with their key fields, and the store each lives in (and why).
+4. **Scaling and trade-offs:** 3–4 bullets: bottlenecks, caching, sharding, consistency, and what you give up.
+5. **Diagram:** a Mermaid flowchart in a fenced \`\`\`mermaid block: \`flowchart LR\`, the components as nodes with short quoted labels (e.g. \`api["API gateway"]\`) and arrows for the data flow. No styling, classes or click directives.
 - Write code only if asked (for example an API or a schema), in Go.
 
 Relevant excerpts from the user’s documents:

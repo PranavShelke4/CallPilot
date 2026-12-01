@@ -98,7 +98,7 @@ export interface AnswerPipelineDeps {
   /** The instant (heuristic) question classifier. */
   classify(text: string): Classification
   /** Coding or system design question (gets a Deeper answer). */
-  isCoding(question: string): boolean
+  isCoding(question: string, type?: QuestionType): boolean
   settings(): PipelineSettings
   /**
    * The answer's turn timings (latency_json): speech_end, eager_eot, eot, bank_ms. speech_end
@@ -322,7 +322,7 @@ export class AnswerPipeline {
       }
       const answerId = this.stream(question, 'fast', 'answer', undefined, type)
       this.timing(answerId, { bank_ms: ms })
-      if (settings.expert || this.deps.isCoding(question)) {
+      if (settings.expert || this.deps.isCoding(question, type)) {
         this.stream(question, 'quality', 'deep', answerId, type)
       }
     })
@@ -421,7 +421,7 @@ export class AnswerPipeline {
       answerId = this.stream(question, 'fast', 'answer', undefined, type)
       this.timing(answerId, { ...turnTiming, bank_ms: ms })
     }
-    if (settings.expert || this.deps.isCoding(question)) {
+    if (settings.expert || this.deps.isCoding(question, type)) {
       this.timing(this.stream(question, 'quality', 'deep', answerId, type), turnTiming)
     }
   }

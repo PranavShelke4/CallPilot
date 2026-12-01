@@ -437,14 +437,14 @@ const ROWS: Row[] = [
     id: 'coding',
     section: 'ai',
     label: 'Coding mode',
-    description: 'Coding questions get approach, code and complexity, in your language.',
+    description:
+      'Coding and system design questions (and screenshots) always get approach, code and complexity in this language. On: chat messages about code get it too.',
     keywords: 'code programming python java language system design',
     render: ({ s, save }) => (
       <span className="inline-flex items-center gap-3">
         <Select
           label="Coding language"
           value={s.codingLanguage}
-          disabled={!s.codingMode}
           options={CODING_LANGUAGES.map((l) => ({ value: l, label: CODING_LANGUAGE_LABELS[l] }))}
           onChange={(codingLanguage) => void save({ codingLanguage })}
         />

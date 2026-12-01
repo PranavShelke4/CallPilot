@@ -176,11 +176,14 @@ function DetectedChip() {
  * depth Expert), after a "Deeper" divider.
  */
 function DeeperSection({ entry }: { entry: AnswerEntry }) {
+  // Coding / system design: the quality lane's full answer under the fast lane's approach.
+  const label =
+    entry.coding === 'coding' ? 'Code' : entry.coding === 'system-design' ? 'Full design' : 'Deeper'
   return (
-    <section aria-label="Deeper answer" className="mt-3">
+    <section aria-label={`${label} answer`} className="mt-3">
       <div className="mb-2 flex items-center gap-2 text-[11px] font-medium text-violet-200">
         <span className="h-px flex-1 bg-violet-400/30" />
-        Deeper
+        {label}
         {isActive(entry) && <Spinner size={10} />}
         <span className="h-px flex-1 bg-violet-400/30" />
       </div>

@@ -764,17 +764,28 @@ or screenshot (not with Auto Answer). Enter in an empty chat bar asks about them
 
 ## Coding mode
 
-The **Code** button in the overlay header (or Settings → Answers → Coding mode) switches it on.
-Questions that look like coding (arrays, strings, complexity, "implement a function", SQL...) get:
-the problem in one line → approach → clean code in your preferred language → complexity → two
-edge cases → what to say out loud while coding. System design questions get requirements,
-design, a **Mermaid flowchart** (drawn in the overlay with mermaid.js, loaded on first use),
-trade-offs and what to say. Screenshots in Coding mode let the model pick the structure from what's
-on screen. Quick actions such as Recap are not affected.
+When the classifier labels a question **coding** or **system design** (or a screenshot shows
+code), the answer takes a fixed shape, whatever the Coding mode toggle says:
+
+- **Coding:** the problem in one line → approach (2–3 bullets) → clean code in your preferred
+  language → time / space complexity → two edge cases → "say while coding" (3 short lines).
+- **System design:** requirements → high-level components → data model → scaling and
+  trade-offs → a **Mermaid flowchart** (drawn in the overlay with mermaid.js, loaded on first use).
+- **Debugging screenshots:** the bug → the fix as a `diff` block → why. Screenshots let the model
+  pick coding, debugging or system design from what's on screen.
+- **Both lanes start:** the fast lane gives the approach (or the design outline) at once, with no
+  code; the quality lane streams the full answer with the code (or the full design) under it,
+  in a "Code" / "Full design" section. This applies to Ctrl+Enter and to the speed pipeline
+  (Auto Answer). Both lanes share the same cached prompt prefix.
+
+The **Code** button in the overlay header (or Settings → Answers → Coding mode) additionally
+applies the structure to chat messages about code and to Ctrl+Enter when no clear question was
+asked. Quick actions such as Recap are not affected.
 
 - Preferred language (Settings → Answers): Python, JavaScript/TypeScript, Java, C++, Go, C#.
-- Detection is keyword scoring in `src/shared/coding.ts` (common words like "graph" or "sort"
-  only count together, so "the graph shows revenue" isn't a coding question).
+- Detection is the classifier (`src/main/assist/classifier.ts`), which uses keyword scoring in
+  `src/shared/coding.ts` (common words like "graph" or "sort" only count together, so "the graph
+  shows revenue" isn't a coding question).
 
 ## Quick actions
 

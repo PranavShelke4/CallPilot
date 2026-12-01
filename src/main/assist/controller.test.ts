@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AssistEvent } from '@shared/assist'
 import type { TranscriptSegment } from '@shared/transcript'
 import { LlmError, type ChatMsg } from '../llm/types'
-import { ACTION_TEMPLATES, screenshotTemplate } from '../llm/promptBuilder'
+import { ACTION_TEMPLATES, APPROACH_MAX_TOKENS, screenshotTemplate } from '../llm/promptBuilder'
 import {
   AssistController,
   DEEPER_INSTRUCTION,
@@ -37,7 +37,7 @@ function setup(script: (req: Req, call: number) => AsyncIterable<string>) {
     segment('them', 'This was two minutes ago.', 150_000),
     segment('them', 'Thanks for joining.', 50_000),
     segment('me', 'Happy to be here.', 40_000),
-    segment('them', 'How would you design a rate limiter?', 30_000),
+    segment('them', 'How do you handle a difficult stakeholder?', 30_000),
     segment('me', 'Let me think.', 20_000),
     segment('them', 'Take your time.', 10_000)
   ]
@@ -178,7 +178,10 @@ describe('AssistController footer actions', () => {
     )
     const retrieve = vi.fn(async () => [{ source: 'notes.md', text: 'Redis cluster, 3 nodes' }])
     t.deps.retrieve = retrieve
-    const id = t.controller.run({ question: 'How would you design a rate limiter?', source: 'ask' })
+    const id = t.controller.run({
+      question: 'How do you handle a difficult stakeholder?',
+      source: 'ask'
+    })
     await settle()
     return { ...t, id, retrieve }
   }
@@ -290,7 +293,7 @@ describe('AssistController', () => {
     const started = t.events[0] as Extract<AssistEvent, { type: 'started' }>
     expect(started.entry).toMatchObject({
       id,
-      question: 'How would you design a rate limiter?',
+      question: 'How do you handle a difficult stakeholder?',
       state: 'thinking',
       source: 'assist',
       length: 'medium'
@@ -299,7 +302,7 @@ describe('AssistController', () => {
     const message = t.requests[0]!.messages[0]!.content
     expect(message).toContain('Them: Thanks for joining.')
     expect(message).not.toContain('two minutes ago') // older than 60 s
-    expect(message).toContain('<question>\nHow would you design a rate limiter?\n</question>')
+    expect(message).toContain('<question>\nHow do you handle a difficult stakeholder?\n</question>')
     expect(t.requests[0]!.system).toContain('a job interview')
     expect(t.requests[0]!.maxTokens).toBe(900)
 
@@ -399,7 +402,7 @@ describe('AssistController', () => {
   it('Ctrl+Enter: the latest Them turn’s question, or the last 60 s with no clear question', async () => {
     const t = setup(() => chunks('ok'))
     t.setTranscript([
-      segment('them', 'How would you design a rate limiter?', 40_000),
+      segment('them', 'How do you handle a difficult stakeholder?', 40_000),
       segment('me', 'Sure, so first…', 30_000),
       segment('them', 'And how would you test it?', 10_000),
       segment('me', 'Let me think.', 5_000)
@@ -407,7 +410,7 @@ describe('AssistController', () => {
     t.controller.run()
     // The latest Them turn has no question: the last ~60 s (and its latest question).
     t.setTranscript([
-      segment('them', 'How would you design a rate limiter?', 40_000),
+      segment('them', 'How do you handle a difficult stakeholder?', 40_000),
       segment('me', 'Sure, so first…', 30_000),
       segment('them', 'Okay, sounds good.', 10_000)
     ])
@@ -422,7 +425,7 @@ describe('AssistController', () => {
     await settle()
     expect(t.controller.history().map((e) => e.question ?? null)).toEqual([
       'How would you test it?',
-      'How would you design a rate limiter?',
+      'How do you handle a difficult stakeholder?',
       null
     ])
     expect(t.requests[2]!.messages[0]!.content).toContain('Mostly for safety.')
@@ -549,15 +552,70 @@ describe('AssistController', () => {
       t.deps.settings = () => ({ ...base, codingMode: { enabled, language: 'go' } })
     }
 
-    it('uses the coding structure for coding questions only when it is on', async () => {
+    it('coding questions start both lanes: the approach on fast, the code on quality', async () => {
       const t = setup(() => chunks('x'))
-      withCoding(t, true)
-      t.controller.run({ question: 'Implement a function to reverse a linked list.' })
+      withCoding(t, false) // by type, whatever the setting
+      const id = t.controller.run({ question: 'Implement a function to reverse a linked list.' })
+      await settle()
+      const [approach, code] = t.controller.history()
+      expect(approach).toMatchObject({ id, lane: 'fast', kind: 'answer', coding: 'coding' })
+      expect(code).toMatchObject({ lane: 'quality', kind: 'deep', parentId: id, coding: 'coding' })
+      expect(t.requests[0]!.lane).toBe('fast')
+      expect(t.requests[0]!.system).toContain('Give only the approach, fast')
+      expect(t.requests[0]!.system).toContain('No code.')
+      expect(t.requests[0]!.maxTokens).toBe(APPROACH_MAX_TOKENS)
+      expect(t.requests[1]!.lane).toBe('quality')
+      expect(t.requests[1]!.system).toContain('in Go, in a fenced ```go block')
+      expect(t.requests[1]!.system).toContain('**Say while coding:** exactly 3 short')
+      expect(t.requests[1]!.system).not.toContain('senior-level depth') // not a Deeper answer
+    })
+
+    it('system design: the outline on fast, the full design with a diagram on quality', async () => {
+      const t = setup(() => chunks('x'))
+      t.controller.run({ question: 'How would you design a URL shortener?' })
+      await settle()
+      expect(t.requests[0]!.system).toContain('Give only the outline, fast')
+      const full = t.requests[1]!.system
+      const order = [
+        '**Requirements:**',
+        '**High-level components:**',
+        '**Data model:**',
+        '**Scaling and trade-offs:**',
+        '**Diagram:**'
+      ].map((label) => full.indexOf(label))
+      expect(order.every((i) => i > 0)).toBe(true)
+      expect([...order].sort((a, b) => a - b)).toEqual(order)
+      expect(full).toContain('```mermaid')
+    })
+
+    it('other questions stay on one lane without the coding structure', async () => {
+      const t = setup(() => chunks('x'))
       t.controller.run({ question: 'Tell me about yourself.' })
       await settle()
-      expect(t.requests[0]!.system).toContain('in Go, in a fenced ```go block')
-      expect(t.requests[1]!.system).not.toContain('**Approach:**')
-      expect(t.controller.history().map((e) => e.coding)).toEqual(['coding', undefined])
+      expect(t.requests).toHaveLength(1)
+      expect(t.requests[0]!.system).not.toContain('**Approach:**')
+      expect(t.controller.history()[0]!.coding).toBeUndefined()
+    })
+
+    it('the pipeline’s lanes: fast gets the approach, its deep child the full code', async () => {
+      const t = setup(() => chunks('x'))
+      const id = t.controller.answerQuestion({
+        question: 'Implement an LRU cache.',
+        lane: 'fast',
+        kind: 'answer',
+        questionType: 'coding'
+      })
+      t.controller.answerQuestion({
+        question: 'Implement an LRU cache.',
+        lane: 'quality',
+        kind: 'deep',
+        parentId: id,
+        questionType: 'coding'
+      })
+      await settle()
+      expect(t.requests[0]!.system).toContain('Give only the approach, fast')
+      expect(t.requests[1]!.system).toContain('**Code:**')
+      expect(t.requests[1]!.system).not.toContain('senior-level depth')
     })
 
     it('reads the last thing Them said when there is no question', async () => {
@@ -572,17 +630,28 @@ describe('AssistController', () => {
       expect(t.controller.history()[0]!.coding).toBe('system-design')
     })
 
-    it('screenshots let the model pick the structure; quick actions and Coding mode off are untouched', async () => {
+    it('screenshots let the model pick coding, debugging or system design; quick actions don’t', async () => {
       const t = setup(() => chunks('x'))
-      withCoding(t, true)
+      withCoding(t, false) // screenshots get it whatever the setting
       t.controller.runAction(screenshotTemplate('interview'), [], 'screenshot')
       t.controller.runAction(ACTION_TEMPLATES.recap)
       await settle()
       expect(t.controller.history().map((e) => e.coding)).toEqual(['auto', undefined])
+      const system = t.requests[0]!.system
+      expect(system).toContain('A bug, error or failing test (debugging)')
+      expect(system).toContain('**Bug:**')
+      expect(system).toContain('```diff block')
+      expect(system).toContain('**Why:**')
+    })
+
+    it('Coding mode on: chat messages about code get the structure too', async () => {
+      const t = setup(() => chunks('x'))
       withCoding(t, false)
-      t.controller.run({ question: 'Implement binary search.' })
+      t.controller.chat({ message: 'write a function that merges two sorted arrays' })
+      withCoding(t, true)
+      t.controller.chat({ message: 'write a function that merges two sorted arrays' })
       await settle()
-      expect(t.controller.history()[2]!.coding).toBeUndefined()
+      expect(t.controller.history().map((e) => e.coding)).toEqual([undefined, 'coding'])
     })
   })
 

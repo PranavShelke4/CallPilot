@@ -32,7 +32,7 @@ import {
 } from '@shared/assist'
 import { ANSWER_LENGTHS, type AnswerLength } from '@shared/answers'
 import type { LlmLane } from '@shared/llmModels'
-import type { QuestionType } from '@shared/questionType'
+import { questionType, type QuestionType } from '@shared/questionType'
 import { detectCodingKind, type CodingLanguage } from '@shared/coding'
 import type { TranscriptSegment } from '@shared/transcript'
 import {
@@ -129,6 +129,8 @@ interface Snapshot {
   followUp?: { kind: 'expand' | 'shorter'; previous: string } | undefined
   /** Chat: the typed message and the answer that was on screen. */
   chat?: PromptInput['chat']
+  /** A coding question on both lanes: the fast lane's approach, or the quality lane's code. */
+  codingPart?: 'approach' | 'full' | undefined
 }
 
 /** Added to the system prompt for Deeper (quality lane). */
@@ -210,11 +212,33 @@ export class AssistController {
       transcript: formatTranscript(segments),
       alreadySaid: alreadySaidPoints(all),
       question,
+      // The question's type (the classifier's heuristics): coding questions get the coding
+      // structure and both lanes.
+      ...(question ? { questionType: questionType(question) } : {}),
       attachments: options.attachments
     }
     const source: AnswerSource = typed ? (options.source ?? 'ask') : 'assist'
     this.deps.cancel()
-    return this.start(snapshot, this.deps.settings().answer.length, source)
+    const settings = this.deps.settings()
+    const coding = this.codingFor(snapshot, settings)
+    if (coding && coding.kind !== 'auto') {
+      // Both lanes: the fast lane's approach at once, the quality lane's code under it.
+      const id = this.start(
+        { ...snapshot, codingPart: 'approach' },
+        settings.answer.length,
+        source,
+        {
+          lane: 'fast'
+        }
+      )
+      this.start({ ...snapshot, codingPart: 'full' }, settings.answer.length, source, {
+        lane: 'quality',
+        kind: 'deep',
+        parentId: id
+      })
+      return id
+    }
+    return this.start(snapshot, settings.answer.length, source)
   }
 
   /**
@@ -234,8 +258,19 @@ export class AssistController {
       transcript: formatTranscript(lastTurns(all)),
       alreadySaid: alreadySaidPoints(all),
       question: options.question,
-      questionType: options.questionType,
+      questionType: options.questionType ?? questionType(options.question),
       deep
+    }
+    // Coding / system design: the fast lane gives the approach, the quality lane (the pipeline
+    // starts it as the "deep" child) the full answer with the code.
+    const coding = this.codingFor(snapshot, this.deps.settings())
+    if (coding && coding.kind !== 'auto') {
+      if (deep) {
+        snapshot.deep = false
+        snapshot.codingPart = 'full'
+      } else if (options.lane === 'fast') {
+        snapshot.codingPart = 'approach'
+      }
     }
     return this.start(
       snapshot,
@@ -415,11 +450,16 @@ export class AssistController {
     if (ACTIVE.has(entry.state) && (entry.lane ?? 'quality') === 'quality') {
       throw new Error('Wait for the answer to finish first.')
     }
-    return this.start({ ...snapshot, deep: true, followUp: undefined }, 'long', 'deeper', {
-      lane: 'quality',
-      kind: 'deep',
-      parentId: entry.id
-    })
+    return this.start(
+      { ...snapshot, deep: true, followUp: undefined, codingPart: undefined },
+      'long',
+      'deeper',
+      {
+        lane: 'quality',
+        kind: 'deep',
+        parentId: entry.id
+      }
+    )
   }
 
   /** Updates an answer's details (latency, kind, rating) and tells the overlay. */
@@ -450,17 +490,26 @@ export class AssistController {
   }
 
   /**
-   * Coding mode applies to questions (typed, detected, Ctrl+Enter) that look like coding or
-   * system design, and to screenshots (the model picks from what's on screen); not to quick
-   * actions such as Recap.
+   * The coding structure: for a question the classifier labels coding or system design, and
+   * for screenshots (the model picks coding, debugging or system design from what's on screen);
+   * not for quick actions such as Recap. Coding mode on also applies it, by keywords, to chat
+   * messages and to Ctrl+Enter without a clear question. The language is Coding mode's.
    */
   private codingFor(snapshot: Snapshot, settings: PromptSettings): PromptInput['coding'] {
     const mode = settings.codingMode
-    if (!mode?.enabled) return undefined
-    if (snapshot.action?.screenshot) return { kind: 'auto', language: mode.language }
+    const language = mode?.language ?? 'python'
+    if (snapshot.action?.screenshot) return { kind: 'auto', language }
     if (snapshot.action) return undefined
-    const kind = detectCodingKind(snapshot.question ?? lastThemLine(snapshot.transcript))
-    return kind ? { kind, language: mode.language } : undefined
+    const type = snapshot.questionType
+    let kind: 'coding' | 'system-design' | null =
+      type === 'coding' ? 'coding' : type === 'system_design' ? 'system-design' : null
+    if (!kind && !type && mode?.enabled) {
+      kind = detectCodingKind(
+        snapshot.chat?.message ?? snapshot.question ?? lastThemLine(snapshot.transcript)
+      )
+    }
+    if (!kind) return undefined
+    return { kind, language, ...(snapshot.codingPart === 'approach' ? { part: 'approach' } : {}) }
   }
 
   private start(
