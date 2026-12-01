@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { Chunker, downmixInto, floatToPcm16, Resampler, type PcmChunk } from './dsp'
+import {
+  Chunker,
+  downmixInto,
+  floatToPcm16,
+  LevelMeter,
+  Resampler,
+  type LevelReading,
+  type PcmChunk
+} from './dsp'
 
 /** Runs a signal through the resampler in 128-frame quanta, like an AudioWorklet. */
 function resample(signal: Float32Array, inRate: number, outRate: number): Float32Array {
@@ -137,5 +145,20 @@ describe('Chunker', () => {
     const c = new Chunker(160, (chunk) => chunks.push(chunk))
     for (let i = 0; i < 160; i++) c.push(0)
     expect(chunks[0]).toMatchObject({ rms: 0, peak: 0 })
+  })
+})
+
+describe('LevelMeter', () => {
+  it('reports RMS and peak every `size` samples, independent of the frame size', () => {
+    const levels: LevelReading[] = []
+    const meter = new LevelMeter(800, (l) => levels.push(l)) // 50 ms at 16 kHz
+    for (let i = 0; i < 800; i++) meter.push(i % 2 ? 0.5 : -0.5)
+    for (let i = 0; i < 800; i++) meter.push(i === 10 ? -2 : 0) // clamped to full scale
+    for (let i = 0; i < 799; i++) meter.push(1) // not complete yet
+    expect(levels).toHaveLength(2)
+    expect(levels[0]!.rms).toBeCloseTo(0.5)
+    expect(levels[0]!.peak).toBeCloseTo(0.5)
+    expect(levels[1]!.peak).toBe(1)
+    expect(levels[1]!.rms).toBeCloseTo(Math.sqrt(1 / 800))
   })
 })

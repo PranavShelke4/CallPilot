@@ -17,9 +17,13 @@ import type { TranscriptUpdate } from './transcript'
 
 /** What each stream carries. */
 export interface StreamMap {
-  /** Audio worker -> main: 100 ms PCM16 chunks (about 20 per second with both sources). */
-  audio: AudioChunk
-  /** Main -> overlay: level of each capture every 100 ms (the meters). */
+  /** Audio worker -> main: system audio ("Them"), 40 ms PCM16 frames (25 per second). */
+  'audio:them': AudioChunk
+  /** Audio worker -> main: microphone ("Me"), 40 ms PCM16 frames (25 per second). */
+  'audio:me': AudioChunk
+  /** Audio worker -> main: each source's RMS/peak every 50 ms. */
+  'audio:level': AudioLevel
+  /** Main -> overlay: level of each capture every 50 ms (the meters). */
   level: AudioLevel
   /** Main -> windows: transcript segments (partials and finals). */
   transcript: TranscriptUpdate
@@ -31,7 +35,9 @@ export type StreamName = keyof StreamMap
 
 /** Which way each stream flows. */
 export const STREAM_DIRECTION: { readonly [N in StreamName]: 'toMain' | 'toRenderer' } = {
-  audio: 'toMain',
+  'audio:them': 'toMain',
+  'audio:me': 'toMain',
+  'audio:level': 'toMain',
   level: 'toRenderer',
   transcript: 'toRenderer',
   assist: 'toRenderer'
@@ -41,6 +47,9 @@ export const STREAM_NAMES = Object.keys(STREAM_DIRECTION) as readonly StreamName
 
 /** Main -> preload: carries the MessagePort for a stream (preload-internal, not an event). */
 export const STREAM_PORT_CHANNEL = 'stream:port'
+
+/** Streams only the hidden audio worker may open (and the only ones it may open). */
+export const AUDIO_WORKER_STREAMS: readonly StreamName[] = ['audio:them', 'audio:me', 'audio:level']
 
 export function isStreamName(value: unknown): value is StreamName {
   return typeof value === 'string' && (STREAM_NAMES as readonly string[]).includes(value)

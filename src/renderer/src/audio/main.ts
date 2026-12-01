@@ -5,21 +5,35 @@
  *   - system: getDisplayMedia (main answers with WASAPI loopback), video dropped, raw audio
  *   - mic: getUserMedia with echo cancellation and auto gain (noise suppression off: it
  *     cut soft or distant speech, so the user's voice wasn't always detected)
- * Each runs its own AudioContext + PCM16 worklet and sends 100 ms chunks to main with
- * `audio:chunk`, tagged with its source so the transcript can tell "Them" from "Me".
+ * Each runs its own AudioContext + PCM16 worklet and sends 40 ms frames to main over its
+ * own MessagePort stream ("audio:them" for system audio, "audio:me" for the mic), so the
+ * transcript can tell "Them" from "Me". Levels for the meters go separately, every 50 ms,
+ * on "audio:level".
  * Main sends `audio:control` start/stop per source and decides when to restart.
  */
 import type { AudioControl, AudioSource, CaptureErrorCode, CaptureState } from '@shared/audio'
-import type { PcmChunk } from '@shared/dsp'
+import { AUDIO_FRAME_STREAMS } from '@shared/audio'
+import type { WorkletMessage } from '@shared/dsp'
+import type { StreamName } from '@shared/streams'
 import workletUrl from './pcm-worklet?worker&url'
 
 const PROCESSOR_NAME = 'callpilot-pcm16' // must match pcm-worklet.ts
 
 const bridge = () => window.callpilot
 
-/** Frames go to main over a MessagePort stream, not one IPC call each. Opened on first use. */
-let frames: ReturnType<typeof window.callpilot.stream<'audio'>> | null = null
-const audioStream = () => (frames ??= bridge().stream('audio'))
+/** Frames and levels go to main over MessagePort streams, not one IPC call each. Opened on first use. */
+type WorkerStream = 'audio:them' | 'audio:me' | 'audio:level'
+const opened = new Map<StreamName, ReturnType<typeof window.callpilot.stream<WorkerStream>>>()
+function workerStream<N extends WorkerStream>(
+  name: N
+): ReturnType<typeof window.callpilot.stream<N>> {
+  let s = opened.get(name)
+  if (!s) {
+    s = bridge().stream(name)
+    opened.set(name, s)
+  }
+  return s as ReturnType<typeof window.callpilot.stream<N>>
+}
 
 function codeFor(error: unknown): CaptureErrorCode {
   const name = error instanceof DOMException ? error.name : ''
@@ -100,9 +114,16 @@ class Pipeline {
         outputChannelCount: [1]
       })
       this.seq = 0
-      node.port.onmessage = (event: MessageEvent<PcmChunk>) => {
-        const { pcm, rms, peak } = event.data
-        audioStream().post({
+      const frames = workerStream(AUDIO_FRAME_STREAMS[this.source])
+      const levels = workerStream('audio:level')
+      node.port.onmessage = (event: MessageEvent<WorkletMessage>) => {
+        const msg = event.data
+        if (msg.type === 'level') {
+          levels.post({ source: this.source, rms: msg.rms, peak: msg.peak })
+          return
+        }
+        const { pcm, rms, peak } = msg
+        frames.post({
           source: this.source,
           seq: this.seq++,
           sampleRate: 16_000,

@@ -2,10 +2,11 @@
  * Audio capture in the main process.
  *
  * The hidden audio worker captures two separate streams, 'system' (the other people,
- * "Them") and 'mic' (you, "Me"), and sends 100 ms PCM16 chunks (`audio:chunk`). Per
- * stream, this module:
- *   - starts/stops it and restarts it on failure (capture.ts)
+ * "Them") and 'mic' (you, "Me"), and sends 40 ms PCM16 frames over the "audio:them" and
+ * "audio:me" streams, plus levels every 50 ms over "audio:level". Per stream, this module:
+ *   - starts/stops it and restarts it on failure with backoff (capture.ts)
  *   - forwards levels to the overlay meters
+ *   - drops mic frames that only echo the speakers, and says so (echoGuard.ts)
  *   - runs voice activity detection, so only speech reaches speech-to-text (vad.ts)
  *   - optionally keeps the last 30 s for the debug recorder (ring.ts)
  *
@@ -16,14 +17,17 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import {
+  AUDIO_CHUNK_MS,
   AUDIO_SAMPLE_RATE,
   AUDIO_SOURCES,
   type AudioChunk,
+  type AudioLevel,
   type AudioSource,
   type AudioSourceStates,
   type SourceState,
   type CaptureStatus,
   type DebugRecordingResult,
+  type EchoState,
   type MicState
 } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
@@ -35,6 +39,7 @@ import { sendToOverlay } from '../windows'
 import { destroyAudioWorker, ensureAudioWorker, getAudioWorker } from '../windows/audioWorkerWindow'
 import { FakeAudioSource } from './fakeSource'
 import { AudioCapture, type CaptureEvent } from './capture'
+import { EchoGuard } from './echoGuard'
 import { PcmRingBuffer } from './ring'
 import { VoiceActivityGate, type VadEvent } from './vad'
 import { WavWriter } from './wav'
@@ -88,8 +93,11 @@ function fakeSystemAudio(): FakeAudioSource | null {
   if (fakeSystem !== undefined) return fakeSystem
   const path = app.isPackaged ? undefined : process.env['CALLPILOT_FAKE_AUDIO']
   fakeSystem = path
-    ? FakeAudioSource.fromFile(path, handleAudioChunk, (state) =>
-        handleAudioStatus({ source: 'system', ...state })
+    ? FakeAudioSource.fromFile(
+        path,
+        handleAudioChunk,
+        (state) => handleAudioStatus({ source: 'system', ...state }),
+        handleAudioLevel
       )
     : null
   if (fakeSystem) log.warn(`System audio replaced by ${path} (CALLPILOT_FAKE_AUDIO)`)
@@ -132,8 +140,9 @@ function logVadStats(stream: StreamState): void {
   const { totalChunks, speechChunks } = stream.vad.stats
   if (totalChunks === 0) return
   const pct = Math.round((speechChunks / totalChunks) * 100)
+  const seconds = (chunks: number) => ((chunks * AUDIO_CHUNK_MS) / 1000).toFixed(1)
   log.info(
-    `${stream.capture.source}: sent ${(speechChunks / 10).toFixed(1)}s of ${(totalChunks / 10).toFixed(1)}s ` +
+    `${stream.capture.source}: sent ${seconds(speechChunks)}s of ${seconds(totalChunks)}s ` +
       `to speech-to-text (${pct}%, silence skipped)`
   )
 }
@@ -164,6 +173,7 @@ function makeStream(source: AudioSource): StreamState {
           closeDump(stream)
           stream.vad.reset()
           zeroLevel(source)
+          resetEcho()
         }
         captureState[source] = event.type
         eventListener(source, event)
@@ -230,7 +240,62 @@ export function onVoiceActivity(
   return () => vadListeners.delete(listener)
 }
 
-/** Called by the IPC handler for each chunk from the audio worker. */
+// --- echo guard ------------------------------------------------------------------------
+
+/** Keep the hint up this long after the echo stops, so it doesn't flicker between sentences. */
+const ECHO_HINT_HOLD_MS = 5000
+const echoGuard = new EchoGuard()
+let echoReported = false
+let echoClearTimer: ReturnType<typeof setTimeout> | undefined
+
+function broadcastEcho(): void {
+  const state: EchoState = { detected: echoReported }
+  for (const win of BrowserWindow.getAllWindows()) {
+    sendEvent(win.webContents, IpcChannels.events.AudioEchoChanged, state)
+  }
+}
+
+function updateEcho(echo: boolean): void {
+  if (echo) {
+    clearTimeout(echoClearTimer)
+    echoClearTimer = undefined
+    if (echoReported) return
+    echoReported = true
+    log.warn('Mic is picking up the speakers: dropping those "Me" frames (suggesting headphones)')
+    broadcastEcho()
+  } else if (echoReported && !echoClearTimer) {
+    echoClearTimer = setTimeout(() => {
+      echoClearTimer = undefined
+      echoReported = false
+      log.info('Mic echo cleared')
+      broadcastEcho()
+    }, ECHO_HINT_HOLD_MS)
+  }
+}
+
+/** A stream stopped or restarted: the two envelopes no longer line up. */
+function resetEcho(): void {
+  echoGuard.reset()
+  clearTimeout(echoClearTimer)
+  echoClearTimer = undefined
+  if (echoReported) {
+    echoReported = false
+    broadcastEcho()
+  }
+}
+
+export function getEchoState(): EchoState {
+  return { detected: echoReported }
+}
+
+/** Called by the IPC handler for each 50 ms level reading from the audio worker. */
+export function handleAudioLevel(level: AudioLevel): void {
+  // A reading that arrives after the stream stopped must not relight the meter.
+  if (!streams[level.source].capture.active) return
+  broadcast('level', level)
+}
+
+/** Called by the IPC handler for each frame from the audio worker. */
 export function handleAudioChunk(chunk: AudioChunk): void {
   const stream = streams[chunk.source]
   if (!stream.capture.active) return
@@ -241,10 +306,15 @@ export function handleAudioChunk(chunk: AudioChunk): void {
 
   stream.dump?.write(chunk.pcm)
   stream.ring?.push(chunk.pcm)
-  broadcast('level', { source: chunk.source, rms: chunk.rms, peak: chunk.peak })
   for (const listener of chunkListeners) listener(chunk)
 
-  const { forward, event } = stream.vad.process(chunk)
+  let suppress = false
+  if (chunk.source === 'system') echoGuard.pushSystem(chunk)
+  else {
+    suppress = echoGuard.checkMic(chunk)
+    updateEcho(echoGuard.echoing)
+  }
+  const { forward, event } = stream.vad.process(chunk, { suppress })
   if (event) for (const listener of vadListeners) listener(chunk.source, event)
   for (const speech of forward) for (const listener of speechListeners) listener(speech)
 }
@@ -281,6 +351,7 @@ function stopStream(source: AudioSource): void {
   closeDump(stream)
   stream.vad.reset()
   zeroLevel(source)
+  resetEcho()
 }
 
 /**
@@ -320,6 +391,7 @@ export function pauseAllCapture(): void {
     stream.vad.reset()
     zeroLevel(source)
   }
+  resetEcho()
   log.info('All audio capture stopped')
   broadcastSourceStates()
 }

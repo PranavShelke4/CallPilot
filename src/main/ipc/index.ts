@@ -3,8 +3,10 @@ import { IpcChannels } from '@shared/ipc'
 import type { Platform } from '@shared/types'
 import { APP_NAME } from '@shared/constants'
 import {
+  getEchoState,
   getMicState,
   handleAudioChunk,
+  handleAudioLevel,
   handleAudioStatus,
   saveDebugRecording,
   setMicMuted,
@@ -117,7 +119,9 @@ import { isMockTranscriptRunning, setMockTranscript } from '../dev/mockTranscrip
 import { isMockAnswers, setMockAnswers } from '../dev/mockAnswers'
 import { stealthLockError } from '@shared/stealth'
 import { openGalleryWindow } from '../windows/galleryWindow'
-import { audioChunkSchema } from './schemas'
+import { AUDIO_FRAME_STREAMS, AUDIO_SOURCES } from '@shared/audio'
+import { AUDIO_WORKER_STREAMS } from '@shared/streams'
+import { audioChunkSchema, audioLevelSchema } from './schemas'
 import { onStream, openStream, setStreamValidator } from './streams'
 
 const { invoke: ch } = IpcChannels
@@ -144,15 +148,24 @@ function fromAudioWorker(event: Electron.IpcMainInvokeEvent): void {
 
 export function registerIpcHandlers(): void {
   // MessagePort streams: audio frames in, transcript and answer tokens out.
-  setStreamValidator('audio', (data) => {
-    const parsed = audioChunkSchema.safeParse(data)
+  for (const source of AUDIO_SOURCES) {
+    const name = AUDIO_FRAME_STREAMS[source]
+    // Each frame stream carries one source only: a frame tagged otherwise is dropped.
+    setStreamValidator(name, (data) => {
+      const parsed = audioChunkSchema.safeParse(data)
+      return parsed.success && parsed.data.source === source ? parsed.data : null
+    })
+    onStream(name, (chunk) => handleAudioChunk(chunk))
+  }
+  setStreamValidator('audio:level', (data) => {
+    const parsed = audioLevelSchema.safeParse(data)
     return parsed.success ? parsed.data : null
   })
-  onStream('audio', (chunk) => handleAudioChunk(chunk))
+  onStream('audio:level', (level) => handleAudioLevel(level))
   registerHandler(ch.StreamOpen, ({ name }, event) => {
     const page = pageOf(event.senderFrame?.url)
     // Audio only comes from the hidden audio worker; it receives nothing else.
-    if ((name === 'audio') !== (page === 'audio')) {
+    if (AUDIO_WORKER_STREAMS.includes(name) !== (page === 'audio')) {
       throw new Error(`The "${name}" stream isn't available to this window`)
     }
     openStream(name, event.sender)
@@ -168,6 +181,7 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.AudioSetMicMuted, ({ muted }) => setMicMuted(muted))
 
   registerHandler(ch.AudioGetSources, () => getSourceStates())
+  registerHandler(ch.AudioGetEcho, () => getEchoState())
 
   registerHandler(ch.AudioSetMuted, ({ source, muted }) => setSourceMuted(source, muted))
 

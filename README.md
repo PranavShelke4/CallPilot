@@ -28,23 +28,23 @@ settings of every section and highlights the matches. Every setting has a one-li
 saves as soon as you change it (a small "Saved" toast confirms), and nothing opens a dialog:
 destructive actions (Delete all data, Reset settings) confirm in place.
 
-| Section | What's there |
-| --- | --- |
-| Account | Sign-in, plan, credits, or your own keys |
-| General | Launch at startup, app language, version, screenshot region |
-| Appearance | Theme, text size, opacity, width preset, and a live overlay preview |
-| Shortcuts | Shortcut table with a key recorder, conflict warnings, reset to defaults |
-| Audio | Devices, live Them / Me meters, a 10 s test record with playback |
-| Transcription | Provider, language, vocabulary, turn sensitivity (pause 1,400 to 400 ms) |
-| AI & Answers | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, max length, coding mode, a sample answer |
-| Speed | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts |
-| Providers & Keys | Masked keys, Test (health and round-trip ms) |
-| Profiles & Voice | Voice profile (from 👍 / 👎), preferred and banned phrases, documents |
-| Playbooks | Quick actions under the answer panel |
-| Privacy | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data |
-| Stealth | Stealth mode, lock during sessions, the capture self-test |
-| Advanced | Logs folder, export settings (JSON to Downloads, no keys), reset settings |
-| About | Version and build |
+| Section          | What's there                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Account          | Sign-in, plan, credits, or your own keys                                                                                  |
+| General          | Launch at startup, app language, version, screenshot region                                                               |
+| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                       |
+| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                  |
+| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                          |
+| Transcription    | Provider, language, vocabulary, turn sensitivity (pause 1,400 to 400 ms)                                                  |
+| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, max length, coding mode, a sample answer |
+| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                           |
+| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                              |
+| Profiles & Voice | Voice profile (from 👍 / 👎), preferred and banned phrases, documents                                                     |
+| Playbooks        | Quick actions under the answer panel                                                                                      |
+| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                             |
+| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                 |
+| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                 |
+| About            | Version and build                                                                                                         |
 
 If `npm install` finishes but `node_modules/electron/dist` is missing, Electron's binary
 download did not run. Fix it with:
@@ -152,11 +152,11 @@ each. They go over MessagePort streams (`src/shared/streams.ts`):
 ```ts
 // renderer (preload bridge)
 const off = window.callpilot.stream('transcript').onMessage((update) => {})
-window.callpilot.stream('audio').post(chunk) // audio worker only
+window.callpilot.stream('audio:them').post(frame) // audio worker only (also 'audio:me', 'audio:level')
 
 // main (src/main/ipc/streams.ts)
 broadcast('assist', event) // to every window that opened the stream
-onStream('audio', (chunk) => {}) // from renderers, after zod validation
+onStream('audio:them', (frame) => {}) // from renderers, after zod validation
 ```
 
 A window opens a stream once (`stream:open`). Main creates a `MessageChannelMain`, keeps one
@@ -319,13 +319,26 @@ transcript can label speakers: **Them** (`system`, what plays through your speak
   (no echo cancellation / noise suppression / auto gain). The mic uses `getUserMedia` with echo
   cancellation and auto gain on, and noise suppression off (it cut soft or distant speech).
 - Each stream runs the same AudioWorklet (`pcm-worklet.ts`, DSP in `dsp.ts`): mono, 16 kHz with an
-  anti-aliasing filter, PCM16, 100 ms chunks (1600 samples) tagged with their source, plus RMS/peak
-  for the overlay meters.
+  anti-aliasing filter, PCM16, **40 ms frames** (640 samples, each with its RMS/peak for the voice
+  gate). Frames go over one MessagePort stream per source, `audio:them` (system) and `audio:me`
+  (mic); main drops a frame whose source doesn't match its stream. Separately, the worklet measures
+  RMS/peak every **50 ms** and posts it on `audio:level`, which main forwards to the overlay meters.
+- **Speech-to-text frame size:** frames go to the provider as they are, except AssemblyAI, which
+  rejects audio under 50 ms: the engine joins frames to 80 ms and pads a short remainder with
+  silence when speech ends (`minFrameMs` in `src/main/stt/streaming.ts`).
 - **Voice activity detection** (`src/main/audio/vad.ts`): an energy gate with an adaptive threshold
   (20 dB above the 15th-percentile level of the last 10 s), a 200 ms attack, 800 ms hangover and
   300 ms pre-roll. It ignores the first 0.5 s (fade-in) and needs 1 s to learn the room, so speech in
   the first ~1.5 s after starting can be missed. Use `onSpeechChunk()` for speech-to-text (silence
   removed) or `onAudioChunk()` for everything; on stop, the log reports how much was sent.
+- **Echo guard** (`src/main/audio/echoGuard.ts`): without headphones the mic hears the meeting from
+  the speakers, and Chromium's echo cancellation only removes audio Chromium itself plays. The
+  guard correlates the "Me" and "Them" loudness envelopes (20 ms blocks, 3 s window) at delays of
+  -100..+500 ms; a steady match (smoothed score >= 0.75) means "Me" is echo. Those frames are not
+  sent to speech-to-text (silence goes in their place if a segment is open) and the overlay shows
+  a "use headphones" hint (`audio:echoChanged`). Double talk still passes: a frame clearly louder
+  than the predicted echo and the mic's noise floor is the user. It needs ~3-4 s of the other side
+  talking to engage.
 - **Mic controls:** Settings → Audio → "Capture my mic" (default on) and a microphone picker (falls
   back to the default if the chosen mic is unplugged). The overlay's mic button and the tray mute
   the mic; muting releases it completely, so nothing is captured.
@@ -726,11 +739,11 @@ Perplexity, Deepgram, AssemblyAI, Speechmatics and MongoDB (`src/shared/keys.ts`
 **Registry.** `src/main/providers/registry.ts` lists every provider with its role and
 capabilities (streaming, vision, web search, languages):
 
-| Role | Providers |
-| --- | --- |
-| Speech-to-text | Deepgram, AssemblyAI, Speechmatics, OpenAI |
-| Answers | OpenAI, Anthropic, Google (Gemini), Groq, Cerebras |
-| Web search | OpenAI, Google (Gemini), Perplexity |
+| Role           | Providers                                          |
+| -------------- | -------------------------------------------------- |
+| Speech-to-text | Deepgram, AssemblyAI, Speechmatics, OpenAI         |
+| Answers        | OpenAI, Anthropic, Google (Gemini), Groq, Cerebras |
+| Web search     | OpenAI, Google (Gemini), Perplexity                |
 
 Every model ID (answers, speech-to-text, search) lives in ONE file, `src/shared/llmModels.ts`,
 with the date each provider's docs were checked; the registry, Settings and the providers read

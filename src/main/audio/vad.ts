@@ -1,5 +1,5 @@
 /**
- * Voice activity gate: decides which 100 ms chunks are worth sending to speech-to-text.
+ * Voice activity gate: decides which 40 ms frames are worth sending to speech-to-text.
  *
  * Energy threshold + hangover:
  *   - `attackChunks` loud chunks in a row open the gate (speech start); a single loud
@@ -16,7 +16,7 @@
  *     soft start of the first word isn't clipped
  * Everything else (silence) is dropped, which is what saves speech-to-text cost.
  */
-import type { AudioChunk } from '@shared/audio'
+import { chunksFor, type AudioChunk } from '@shared/audio'
 
 export interface VadOptions {
   /** How far above the noise floor (dB) a chunk must be to count as speech. */
@@ -24,7 +24,7 @@ export interface VadOptions {
   /** Threshold limits (dBFS of chunk RMS). Also the threshold before any history exists. */
   minThresholdDb: number
   maxThresholdDb: number
-  /** Chunks of history for the noise floor (100 = 10 s). */
+  /** Chunks of history for the noise floor (250 = 10 s). */
   floorWindowChunks: number
   /** Percentile of recent levels taken as the noise floor (0..1). */
   floorPercentile: number
@@ -47,13 +47,14 @@ export const DEFAULT_VAD: VadOptions = {
   marginDb: 20,
   minThresholdDb: -50,
   maxThresholdDb: -25,
-  floorWindowChunks: 100,
+  // Durations are set in ms and converted to 40 ms frames.
+  floorWindowChunks: chunksFor(10_000),
   floorPercentile: 0.15,
-  settleChunks: 5, // 0.5 s
-  warmupChunks: 10, // 1 s
-  attackChunks: 2, // 200 ms
-  hangoverChunks: 8, // 800 ms
-  preRollChunks: 3 // 300 ms
+  settleChunks: chunksFor(500),
+  warmupChunks: chunksFor(1000),
+  attackChunks: chunksFor(200),
+  hangoverChunks: chunksFor(800),
+  preRollChunks: chunksFor(300)
 }
 
 export type VadEvent = { type: 'speech-start'; at: number } | { type: 'speech-end'; at: number }
@@ -102,10 +103,33 @@ export class VoiceActivityGate {
    * Feeds one chunk. Returns the chunks to forward (possibly several when the gate opens
    * with pre-roll) and any speech start/end event.
    */
-  process(chunk: AudioChunk): { forward: AudioChunk[]; event?: VadEvent } {
+  process(
+    chunk: AudioChunk,
+    opts: { suppress?: boolean } = {}
+  ): { forward: AudioChunk[]; event?: VadEvent } {
     this.total++
     this.seen++
     if (this.seen <= this.options.settleChunks) return { forward: [] }
+    if (opts.suppress) {
+      // Not the user's voice (echo of the speakers): kept out of the noise floor and the
+      // pre-roll, and never sent as audio. An open segment treats it as a pause: silence is
+      // sent in its place (keeping speech-to-text timing intact) until the hangover ends it.
+      this.loudRun = 0
+      this.preRoll = []
+      if (!this.open) return { forward: [] }
+      const silent: AudioChunk = {
+        ...chunk,
+        pcm: new Int16Array(chunk.pcm.length),
+        rms: 0,
+        peak: 0
+      }
+      this.sent++
+      this.quietRun++
+      if (this.quietRun < this.options.hangoverChunks) return { forward: [silent] }
+      this.open = false
+      this.quietRun = 0
+      return { forward: [silent], event: { type: 'speech-end', at: chunk.timestamp } }
+    }
     const db = rmsToDb(chunk.rms)
     const warmedUp = this.history.length >= this.options.warmupChunks
     const loud = warmedUp && db >= this.thresholdDb

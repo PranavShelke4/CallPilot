@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AssemblyAiAdapter } from './providers/assemblyai'
 import { DeepgramAdapter } from './providers/deepgram'
 import { SpeechmaticsAdapter } from './providers/speechmatics'
 import {
@@ -92,6 +93,40 @@ describe('StreamingSttProvider engine', () => {
     current().open()
     expect(current().audio()).toHaveLength(1)
     expect(current().audio()[0]!.length).toBe(3200)
+  })
+
+  it('joins 40 ms frames into frames of at least 50 ms for AssemblyAI, padding on flush', () => {
+    const { provider } = make(new AssemblyAiAdapter())
+    void provider.start(OPTS)
+    current().open()
+    current().server({ type: 'Begin', id: 'x', expires_at: 0 })
+    const frame = (v: number) => new Int16Array(640).fill(v) // 40 ms
+    provider.pushAudio(frame(1))
+    expect(current().audio()).toHaveLength(0) // 40 ms is too short on its own
+    provider.pushAudio(frame(2))
+    expect(
+      current()
+        .audio()
+        .map((b) => b.length)
+    ).toEqual([2560]) // 80 ms
+    provider.pushAudio(frame(3))
+    provider.flush() // speech ended: the remainder is padded to 50 ms
+    const sent = current().audio()
+    expect(sent.map((b) => b.length)).toEqual([2560, 1600])
+    expect(sent[1]!.readInt16LE(0)).toBe(3)
+    expect(sent[1]!.readInt16LE(1598)).toBe(0)
+  })
+
+  it('sends 40 ms frames as they are to services without a minimum (Deepgram)', () => {
+    const { provider } = make(new DeepgramAdapter())
+    void provider.start(OPTS)
+    current().open()
+    provider.pushAudio(new Int16Array(640).fill(7))
+    expect(
+      current()
+        .audio()
+        .map((b) => b.length)
+    ).toEqual([3200, 1280])
   })
 
   it('holds audio until the provider says it is ready (Speechmatics RecognitionStarted)', () => {

@@ -10,7 +10,7 @@
  */
 import { broadcast } from '../ipc/streams'
 import { app, type WebContents } from 'electron'
-import { AUDIO_SOURCES, type AudioSource } from '@shared/audio'
+import { AUDIO_CHUNK_MS, AUDIO_SOURCES, type AudioSource } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
 import { STT_PROVIDER_INFO, type SttProviderId, type SttTestResult } from '@shared/stt'
 import type {
@@ -159,7 +159,7 @@ function providerFor(source: AudioSource): SttProvider | null {
 onSpeechChunk((chunk) => {
   if (!active) return
   // chunk.timestamp is when the chunk ended; the provider wants its start.
-  providerFor(chunk.source)?.pushAudio(chunk.pcm, chunk.timestamp - 100)
+  providerFor(chunk.source)?.pushAudio(chunk.pcm, chunk.timestamp - AUDIO_CHUNK_MS)
 })
 
 onVoiceActivity((source, event) => {
@@ -361,7 +361,7 @@ export async function runTranscriptionTest(progressTo?: WebContents): Promise<St
   let sentSamples = 0
   const unsubscribe = onAudioChunk((chunk) => {
     if (chunk.source !== 'mic') return
-    provider.pushAudio(chunk.pcm, chunk.timestamp - 100)
+    provider.pushAudio(chunk.pcm, chunk.timestamp - AUDIO_CHUNK_MS)
     sentSamples += chunk.pcm.length
   })
   const progress = setInterval(() => {

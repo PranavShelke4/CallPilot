@@ -9,6 +9,7 @@ import {
   AUDIO_CHUNK_SAMPLES,
   AUDIO_SAMPLE_RATE,
   type AudioChunk,
+  type AudioLevel,
   type CaptureState
 } from '@shared/audio'
 
@@ -49,7 +50,7 @@ export function readPcm16Wav(buffer: Buffer, expectedRate = AUDIO_SAMPLE_RATE): 
   throw new Error('WAV has no data chunk')
 }
 
-/** 100 ms chunk `index` of `pcm`, looping, with its level. */
+/** 40 ms frame `index` of `pcm`, looping, with its level. */
 export function chunkAt(
   pcm: Int16Array,
   index: number,
@@ -77,7 +78,7 @@ export function chunkAt(
   }
 }
 
-/** Plays a WAV into the pipeline in real time (one chunk per 100 ms) while started. */
+/** Plays a WAV into the pipeline in real time (one frame per 40 ms, with its level) while started. */
 export class FakeAudioSource {
   private timer: ReturnType<typeof setInterval> | null = null
   private index = 0
@@ -86,15 +87,17 @@ export class FakeAudioSource {
   constructor(
     private readonly pcm: Int16Array,
     private readonly onChunk: (chunk: AudioChunk) => void,
-    private readonly onStatus: (state: CaptureState) => void
+    private readonly onStatus: (state: CaptureState) => void,
+    private readonly onLevel: (level: AudioLevel) => void = () => {}
   ) {}
 
   static fromFile(
     path: string,
     onChunk: (chunk: AudioChunk) => void,
-    onStatus: (state: CaptureState) => void
+    onStatus: (state: CaptureState) => void,
+    onLevel?: (level: AudioLevel) => void
   ): FakeAudioSource {
-    return new FakeAudioSource(readPcm16Wav(readFileSync(path)), onChunk, onStatus)
+    return new FakeAudioSource(readPcm16Wav(readFileSync(path)), onChunk, onStatus, onLevel)
   }
 
   start(): void {
@@ -104,7 +107,9 @@ export class FakeAudioSource {
     setTimeout(() => this.onStatus({ state: 'capturing' }), 0)
     this.timer = setInterval(
       () => {
-        this.onChunk(chunkAt(this.pcm, this.index++, this.seq++, Date.now()))
+        const chunk = chunkAt(this.pcm, this.index++, this.seq++, Date.now())
+        this.onChunk(chunk)
+        this.onLevel({ source: chunk.source, rms: chunk.rms, peak: chunk.peak })
       },
       (AUDIO_CHUNK_SAMPLES / AUDIO_SAMPLE_RATE) * 1000
     )

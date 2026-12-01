@@ -3,7 +3,8 @@
  * Docs: https://www.assemblyai.com/docs/api-reference/streaming-api/streaming-api
  *   - wss://streaming.assemblyai.com/v3/ws?speech_model=...&sample_rate=16000&encoding=pcm_s16le
  *   - auth: `Authorization: <key>` (no "Bearer")
- *   - audio: binary PCM frames of 20-1000 ms (we send 100 ms)
+ *   - audio: binary PCM frames of 50-1000 ms (capture frames are 40 ms, so the engine
+ *     joins them: minFrameMs)
  *   - server: Begin, Turn (each Turn supersedes the previous one for its turn_order;
  *     end_of_turn = final), Termination, Error; word times in ms from stream start
  *   - client: UpdateConfiguration, ForceEndpoint, Terminate
@@ -28,6 +29,7 @@ export class AssemblyAiAdapter implements SttAdapter {
   /** No inactivity_timeout is set, so no KeepAlive is required; pings keep proxies happy. */
   readonly keepAlive = { kind: 'ping', everyMs: 30_000 } as const
   readonly silenceOnReady = false
+  readonly minFrameMs = 50
   private options: SttStartOptions | null = null
   /** Text of the last Error message: AssemblyAI then closes with "See Error message for details." */
   private lastError = ''

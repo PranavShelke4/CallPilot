@@ -30,30 +30,33 @@ describe('fake system audio (dev only)', () => {
     expect(() => readPcm16Wav(Buffer.from('nope'))).toThrow('Not a WAV')
   })
 
-  it('cuts 100 ms chunks with levels, looping the file', () => {
-    const pcm = new Int16Array(2400).fill(16384) // 150 ms at half scale
-    const second = chunkAt(pcm, 1, 1, 0) // samples 1600..3199, wrapping after 2400
-    expect(second.pcm).toHaveLength(1600)
+  it('cuts 40 ms frames with levels, looping the file', () => {
+    const pcm = new Int16Array(1000).fill(16384) // 62.5 ms at half scale
+    const second = chunkAt(pcm, 1, 1, 0) // samples 640..1279, wrapping after 1000
+    expect(second.pcm).toHaveLength(640)
     expect(second.rms).toBeCloseTo(0.5)
     expect(second.peak).toBeCloseTo(0.5)
     expect(second.source).toBe('system')
   })
 
-  it('reports capturing, then one chunk per 100 ms until stopped', async () => {
+  it('reports capturing, then one frame (and level) per 40 ms until stopped', async () => {
     vi.useFakeTimers()
     const chunks: AudioChunk[] = []
     const states: CaptureState[] = []
+    const levels: number[] = []
     const source = new FakeAudioSource(
       new Int16Array(1600),
       (c) => chunks.push(c),
-      (s) => states.push(s)
+      (s) => states.push(s),
+      (l) => levels.push(l.rms)
     )
     source.start()
-    await vi.advanceTimersByTimeAsync(350)
+    await vi.advanceTimersByTimeAsync(130)
     source.stop()
     await vi.advanceTimersByTimeAsync(500)
     expect(states).toEqual([{ state: 'capturing' }, { state: 'stopped' }])
     expect(chunks.map((c) => c.seq)).toEqual([0, 1, 2])
+    expect(levels).toHaveLength(3)
     vi.useRealTimers()
   })
 })

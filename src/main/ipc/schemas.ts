@@ -64,7 +64,7 @@ const shortcutBindingsPatch = z.strictObject(
   ) as Record<(typeof SHORTCUT_ACTIONS)[number], z.ZodOptional<z.ZodNullable<typeof accelerator>>>
 ) satisfies z.ZodType<ShortcutBindingsPatch>
 
-/** One audio frame from the audio worker (checked on every message of the "audio" stream). */
+/** One 40 ms audio frame from the audio worker (checked on every "audio:them"/"audio:me" message). */
 export const audioChunkSchema = z.strictObject({
   source: z.enum(AUDIO_SOURCES),
   seq: z.number().int().nonnegative(),
@@ -75,6 +75,13 @@ export const audioChunkSchema = z.strictObject({
   rms: level,
   peak: level,
   timestamp: z.number()
+})
+
+/** A level reading from the audio worker (every 50 ms per source, "audio:level"). */
+export const audioLevelSchema = z.strictObject({
+  source: z.enum(AUDIO_SOURCES),
+  rms: level,
+  peak: level
 })
 
 const shortList = z.array(z.string().max(300)).max(40)
@@ -140,6 +147,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   ]),
   'audio:getMicState': z.undefined(),
   'audio:getSources': z.undefined(),
+  'audio:getEcho': z.undefined(),
   'audio:setMuted': z.strictObject({ source: z.enum(AUDIO_SOURCES), muted: z.boolean() }),
   'audio:setMicMuted': z.strictObject({ muted: z.boolean() }),
   'audio:saveDebugRecording': z.undefined(),

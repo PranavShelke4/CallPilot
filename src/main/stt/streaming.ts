@@ -70,6 +70,11 @@ export interface SttAdapter {
   readonly keepAlive: KeepAlive
   /** Send 100 ms of silence once the connection is ready (some services expect audio early). */
   readonly silenceOnReady: boolean
+  /**
+   * Shortest audio frame the service accepts, in ms (AssemblyAI: 50). Shorter capture frames
+   * are joined until they reach it; a remainder is padded with silence on flush/close.
+   */
+  readonly minFrameMs?: number
   url(opts: SttStartOptions, baseUrl?: string): string
   headers(apiKey: string): Record<string, string>
   /** New connection opened. Return true if audio may be sent right away. */
@@ -155,6 +160,10 @@ export class StreamingSttProvider implements SttProvider {
   private bufferedSamples = 0
   private droppedWarned = false
   private lastSendAt = 0
+  /** Frames held back until they add up to `adapter.minFrameMs`. */
+  private pending: Int16Array[] = []
+  private pendingSamples = 0
+  private pendingAt = 0
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private keepAliveTimer: ReturnType<typeof setInterval> | undefined
   private stableTimer: ReturnType<typeof setTimeout> | undefined
@@ -328,6 +337,8 @@ export class StreamingSttProvider implements SttProvider {
     if (this.ready) return
     this.ready = true
     clearTimeout(this.readyTimer)
+    this.pending = [] // a remainder from a previous connection is not replayed
+    this.pendingSamples = 0
     this.flushBuffer()
     if (this.adapter.silenceOnReady && this.clock.position === 0) {
       this.sendAudio(new Int16Array(AUDIO_SAMPLE_RATE / 10), Date.now())
@@ -380,7 +391,39 @@ export class StreamingSttProvider implements SttProvider {
     this.reconnectTimer = setTimeout(() => this.connect(), retryInMs)
   }
 
+  private get minFrameSamples(): number {
+    return Math.ceil(((this.adapter.minFrameMs ?? 0) * AUDIO_SAMPLE_RATE) / 1000)
+  }
+
   private sendAudio(pcm: Int16Array, capturedAt: number): void {
+    const min = this.minFrameSamples
+    if (pcm.length >= min && this.pendingSamples === 0) {
+      this.sendFrame(pcm, capturedAt)
+      return
+    }
+    if (this.pendingSamples === 0) this.pendingAt = capturedAt
+    this.pending.push(pcm)
+    this.pendingSamples += pcm.length
+    if (this.pendingSamples >= min) this.sendPending(false)
+  }
+
+  /** Sends the held-back frames as one; `pad` fills a short remainder with silence. */
+  private sendPending(pad: boolean): void {
+    if (this.pendingSamples === 0) return
+    const out = new Int16Array(
+      pad ? Math.max(this.pendingSamples, this.minFrameSamples) : this.pendingSamples
+    )
+    let at = 0
+    for (const part of this.pending) {
+      out.set(part, at)
+      at += part.length
+    }
+    this.pending = []
+    this.pendingSamples = 0
+    this.sendFrame(out, this.pendingAt)
+  }
+
+  private sendFrame(pcm: Int16Array, capturedAt: number): void {
     const socket = this.socket
     if (!socket || socket.readyState !== OPEN || !this.ready) return
     const frame = this.adapter.encodeAudio(pcm, this.ctx)
@@ -433,7 +476,10 @@ export class StreamingSttProvider implements SttProvider {
   }
 
   flush(): void {
-    if (this.ready && this.socket?.readyState === OPEN) this.adapter.flush(this.ctx)
+    if (this.ready && this.socket?.readyState === OPEN) {
+      this.sendPending(true)
+      this.adapter.flush(this.ctx)
+    }
   }
 
   /** Asks the server for its final results, then closes. Buffered audio is discarded. */
@@ -458,6 +504,7 @@ export class StreamingSttProvider implements SttProvider {
         resolve()
       })
       if (socket.readyState === OPEN && this.ready) {
+        this.sendPending(true)
         if (this.adapter.requestClose(this.ctx)) socket.close(1000)
       } else {
         socket.terminate()

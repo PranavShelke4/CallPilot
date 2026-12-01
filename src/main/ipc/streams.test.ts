@@ -91,11 +91,13 @@ describe('main streams', () => {
 
   it('passes renderer messages to onStream after validation', async () => {
     const { openStream, onStream, setStreamValidator, ipcStats } = await load()
-    setStreamValidator('audio', (d) => ((d as { seq?: unknown }).seq === 1 ? (d as never) : null))
+    setStreamValidator('audio:them', (d) =>
+      (d as { seq?: unknown }).seq === 1 ? (d as never) : null
+    )
     const got = vi.fn()
-    const off = onStream('audio', got)
+    const off = onStream('audio:them', got)
     const win = fakeWindow(3)
-    openStream('audio', win.wc)
+    openStream('audio:them', win.wc)
     const port = win.received[0]!.port
     port.postMessage({ seq: 'bad' })
     port.postMessage({ seq: 1 })

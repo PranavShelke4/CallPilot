@@ -3,7 +3,7 @@
  * never touched; CALLPILOT_PERF=1 also keeps it off your global shortcuts), then checks:
  *   - the overlay opens with an isolated, sandboxed renderer
  *   - audio frames from the hidden audio worker reach main over their MessagePort stream
- *   - other windows can't open the audio stream
+ *   - other windows can't open the audio streams
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -135,12 +135,14 @@ describe('CallPilot app', () => {
     await evaluate(
       worker,
       `(() => {
-        const s = window.callpilot.stream('audio')
-        for (let seq = 0; seq < 5; seq++) {
-          s.post({ source: 'system', seq, sampleRate: 16000, pcm: new Int16Array(1600), rms: 0, peak: 0, timestamp: Date.now() })
+        const them = window.callpilot.stream('audio:them')
+        for (let seq = 0; seq < 4; seq++) {
+          them.post({ source: 'system', seq, sampleRate: 16000, pcm: new Int16Array(640), rms: 0, peak: 0, timestamp: Date.now() })
         }
-        // A malformed frame is dropped by main's validation.
-        s.post({ source: 'system', seq: 9, sampleRate: 8000, pcm: new Int16Array(3), rms: 0, peak: 0, timestamp: 0 })
+        window.callpilot.stream('audio:level').post({ source: 'system', rms: 0.1, peak: 0.2 })
+        // Dropped by main's validation: a malformed frame, and a mic frame on the "Them" stream.
+        them.post({ source: 'system', seq: 9, sampleRate: 8000, pcm: new Int16Array(3), rms: 0, peak: 0, timestamp: 0 })
+        them.post({ source: 'mic', seq: 10, sampleRate: 16000, pcm: new Int16Array(640), rms: 0, peak: 0, timestamp: 0 })
         return true
       })()`
     )
@@ -152,14 +154,14 @@ describe('CallPilot app', () => {
     expect(after - before).toBe(5)
   })
 
-  it('refuses the audio stream to other windows', async () => {
+  it('refuses the audio streams to other windows', async () => {
     const overlay = await findTarget(
       port,
       (t) => t.type === 'page' && t.url.includes('overlay.html')
     )
     const error = await evaluate(
       overlay,
-      `window.callpilot.invoke('stream:open', { name: 'audio' }).then(() => 'opened', (e) => e.message)`
+      `window.callpilot.invoke('stream:open', { name: 'audio:them' }).then(() => 'opened', (e) => e.message)`
     )
     expect(String(error)).toMatch(/isn't available to this window/)
   })

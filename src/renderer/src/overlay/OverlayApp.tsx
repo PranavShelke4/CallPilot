@@ -5,6 +5,7 @@ import { useSettingsAppearance } from '../lib/useSettingsAppearance'
 import { useOverlayStore } from '../stores/overlay'
 import { AskBox } from './AskBox'
 import { CloudTimeBanner } from './CloudTimeBanner'
+import { EchoBanner } from './EchoBanner'
 import { AttachmentTray, DropZone } from './Attachments'
 import { ShortcutToast } from './ShortcutToast'
 import { StealthMarker } from './StealthMarker'
@@ -77,6 +78,7 @@ export function OverlayApp() {
               <StealthWarning />
               <SessionEndedBanner />
               <CloudTimeBanner />
+              <EchoBanner />
               <OverlayTabs drawerOpen={drawerOpen} onCloseDrawer={() => setDrawerOpen(false)} />
               <QuickActionBar />
               <AttachmentTray />

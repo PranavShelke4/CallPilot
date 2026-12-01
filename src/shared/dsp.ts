@@ -145,6 +145,39 @@ export interface PcmChunk {
   peak: number
 }
 
+export interface LevelReading {
+  rms: number
+  peak: number
+}
+
+/** What the PCM16 worklet posts to its page: audio frames, and levels on their own clock. */
+export type WorkletMessage = ({ type: 'frame' } & PcmChunk) | ({ type: 'level' } & LevelReading)
+
+/** RMS and peak over every `size` samples (the meters' clock, independent of frame size). */
+export class LevelMeter {
+  private count = 0
+  private sumSquares = 0
+  private peak = 0
+
+  constructor(
+    private readonly size: number,
+    private readonly onLevel: (level: LevelReading) => void
+  ) {}
+
+  push(sample: number): void {
+    const a = sample < 0 ? (sample < -1 ? 1 : -sample) : sample > 1 ? 1 : sample
+    this.sumSquares += a * a
+    if (a > this.peak) this.peak = a
+    if (++this.count === this.size) {
+      const level = { rms: Math.sqrt(this.sumSquares / this.size), peak: this.peak }
+      this.count = 0
+      this.sumSquares = 0
+      this.peak = 0
+      this.onLevel(level)
+    }
+  }
+}
+
 /** Collects float samples into fixed-size PCM16 chunks, tracking RMS and peak. */
 export class Chunker {
   private pcm: Int16Array

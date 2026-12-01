@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { AudioChunk } from '@shared/audio'
+import { AUDIO_CHUNK_MS, AUDIO_CHUNK_SAMPLES, type AudioChunk } from '@shared/audio'
 import { PcmRingBuffer } from './ring'
 import { DEFAULT_VAD, rmsToDb, VoiceActivityGate } from './vad'
 
 let t = 0
 function chunk(db: number): AudioChunk {
-  t += 100
+  t += AUDIO_CHUNK_MS
   return {
     source: 'mic',
-    seq: t / 100,
+    seq: t / AUDIO_CHUNK_MS,
     sampleRate: 16_000,
-    pcm: new Int16Array(1600),
+    pcm: new Int16Array(AUDIO_CHUNK_SAMPLES),
     rms: db === -Infinity ? 0 : 10 ** (db / 20),
     peak: 0,
     timestamp: t
@@ -19,6 +19,22 @@ function chunk(db: number): AudioChunk {
 
 const QUIET = -60
 const SPEECH = -25
+
+/** Enough frames to get past the default settle + warm-up. */
+const SETTLED = DEFAULT_VAD.settleChunks + DEFAULT_VAD.warmupChunks + 10
+
+/** Sends `attackChunks` loud frames (the gate must stay shut until the last); returns them all. */
+function attack(vad: VoiceActivityGate, db: number) {
+  const sent: AudioChunk[] = []
+  for (let i = 0; i < DEFAULT_VAD.attackChunks - 1; i++) {
+    const c = chunk(db)
+    sent.push(c)
+    expect(vad.process(c).event).toBeUndefined()
+  }
+  const last = chunk(db)
+  sent.push(last)
+  return { sent, out: vad.process(last) }
+}
 
 describe('rmsToDb', () => {
   it('converts linear RMS to dBFS', () => {
@@ -122,7 +138,7 @@ describe('PcmRingBuffer', () => {
     expect(Array.from(r.snapshot())).toEqual([3, 4, 5, 6])
   })
 
-  it('holds 30 s of 16 kHz audio in 100 ms chunks', () => {
+  it('holds 30 s of 16 kHz audio in 100 ms pushes', () => {
     const r = new PcmRingBuffer(30 * 16_000)
     for (let i = 0; i < 400; i++) r.push(new Int16Array(1600).fill(i)) // 40 s
     const s = r.snapshot()
@@ -155,17 +171,15 @@ describe('VoiceActivityGate adaptive threshold', () => {
 
   it('still detects speech over that noise', () => {
     const vad = new VoiceActivityGate()
-    speechRun(vad, -36, 50)
-    expect(vad.process(chunk(-18)).event).toBeUndefined() // attack: needs 2 loud chunks
-    expect(vad.process(chunk(-18)).event?.type).toBe('speech-start')
+    speechRun(vad, -36, SETTLED)
+    expect(attack(vad, -18).out.event?.type).toBe('speech-start') // 200 ms of loud frames
   })
 
   it('treats system-audio digital silence as silence and opens on quiet speech', () => {
     const vad = new VoiceActivityGate()
-    expect(speechRun(vad, -Infinity, 30)).toBe(0)
+    expect(speechRun(vad, -Infinity, SETTLED)).toBe(0)
     expect(vad.thresholdDb).toBe(DEFAULT_VAD.minThresholdDb)
-    vad.process(chunk(-40))
-    expect(vad.process(chunk(-40)).event?.type).toBe('speech-start')
+    expect(attack(vad, -40).out.event?.type).toBe('speech-start')
   })
 
   it('keeps the floor at the noise during continuous conversation', () => {
@@ -185,7 +199,7 @@ describe('VoiceActivityGate adaptive threshold', () => {
 describe('VoiceActivityGate attack', () => {
   it('ignores single loud chunks (key clicks, bumps)', () => {
     const vad = new VoiceActivityGate()
-    for (let i = 0; i < 30; i++) vad.process(chunk(-55))
+    for (let i = 0; i < SETTLED; i++) vad.process(chunk(-55))
     for (let i = 0; i < 10; i++) {
       expect(vad.process(chunk(-20)).forward).toEqual([]) // click
       expect(vad.process(chunk(-55)).forward).toEqual([])
@@ -193,16 +207,14 @@ describe('VoiceActivityGate attack', () => {
     expect(vad.stats.speechChunks).toBe(0)
   })
 
-  it('opens on two loud chunks and sends the pre-roll plus both', () => {
+  it('opens on 200 ms of loud frames and sends the pre-roll plus all of them', () => {
     const vad = new VoiceActivityGate()
-    const quiet = Array.from({ length: 30 }, () => chunk(-55))
+    const quiet = Array.from({ length: SETTLED }, () => chunk(-55))
     quiet.forEach((c) => vad.process(c))
-    const s1 = chunk(-20)
-    const s2 = chunk(-20)
-    expect(vad.process(s1).forward).toEqual([])
-    const out = vad.process(s2)
-    expect(out.forward).toEqual([...quiet.slice(-3), s1, s2])
-    expect(out.event).toEqual({ type: 'speech-start', at: quiet.at(-3)!.timestamp })
+    const { sent, out } = attack(vad, -20)
+    const preRoll = quiet.slice(-DEFAULT_VAD.preRollChunks)
+    expect(out.forward).toEqual([...preRoll, ...sent])
+    expect(out.event).toEqual({ type: 'speech-start', at: preRoll[0]!.timestamp })
   })
 
   it('rejects a fluctuating quiet room like the one measured live (-59..-30 dBFS)', () => {
@@ -234,8 +246,7 @@ describe('VoiceActivityGate warm-up', () => {
 
   it('opens normally once settled and warmed up', () => {
     const vad = new VoiceActivityGate()
-    for (let i = 0; i < 15; i++) vad.process(chunk(-60))
-    vad.process(chunk(-20))
-    expect(vad.process(chunk(-20)).event?.type).toBe('speech-start')
+    for (let i = 0; i < SETTLED; i++) vad.process(chunk(-60))
+    expect(attack(vad, -20).out.event?.type).toBe('speech-start')
   })
 })

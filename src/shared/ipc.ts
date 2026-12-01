@@ -20,6 +20,7 @@ import type {
   AudioSourceStates,
   CaptureStatus,
   DebugRecordingResult,
+  EchoState,
   MicState
 } from './audio'
 import type { TranscriptSegment, TranscriptionStatus } from './transcript'
@@ -57,6 +58,7 @@ export const IpcChannels = {
     AudioGetMicState: 'audio:getMicState',
     AudioSetMicMuted: 'audio:setMicMuted',
     AudioGetSources: 'audio:getSources',
+    AudioGetEcho: 'audio:getEcho',
     AudioSetMuted: 'audio:setMuted',
     AudioSaveDebugRecording: 'audio:saveDebugRecording',
     AppGetVersion: 'app:getVersion',
@@ -168,6 +170,7 @@ export const IpcChannels = {
     AudioControl: 'audio:control',
     AudioMicStateChanged: 'audio:micStateChanged',
     AudioSourcesChanged: 'audio:sourcesChanged',
+    AudioEchoChanged: 'audio:echoChanged',
     ListeningChanged: 'listening:changed',
     HomeChanged: 'home:changed',
     ResumesChanged: 'resumes:changed',
@@ -205,6 +208,8 @@ export interface IpcInvokeMap {
   'audio:getMicState': { request: void; response: MicState }
   /** Per-source state for the overlay's source buttons (capturing / reconnecting / muted / off). */
   'audio:getSources': { request: void; response: AudioSourceStates }
+  /** Whether the mic is currently picking up the speakers ("use headphones"). */
+  'audio:getEcho': { request: void; response: EchoState }
   /** Mute or unmute system audio or the mic. */
   'audio:setMuted': {
     request: { source: AudioSource; muted: boolean }
@@ -428,6 +433,8 @@ export interface IpcEventMap {
   'audio:micStateChanged': MicState
   /** Main -> windows: a source started, stopped, was muted or is reconnecting. */
   'audio:sourcesChanged': AudioSourceStates
+  /** Main -> windows: the mic started or stopped mirroring the speakers (echo guard). */
+  'audio:echoChanged': EchoState
   /** Main -> windows: listening started, paused or stopped. */
   'listening:changed': { listening: boolean }
   /** Main -> windows: a session was planned, started or ended (Home refreshes). */

@@ -58,8 +58,8 @@ describe('createStreamEndpoint', () => {
 
   it('copies typed arrays (audio frames) intact', async () => {
     const { a, b, adapter } = pair()
-    const sender = createStreamEndpoint('audio', a, adapter(a))
-    const receiver = createStreamEndpoint('audio', b, adapter(b))
+    const sender = createStreamEndpoint('audio:them', a, adapter(a))
+    const receiver = createStreamEndpoint('audio:them', b, adapter(b))
     opened.push(sender, receiver)
     const pcm = Int16Array.from({ length: 1600 }, (_, i) => i - 800)
     const got = new Promise((r) => receiver.onMessage((c) => r(c.pcm)))
@@ -139,7 +139,7 @@ describe('createStreamEndpoint', () => {
 
 describe('isStreamName', () => {
   it('accepts only declared streams', () => {
-    expect(isStreamName('audio')).toBe(true)
+    expect(isStreamName('audio:them')).toBe(true)
     expect(isStreamName('assist')).toBe(true)
     expect(isStreamName('secrets')).toBe(false)
     expect(isStreamName(1)).toBe(false)

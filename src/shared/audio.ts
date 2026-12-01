@@ -11,10 +11,19 @@ export type AudioSource = (typeof AUDIO_SOURCES)[number]
 export const SPEAKER_LABELS: Record<AudioSource, string> = { system: 'Them', mic: 'Me' }
 
 export const AUDIO_SAMPLE_RATE = 16_000
-export const AUDIO_CHUNK_MS = 100
-export const AUDIO_CHUNK_SAMPLES = (AUDIO_SAMPLE_RATE * AUDIO_CHUNK_MS) / 1000 // 1600
+export const AUDIO_CHUNK_MS = 40
+export const AUDIO_CHUNK_SAMPLES = (AUDIO_SAMPLE_RATE * AUDIO_CHUNK_MS) / 1000 // 640
+/** The worklet reports each source's level this often, separately from the frames. */
+export const AUDIO_LEVEL_MS = 50
+export const AUDIO_LEVEL_SAMPLES = (AUDIO_SAMPLE_RATE * AUDIO_LEVEL_MS) / 1000 // 800
 
-/** One 100 ms block of mono 16 kHz PCM16 audio. */
+/** Whole frames that cover `ms` of audio (at least one). */
+export const chunksFor = (ms: number): number => Math.max(1, Math.round(ms / AUDIO_CHUNK_MS))
+
+/** Worker -> main frame stream for each source ("Them" = system audio, "Me" = mic). */
+export const AUDIO_FRAME_STREAMS = { system: 'audio:them', mic: 'audio:me' } as const
+
+/** One 40 ms frame of mono 16 kHz PCM16 audio. */
 export interface AudioChunk {
   source: AudioSource
   /** Increments per chunk within one capture; gaps mean dropped chunks. */
@@ -75,7 +84,7 @@ export function captureErrorMessage(source: AudioSource, code: CaptureErrorCode)
   return SOURCE_MESSAGES[source][code] ?? SHARED_MESSAGES[code] ?? 'Audio capture failed.'
 }
 
-/** Audio level for meters (main -> overlay). */
+/** Audio level for meters: worker -> main every 50 ms ("audio:level"), then main -> overlay. */
 export interface AudioLevel {
   source: AudioSource
   rms: number
@@ -101,6 +110,14 @@ export interface MicState {
  */
 export type SourceState = 'capturing' | 'reconnecting' | 'muted' | 'off'
 export type AudioSourceStates = Record<AudioSource, SourceState>
+
+/**
+ * Echo guard: the mic is picking up the meeting from the speakers. Those "Me" frames are
+ * dropped (not transcribed or billed) and the overlay suggests headphones.
+ */
+export interface EchoState {
+  detected: boolean
+}
 
 /** Result of saving the debug recorder's last 30 seconds. */
 export interface DebugRecordingResult {
