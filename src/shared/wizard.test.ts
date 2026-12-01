@@ -23,9 +23,9 @@ describe('wizard rules', () => {
     expect(needsResume('sales')).toBe(false)
   })
 
-  it('offers 50 languages with unique codes', () => {
-    expect(SESSION_LANGUAGES).toHaveLength(50)
-    expect(new Set(SESSION_LANGUAGES.map((l) => l.code)).size).toBe(50)
+  it('offers 51 languages (50 + Hinglish) with unique codes', () => {
+    expect(SESSION_LANGUAGES).toHaveLength(51)
+    expect(new Set(SESSION_LANGUAGES.map((l) => l.code)).size).toBe(51)
   })
 
   it('uses the session language for speech-to-text when supported, else auto-detect', () => {

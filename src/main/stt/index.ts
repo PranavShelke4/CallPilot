@@ -18,7 +18,10 @@ import { app, type WebContents } from 'electron'
 import { AUDIO_CHUNK_MS, AUDIO_SOURCES, type AudioSource } from '@shared/audio'
 import { IpcChannels } from '@shared/ipc'
 import {
+  failoverOrder,
+  primarySttProvider,
   STT_PROVIDER_INFO,
+  turnTimings,
   TURN_PROVIDERS,
   type SttProviderId,
   type SttTestResult
@@ -35,6 +38,7 @@ import {
   getSourceStates,
   onAudioChunk,
   onSpeechChunk,
+  onVoiceFrame,
   reportSttReconnecting,
   onVoiceActivity,
   startTestCapture,
@@ -51,7 +55,8 @@ import { cloud, CloudError } from '../cloud'
 import { createSttProvider } from './providers'
 import { FatalCredentialsError, type StreamingDeps } from './streaming'
 import { CONTEXT_TURNS, TurnManager } from './transcript'
-import type { SttProvider, SttStatus } from './types'
+import { SttSession } from './session'
+import type { SttEvents, SttStatus } from './types'
 
 export { CONTEXT_TOKENS, CONTEXT_TURNS, estimateTokens } from './transcript'
 
@@ -82,12 +87,9 @@ export function onTranscriptUpdate(listener: (update: TranscriptUpdate) => void)
   return () => updateListeners.delete(listener)
 }
 
-const providers = new Map<AudioSource, SttProvider>()
 const providerStatus = new Map<AudioSource, SttStatus['state']>()
-// Read when transcription starts (not at import: settings must not load before the data
-// folder is pinned).
-let providerId: SttProviderId = 'deepgram'
-let apiKey: string | null = null
+/** The running session (null when not transcribing): connections, turn detection, failover. */
+let session: SttSession | null = null
 let active = false
 let status: TranscriptionStatus = { state: 'off', reason: 'not-listening' }
 let fatalListener: (message: string) => void = () => {}
@@ -116,13 +118,14 @@ export function setTranscriptionFatalListener(listener: (message: string) => voi
   fatalListener = listener
 }
 
+const cloudMode = () => getSettings().cloudMode === 'cloud'
+
 /** Dev only: CALLPILOT_STT_URL=ws://... points the selected provider at a local server. */
-function devDeps(): StreamingDeps {
+function devDeps(id: SttProviderId): StreamingDeps {
   const url = app.isPackaged ? undefined : process.env['CALLPILOT_STT_URL']
-  const id = providerId
   return {
     ...(url ? { baseUrl: url } : {}),
-    ...(getSettings().cloudMode === 'cloud'
+    ...(cloudMode()
       ? {
           credentials: () =>
             cloud
@@ -147,72 +150,120 @@ function devDeps(): StreamingDeps {
   }
 }
 
-/** Reads the selected provider's key. Throws a readable error if it can't be decrypted. */
+/** Reads a provider's key. Throws a readable error if it can't be decrypted. */
 function keyFor(id: SttProviderId): string | null {
   return getApiKey(STT_PROVIDER_INFO[id].key)
 }
 
-function providerFor(source: AudioSource): SttProvider | null {
-  const existing = providers.get(source)
-  if (existing) return existing
-  if (!apiKey) return null
-
-  const provider = createSttProvider(providerId, apiKey, devDeps())
-  const speaker = SPEAKER[source]
-  provider.on('partial', (p) => manager.handlePartial(speaker, p))
-  provider.on('final', (f) => manager.handleFinal(speaker, f))
-  provider.on('startOfTurn', (t) => manager.handleStartOfTurn(speaker, t))
-  provider.on('eagerEndOfTurn', (t) => manager.handleEagerEndOfTurn(speaker, t))
-  provider.on('turnResumed', () => manager.handleTurnResumed(speaker))
-  provider.on('endOfTurn', (t) => {
-    if (source === 'system') {
-      const session = currentSession().id
-      markAt('speech_end', session, t.speechEnd)
-      markAt('eot_received', session, t.eotReceivedAt)
-    }
-    manager.handleEndOfTurn(speaker, t)
-  })
-  provider.on('status', (s) => {
-    providerStatus.set(source, s.state)
-    reportSttReconnecting(source, s.state === 'reconnecting')
-    refreshStatus()
-  })
-  provider.on('error', (e) => {
-    if (!e.fatal) return // the engine logs and retries on its own
-    if (!active) return // already halted by the other source
-    // Halt until listening restarts: otherwise the next speech chunk would open a new
-    // connection and hit the same error again.
-    active = false
-    apiKey = null
-    log.warn(`Transcription stopped: ${e.message}`)
-    setStatus({ state: 'error', message: e.message })
-    fatalListener(e.message)
-    void stopProviders()
-  })
-  providers.set(source, provider)
-
-  const { transcriptionLanguage } = getSettings()
-  const vocabulary = effectiveVocabulary()
-  if (providerId === 'deepgram-flux' && !transcriptionLanguage.startsWith('en')) {
-    log.warn(`Deepgram Flux is English-only; transcribing ${source} as English`)
+/** Whether a provider can run now: CallPilot cloud, or its key is saved. */
+function available(id: SttProviderId): boolean {
+  if (cloudMode()) return true
+  try {
+    return !!keyFor(id)
+  } catch {
+    return false
   }
-  void provider.start({ language: transcriptionLanguage, keywords: vocabulary, source })
-  log.info(
-    `Transcribing ${source} with ${STT_PROVIDER_INFO[providerId].label} ` +
-      `(${transcriptionLanguage}, ${vocabulary.length} vocabulary terms)`
-  )
-  return provider
+}
+
+/** Results and turn events from the session, into the TurnManager. */
+function deliver<E extends keyof SttEvents>(
+  source: AudioSource,
+  event: E,
+  payload: SttEvents[E]
+): void {
+  const speaker = SPEAKER[source]
+  switch (event) {
+    case 'partial':
+      manager.handlePartial(speaker, payload as SttEvents['partial'])
+      break
+    case 'final':
+      manager.handleFinal(speaker, payload as SttEvents['final'])
+      break
+    case 'startOfTurn':
+      manager.handleStartOfTurn(speaker, payload as SttEvents['startOfTurn'])
+      break
+    case 'eagerEndOfTurn':
+      manager.handleEagerEndOfTurn(speaker, payload as SttEvents['eagerEndOfTurn'])
+      break
+    case 'turnResumed':
+      manager.handleTurnResumed(speaker)
+      break
+    case 'endOfTurn': {
+      const t = payload as SttEvents['endOfTurn']
+      if (source === 'system') {
+        const id = currentSession().id
+        markAt('speech_end', id, t.speechEnd)
+        markAt('eot_received', id, t.eotReceivedAt)
+      }
+      manager.handleEndOfTurn(speaker, t)
+      break
+    }
+    case 'status': {
+      const s = payload as SttEvents['status']
+      providerStatus.set(source, s.state)
+      reportSttReconnecting(source, s.state === 'reconnecting')
+      refreshStatus()
+      break
+    }
+    case 'error':
+      break // the engine logs and retries; the session handles failover
+  }
+}
+
+/** Every provider failed for good: halt until listening restarts. */
+function halt(message: string): void {
+  if (!active) return
+  active = false
+  log.warn(`Transcription stopped: ${message}`)
+  setStatus({ state: 'error', message })
+  fatalListener(message)
+  void stopProviders()
+}
+
+function createSession(chain: SttProviderId[]): SttSession {
+  return new SttSession({
+    chain,
+    createProvider: (id) =>
+      createSttProvider(id, cloudMode() ? 'cloud' : (keyFor(id) ?? ''), devDeps(id)),
+    startOptions: (source) => {
+      const language = getSettings().transcriptionLanguage
+      const keywords = effectiveVocabulary()
+      log.info(
+        `Transcribing ${source} with ${STT_PROVIDER_INFO[session?.providerId ?? chain[0]!].label} ` +
+          `(${language}, ${keywords.length} vocabulary terms)`
+      )
+      return { language, keywords, source }
+    },
+    timings: () => turnTimings(getSettings().turnSensitivity),
+    sink: {
+      event: deliver,
+      failover: ({ from, to, reason }) => {
+        providerStatus.clear()
+        sendToOverlay(IpcChannels.events.OverlayToast, {
+          text: `Transcription switched to ${STT_PROVIDER_INFO[to].label}: ${STT_PROVIDER_INFO[from].label} ${reason}`,
+          tone: 'warning'
+        })
+        if (TURN_PROVIDERS.includes(to)) openWarm()
+      },
+      exhausted: halt
+    },
+    log: { info: (m) => log.info(m), warn: (m) => log.warn(m) }
+  })
 }
 
 onSpeechChunk((chunk) => {
   if (!active) return
   // chunk.timestamp is when the chunk ended; the provider wants its start.
-  providerFor(chunk.source)?.pushAudio(chunk.pcm, chunk.timestamp - AUDIO_CHUNK_MS)
+  session?.push(chunk.source, chunk.pcm, chunk.timestamp - AUDIO_CHUNK_MS)
+})
+
+onVoiceFrame((source, voiced, at) => {
+  if (active) session?.frame(source, voiced, at)
 })
 
 onVoiceActivity((source, event) => {
   // The voice gate closed: ask for the final result now rather than waiting.
-  if (active && event.type === 'speech-end') providers.get(source)?.flush?.()
+  if (active && event.type === 'speech-end') session?.flush(source)
 })
 
 /** Bumped by every start: a stop that finishes after a newer start leaves that one alone. */
@@ -220,11 +271,11 @@ let runGeneration = 0
 
 async function stopProviders(): Promise<boolean> {
   const generation = runGeneration
-  const stopping = [...providers.values()].map((p) => p.stop().catch(() => {}))
-  providers.clear()
+  const stopping = session?.stop()
+  session = null
   providerStatus.clear()
   for (const source of AUDIO_SOURCES) reportSttReconnecting(source, false)
-  await Promise.all(stopping)
+  await stopping
   if (generation !== runGeneration) return false // restarted meanwhile
   manager.closeAll()
   return true
@@ -234,30 +285,30 @@ async function stopProviders(): Promise<boolean> {
 export function startTranscription(): void {
   if (active) return
   runGeneration++
-  providerId = getSettings().sttProvider
-  const label = STT_PROVIDER_INFO[providerId].label
-  if (getSettings().cloudMode === 'cloud') {
-    // CallPilot cloud: credentials are fetched per connection (see devDeps).
-    apiKey = 'cloud'
-    active = true
-    setStatus({ state: 'connecting' })
-    openWarm()
-    return
+  const settings = getSettings()
+  const primary = primarySttProvider(settings)
+  const label = STT_PROVIDER_INFO[primary].label
+  if (!cloudMode()) {
+    // CallPilot cloud fetches credentials per connection (see devDeps); otherwise the
+    // primary provider's key must be there.
+    let key: string | null
+    try {
+      key = keyFor(primary)
+    } catch (error) {
+      const message = (error as Error).message
+      setStatus({ state: 'error', message })
+      fatalListener(message)
+      return
+    }
+    if (!key) {
+      log.info(`No ${label} API key: transcription is off`)
+      setStatus({ state: 'off', reason: 'no-key', provider: label })
+      return
+    }
   }
-  try {
-    apiKey = keyFor(providerId)
-  } catch (error) {
-    apiKey = null
-    const message = (error as Error).message
-    setStatus({ state: 'error', message })
-    fatalListener(message)
-    return
-  }
-  if (!apiKey) {
-    log.info(`No ${label} API key: transcription is off`)
-    setStatus({ state: 'off', reason: 'no-key', provider: label })
-    return
-  }
+  const chain = failoverOrder(primary, settings.transcriptionLanguage, available)
+  log.info(`Speech-to-text: ${chain.map((id) => STT_PROVIDER_INFO[id].label).join(' → ')}`)
+  session = createSession(chain)
   active = true
   setStatus({ state: 'connecting' })
   openWarm()
@@ -268,16 +319,15 @@ export function startTranscription(): void {
  * open between turns) instead of on the first speech.
  */
 function openWarm(): void {
-  if (!active || !TURN_PROVIDERS.includes(providerId)) return
+  if (!active || !session || !TURN_PROVIDERS.includes(session.providerId)) return
   const states = getSourceStates()
-  if (states.system !== 'muted') providerFor('system')
-  if (getSettings().captureMic && states.mic !== 'muted') providerFor('mic')
+  if (states.system !== 'muted') session.ensure('system')
+  if (getSettings().captureMic && states.mic !== 'muted') session.ensure('mic')
 }
 
 /** Stop transcribing; pending results are flushed into the transcript first. */
 export async function stopTranscription(): Promise<void> {
   active = false
-  apiKey = null
   // Restarted while the old sockets were closing (up to 3 s): don't close the new session's
   // segments or overwrite its status.
   if (!(await stopProviders())) return
@@ -307,11 +357,11 @@ function effectiveVocabulary(): string[] {
  * do; any other open connection reconnects so it picks the terms up.
  */
 function applyVocabulary(reason: string): void {
-  if (!active || providers.size === 0) return // the next connection uses the new terms
+  if (!active || !session || session.openSources.length === 0) return // used on next connect
   const vocabulary = effectiveVocabulary()
-  const live = [...providers.values()].map((p) => p.updateKeywords?.(vocabulary) ?? false)
-  if (live.every(Boolean)) log.info(`${reason}; ${vocabulary.length} terms sent live`)
-  else void restartTranscription(reason)
+  if (session.updateKeywords(vocabulary)) {
+    log.info(`${reason}; ${vocabulary.length} terms sent live`)
+  } else void restartTranscription(reason)
 }
 
 /** Sets the document terms; providers pick them up while listening. */
@@ -333,20 +383,21 @@ async function restartTranscription(reason: string): Promise<void> {
   if (!listening()) return
   log.info(`${reason}; reconnecting`)
   active = false
-  apiKey = null
   await stopProviders()
   startTranscription()
 }
 
 onSettingsChanged((next, previous) => {
-  if (next.sttProvider !== previous.sttProvider) {
-    void restartTranscription(
-      `Speech-to-text switched to ${STT_PROVIDER_INFO[next.sttProvider].label}`
-    )
+  const provider = primarySttProvider(next)
+  if (provider !== primarySttProvider(previous)) {
+    void restartTranscription(`Speech-to-text switched to ${STT_PROVIDER_INFO[provider].label}`)
   } else if (next.transcriptionLanguage !== previous.transcriptionLanguage) {
     void restartTranscription('Transcription settings changed')
   } else if (next.vocabulary.join('\n') !== previous.vocabulary.join('\n')) {
     applyVocabulary('Vocabulary changed')
+  }
+  if (next.turnSensitivity !== previous.turnSensitivity) {
+    session?.setTimings(turnTimings(next.turnSensitivity))
   }
 })
 
@@ -397,7 +448,7 @@ let testRunning = false
 export async function runTranscriptionTest(progressTo?: WebContents): Promise<SttTestResult> {
   if (testRunning) throw new Error('A transcription test is already running.')
   if (listening()) throw new Error('Stop listening before running the test.')
-  const id = getSettings().sttProvider
+  const id = primarySttProvider(getSettings())
   const label = STT_PROVIDER_INFO[id].label
   const key = keyFor(id)
   if (!key) throw new Error(`Add a ${label} API key under API keys first.`)
@@ -419,7 +470,7 @@ export async function runTranscriptionTest(progressTo?: WebContents): Promise<St
   const partialDelays: number[] = []
   const finalDelays: number[] = []
   let fatal: string | null = null
-  const provider = createSttProvider(id, key, devDeps())
+  const provider = createSttProvider(id, key, devDeps(id))
   const average = (xs: number[]) =>
     xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null
   const liveText = () => [...finals, partial].filter(Boolean).join(' ')

@@ -43,7 +43,8 @@ export function startRecognition(opts: SttStartOptions): object {
     message: 'StartRecognition',
     audio_format: { type: 'raw', encoding: 'pcm_s16le', sample_rate: 16_000 },
     transcription_config: {
-      language: opts.language,
+      // No Hindi-English bilingual pack: Hinglish is transcribed as Hindi.
+      language: opts.language === 'hinglish' ? 'hi' : opts.language,
       model: multi ? STT_MODELS.speechmatics.multilingualId : STT_MODELS.speechmatics.id,
       enable_partials: true,
       // melia-1 rejects max_delay and end_of_utterance_silence_trigger.

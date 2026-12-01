@@ -39,14 +39,23 @@ export function toKeyterms(words: readonly string[]): string[] {
 export function buildListenUrl(params: ListenParams, base = DEEPGRAM_LISTEN_URL): string {
   const url = new URL(base)
   const q = url.searchParams
+  // Hinglish: multilingual code-switching (Hindi is in Nova-3's multi set), hinted to en + hi.
+  const hinglish = params.language === 'hinglish'
+  const multi = hinglish || params.language === 'multi'
   q.set('model', DEEPGRAM_MODEL)
-  q.set('language', params.language)
+  q.set('language', multi ? 'multi' : params.language)
+  if (hinglish) {
+    q.append('language_hint', 'en')
+    q.append('language_hint', 'hi')
+  }
   q.set('encoding', 'linear16')
   q.set('sample_rate', String(params.sampleRate))
   q.set('channels', '1')
   q.set('interim_results', 'true')
   q.set('smart_format', 'true')
-  q.set('endpointing', '300') // ms of silence that ends an utterance (speech_final)
+  // ms of silence that ends an utterance (speech_final); Deepgram recommends 100 for
+  // code-switching. Turns are decided by our TurnDetector either way.
+  q.set('endpointing', multi ? '100' : '300')
   q.set('utterance_end_ms', '1000') // fallback end-of-utterance from word timings
   q.set('vad_events', 'true')
   for (const term of toKeyterms(params.keyterms)) q.append('keyterm', term)

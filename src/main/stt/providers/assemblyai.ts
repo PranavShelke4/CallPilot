@@ -75,7 +75,9 @@ export class AssemblyAiAdapter implements SttAdapter {
           .slice(0, MAX_KEYTERMS)
         if (terms.length) update['keyterms_prompt'] = terms
         const language = this.options?.language
-        if (language && language !== 'multi') update['language_codes'] = [language]
+        // Streaming code-switches by default; Hinglish steers it to English + Hindi.
+        if (language === 'hinglish') update['language_codes'] = ['en', 'hi']
+        else if (language && language !== 'multi') update['language_codes'] = [language]
         if (Object.keys(update).length > 1) ctx.send(JSON.stringify(update))
         return [{ type: 'ready' }]
       }

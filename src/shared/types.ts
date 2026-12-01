@@ -35,8 +35,10 @@ export interface AppSettings {
   audioDebugBuffer: boolean
   /** Which speech-to-text service transcribes (switchable while listening). */
   sttProvider: SttProviderId
-  /** Speech-to-text language code, or 'multi' for multilingual. */
+  /** Speech-to-text language code, 'multi' for multilingual, or 'hinglish'. */
   transcriptionLanguage: string
+  /** Which speech-to-text service handles Hinglish (Hindi-English code-switching). */
+  hinglishProvider: SttProviderId
   /** Names and terms to boost in transcription (keyterms), one per entry. */
   vocabulary: string[]
   /** Which LLM answers (Assist). */
@@ -113,6 +115,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   audioDebugBuffer: false,
   sttProvider: 'deepgram',
   transcriptionLanguage: 'en',
+  hinglishProvider: 'deepgram',
   vocabulary: [],
   llmProvider: 'anthropic',
   llmModel: '',

@@ -4,6 +4,7 @@
  * /reference/speech-to-text/listen-flux, /docs/flux/state, /docs/flux/configuration,
  * /docs/flux/configure
  *   - wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=16000
+ *     (flux-general-multi with repeated language_hint for other languages, Hinglish = en + hi)
  *     plus eot_threshold (0.5-1.0), eager_eot_threshold (0.3-0.9, must be <= eot_threshold;
  *     EagerEndOfTurn/TurnResumed only arrive when it is set), eot_timeout_ms (500-60000) and
  *     one `keyterm` parameter per term
@@ -21,7 +22,8 @@
  * ended by the time Flux's own eot_timeout_ms would have fired, ForceEndTurn closes it.
  */
 import { AUDIO_CHUNK_MS } from '@shared/audio'
-import { FLUX_DEFAULTS, STT_MODELS_FLUX_ID, type FluxSettings } from '@shared/stt'
+import { STT_MODELS } from '@shared/llmModels'
+import { FLUX_DEFAULTS, type FluxSettings } from '@shared/stt'
 import { DEFAULT_VAD } from '../../audio/vad'
 import type { AdapterContext, AdapterEvent, SttAdapter } from '../streaming'
 import type { SttStartOptions } from '../types'
@@ -89,14 +91,25 @@ export function fluxKeyterms(terms: readonly string[]): string[] {
   return out
 }
 
+/** Flux's English model for English; its multilingual model (with hints) for anything else. */
+export function fluxModel(language: string): { model: string; hints: string[] } {
+  const base = language.split('-')[0] ?? language
+  if (base === 'en') return { model: STT_MODELS['deepgram-flux'].id, hints: [] }
+  const hints = language === 'hinglish' ? ['en', 'hi'] : language === 'multi' ? [] : [base]
+  return { model: STT_MODELS['deepgram-flux'].multilingualId, hints }
+}
+
 export function buildFluxUrl(
-  opts: Pick<SttStartOptions, 'keywords'>,
+  opts: Pick<SttStartOptions, 'keywords'> & { language?: string },
   settings: FluxSettings,
   baseUrl = FLUX_URL
 ): string {
   const url = new URL(baseUrl)
   const q = url.searchParams
-  q.set('model', STT_MODELS_FLUX_ID)
+  const { model, hints } = fluxModel(opts.language ?? 'en')
+  q.set('model', model)
+  // language_hint is only valid on flux-general-multi.
+  for (const hint of hints) q.append('language_hint', hint)
   q.set('encoding', 'linear16')
   q.set('sample_rate', '16000')
   q.set('eot_threshold', String(settings.eotThreshold))

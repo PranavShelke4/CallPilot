@@ -58,6 +58,7 @@ export interface Interviewer {
 export const SESSION_LANGUAGES: readonly { code: string; label: string }[] = [
   { code: 'en', label: 'English' },
   { code: 'multi', label: 'Multilingual (auto-detect)' },
+  { code: 'hinglish', label: 'Hinglish (Hindi + English)' },
   { code: 'hi', label: 'Hindi' },
   { code: 'es', label: 'Spanish' },
   { code: 'fr', label: 'French' },

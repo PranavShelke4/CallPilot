@@ -79,11 +79,17 @@ export class VoiceActivityGate {
   private sent = 0
   /** Recent chunk levels (dBFS, clamped), oldest first. */
   private history: number[] = []
+  private voiced = false
 
   constructor(private readonly options: VadOptions = DEFAULT_VAD) {}
 
   get speaking(): boolean {
     return this.open
+  }
+
+  /** Whether the last frame processed was above the speech threshold (voiced). */
+  get lastVoiced(): boolean {
+    return this.voiced
   }
 
   /** Current speech threshold in dBFS. */
@@ -109,6 +115,7 @@ export class VoiceActivityGate {
   ): { forward: AudioChunk[]; event?: VadEvent } {
     this.total++
     this.seen++
+    this.voiced = false
     if (this.seen <= this.options.settleChunks) return { forward: [] }
     if (opts.suppress) {
       // Not the user's voice (echo of the speakers): kept out of the noise floor and the
@@ -133,6 +140,7 @@ export class VoiceActivityGate {
     const db = rmsToDb(chunk.rms)
     const warmedUp = this.history.length >= this.options.warmupChunks
     const loud = warmedUp && db >= this.thresholdDb
+    this.voiced = loud
     this.history.push(Math.max(db, -100)) // digital silence counts as -100 dBFS
     if (this.history.length > this.options.floorWindowChunks) this.history.shift()
 

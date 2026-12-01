@@ -369,7 +369,8 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
   `SttProvider` interface (`start`, `pushAudio`, `flush`, `updateKeywords`, `stop`,
   `on('partial'|'final'|'startOfTurn'|'eagerEndOfTurn'|'turnResumed'|'endOfTurn'|'error'|'status')`).
 - **Deepgram Flux** (`deepgramFlux.ts`, uses the Deepgram key): `wss://api.deepgram.com/v2/listen`
-  with `eager_eot_threshold` 0.55, `eot_threshold` 0.78 and `eot_timeout_ms` 5000 (constants in
+  (`flux-general-en` for English, `flux-general-multi` with `language_hint`s otherwise) with
+  `eager_eot_threshold` 0.55, `eot_threshold` 0.78 and `eot_timeout_ms` 5000 (constants in
   `src/shared/stt.ts`, clamped to Flux's ranges), and one `keyterm` per vocabulary term. Its
   TurnInfo events become partials plus start / eager end / resumed / end of turn. Both sockets open
   when listening starts (warm). Flux has no KeepAlive message, so 80 ms of silence goes out after
@@ -378,7 +379,28 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
   ends it. Keyterm changes are sent live with `Configure` (no reconnect). In cloud mode Flux needs
   a Deepgram token from the server (the cloud relay only speaks Deepgram v1).
 - **One connection per source**, opened on that source's first speech (a muted mic opens none),
-  or at listening start for Flux.
+  or at listening start for Flux. `SttSession` (`session.ts`) owns the connections, the turn
+  detection and failover; `index.ts` adds keys, settings and the UI status.
+- **Turn events for every provider** (`turnDetector.ts`): providers without turn detection (Nova-3,
+  AssemblyAI, Speechmatics, OpenAI) get a TurnDetector per source that emits the same
+  start / eager end / resumed / end events as Flux. It times silence from the voice gate's
+  per-frame decision (`onVoiceFrame`): eager end at 350 ms, end at 700 ms (scaled by the turn
+  sensitivity setting, 0.5x to 1.6x), and waits up to 600 ms more for the provider's final text
+  before ending on the interim text. How finished the text looks scales the wait: a question shape
+  with end punctuation x0.6 (English wh-words, "can you", "…, right?", Hindi "kaise", "batao"),
+  end punctuation or the provider's own end of utterance x0.75, a trailing comma or connective
+  ("and", "because", "um") x1.6. New words or 120 ms of voice after an eager end mean "resumed".
+- **Failover:** if the active provider fails (fatal error, or 3 failed reconnects in a row), or no
+  partials arrive for 4 s while the voice gate hears speech, transcription switches to the next
+  provider that has a key (Hinglish: best-suited first) and the overlay shows an amber toast. Open
+  turns are closed first; each provider is tried once per listening session.
+- **Hinglish** (language "Hinglish (Hindi + English)"): transcribed by the provider chosen under
+  Settings → Transcription → Hinglish provider, Deepgram Nova-3 by default (`language=multi`,
+  Hindi is in its code-switching set, hinted `en` + `hi`, 100 ms endpointing as Deepgram
+  recommends for code-switching). AssemblyAI steers its code-switching to `["en","hi"]`, Flux uses
+  `flux-general-multi`, OpenAI gets `["hi","en"]`, and Speechmatics (no Hindi-English pack)
+  transcribes Hindi. Rankings come from the providers' docs (`HINGLISH_SUPPORT` in
+  `src/shared/stt.ts`).
   Reconnects with backoff (1s ... 30s), buffers up to 30 s of audio while offline and replays it,
   keeps the connection alive during silence, and flushes when the voice gate closes. An invalid
   key stops transcription with a clear message, without retrying.

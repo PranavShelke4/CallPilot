@@ -81,7 +81,11 @@ export class OpenAiTranscribeAdapter implements SttAdapter {
               format: { type: 'audio/pcm', rate: RATE },
               transcription: {
                 model: OPENAI_TRANSCRIBE_MODEL,
-                ...(opts.language !== 'multi' ? { languages: [opts.language] } : {}),
+                ...(opts.language === 'hinglish'
+                  ? { languages: ['hi', 'en'] }
+                  : opts.language !== 'multi'
+                    ? { languages: [opts.language] }
+                    : {}),
                 ...(keywords.length ? { keywords } : {})
               },
               turn_detection: null

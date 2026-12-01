@@ -191,9 +191,9 @@ const RANK: Record<Stage1Verdict, number> = { statement: 0, uncertain: 1, questi
 function languagesFor(code: string, text: string): { en: boolean; hi: boolean } {
   const devanagari = /[ऀ-ॿ]/.test(text)
   return {
-    en: code === 'en' || code === 'hi' || code === 'multi',
+    en: code === 'en' || code === 'hi' || code === 'multi' || code === 'hinglish',
     // Hindi conversations mix in English (Hinglish), so 'hi' gets both rule sets.
-    hi: code === 'hi' || code === 'multi' || devanagari
+    hi: code === 'hi' || code === 'multi' || code === 'hinglish' || devanagari
   }
 }
 

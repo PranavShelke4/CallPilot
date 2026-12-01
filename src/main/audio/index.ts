@@ -52,6 +52,7 @@ type ChunkListener = (chunk: AudioChunk) => void
 const chunkListeners = new Set<ChunkListener>()
 const speechListeners = new Set<ChunkListener>()
 const vadListeners = new Set<(source: AudioSource, event: VadEvent) => void>()
+const frameVoiceListeners = new Set<(source: AudioSource, voiced: boolean, at: number) => void>()
 let eventListener: (source: AudioSource, event: CaptureEvent) => void = () => {}
 
 interface StreamState {
@@ -295,6 +296,17 @@ export function handleAudioLevel(level: AudioLevel): void {
   broadcast('level', level)
 }
 
+/**
+ * Every frame of a capturing source: whether it was voiced (above the voice gate's speech
+ * threshold, echo excluded) and when it ended. Turn detection times silence with this.
+ */
+export function onVoiceFrame(
+  listener: (source: AudioSource, voiced: boolean, at: number) => void
+): () => void {
+  frameVoiceListeners.add(listener)
+  return () => frameVoiceListeners.delete(listener)
+}
+
 /** Called by the IPC handler for each frame from the audio worker. */
 export function handleAudioChunk(chunk: AudioChunk): void {
   const stream = streams[chunk.source]
@@ -316,6 +328,8 @@ export function handleAudioChunk(chunk: AudioChunk): void {
   }
   const { forward, event } = stream.vad.process(chunk, { suppress })
   if (event) for (const listener of vadListeners) listener(chunk.source, event)
+  const voiced = stream.vad.lastVoiced
+  for (const listener of frameVoiceListeners) listener(chunk.source, voiced, chunk.timestamp)
   for (const speech of forward) for (const listener of speechListeners) listener(speech)
 }
 

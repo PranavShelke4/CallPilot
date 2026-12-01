@@ -453,7 +453,8 @@ export interface IpcEventMap {
   /** Fill the overlay with the magenta capture-test marker. */
   'overlay:stealthMarker': { visible: boolean }
   /** Show a short message in the overlay toast (e.g. after a tray action). */
-  'overlay:toast': { text: string }
+  /** `tone: 'warning'` shows it amber (e.g. a speech-to-text failover). */
+  'overlay:toast': { text: string; tone?: 'info' | 'warning' | undefined }
   /** A new session began: the overlay should clear the previous one. */
   'session:started': SessionInfo
   /** A transcript segment was added/changed/removed, or the transcript was reset. */

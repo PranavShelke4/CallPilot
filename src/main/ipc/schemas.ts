@@ -179,8 +179,9 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     sttProvider: z.enum(STT_PROVIDERS).optional(),
     transcriptionLanguage: z
       .string()
-      .regex(/^(multi|[a-z]{2,3}(-[A-Za-z]{2,4})?)$/)
+      .regex(/^(multi|hinglish|[a-z]{2,3}(-[A-Za-z]{2,4})?)$/)
       .optional(),
+    hinglishProvider: z.enum(STT_PROVIDERS).optional(),
     vocabulary: z.array(z.string().trim().min(1).max(100)).max(200).optional(),
     llmProvider: z.enum(LLM_PROVIDERS).optional(),
     // '' = provider default; otherwise a model id as the provider's API lists it

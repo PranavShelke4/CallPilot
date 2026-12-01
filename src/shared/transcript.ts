@@ -65,6 +65,7 @@ export type TranscriptionStatus =
 export const TRANSCRIPTION_LANGUAGES: { code: string; label: string }[] = [
   { code: 'en', label: 'English' },
   { code: 'multi', label: 'Multilingual (auto-detect)' },
+  { code: 'hinglish', label: 'Hinglish (Hindi + English)' },
   { code: 'es', label: 'Spanish' },
   { code: 'fr', label: 'French' },
   { code: 'de', label: 'German' },

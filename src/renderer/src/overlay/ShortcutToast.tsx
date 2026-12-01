@@ -11,12 +11,14 @@ const SHORTCUT_TOAST_MS = 1000
 
 export function ShortcutToast() {
   const [text, setText] = useState('')
+  const [warning, setWarning] = useState(false)
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    const show = (message: string, ms = TOAST_DURATION_MS) => {
+    const show = (message: string, ms = TOAST_DURATION_MS, tone?: 'info' | 'warning') => {
       setText(message)
+      setWarning(tone === 'warning')
       setVisible(true)
       clearTimeout(timer)
       timer = setTimeout(() => setVisible(false), ms)
@@ -28,7 +30,10 @@ export function ShortcutToast() {
           SHORTCUT_TOAST_MS
         )
       ),
-      bridge().on('overlay:toast', ({ text }) => show(text))
+      // Warnings (e.g. a speech-to-text failover) stay up a little longer.
+      bridge().on('overlay:toast', ({ text, tone }) =>
+        show(text, tone === 'warning' ? TOAST_DURATION_MS * 2 : TOAST_DURATION_MS, tone)
+      )
     ]
     return () => {
       offs.forEach((off) => off())
@@ -40,9 +45,11 @@ export function ShortcutToast() {
     <div
       role="status"
       aria-live="polite"
-      className={`pointer-events-none fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-white/10 bg-black/70 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-neutral-100 shadow-lg transition-opacity duration-300 ${
-        visible ? 'opacity-100' : 'opacity-0'
-      }`}
+      className={`pointer-events-none fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border px-3 py-1 text-[11px] font-medium whitespace-nowrap shadow-lg transition-opacity duration-300 ${
+        warning
+          ? 'border-amber-400/40 bg-amber-950/85 text-amber-100'
+          : 'border-white/10 bg-black/70 text-neutral-100'
+      } ${visible ? 'opacity-100' : 'opacity-0'}`}
     >
       {text}
     </div>

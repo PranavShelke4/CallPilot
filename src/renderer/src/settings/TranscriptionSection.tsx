@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
+  HINGLISH,
+  HINGLISH_SUPPORT,
   STT_PROVIDER_INFO,
   STT_PROVIDERS,
   type SttProviderId,
@@ -183,6 +185,34 @@ export function TranscriptionSection({
           ))}
         </select>
       </div>
+
+      {settings?.transcriptionLanguage === HINGLISH && (
+        <div className="mt-3 text-sm">
+          <div className="flex items-center justify-between gap-6">
+            <label htmlFor="stt-hinglish" className="font-medium">
+              Hinglish provider
+            </label>
+            <select
+              id="stt-hinglish"
+              value={settings.hinglishProvider}
+              onChange={(e) => void update({ hinglishProvider: e.target.value as SttProviderId })}
+              className="rounded-md border border-glass-border bg-surface px-2 py-1 text-sm"
+            >
+              {[...STT_PROVIDERS]
+                .sort((a, b) => HINGLISH_SUPPORT[a].rank - HINGLISH_SUPPORT[b].rank)
+                .map((id) => (
+                  <option key={id} value={id}>
+                    {STT_PROVIDER_INFO[id].label}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <span className="mt-0.5 block text-right text-xs text-muted">
+            {HINGLISH_SUPPORT[settings.hinglishProvider].note}. Used instead of the provider above
+            while the language is Hinglish.
+          </span>
+        </div>
+      )}
 
       <div className="mt-3 text-sm">
         <label htmlFor="stt-vocabulary" className="font-medium">
