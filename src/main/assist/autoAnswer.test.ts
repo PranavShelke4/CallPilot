@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { AUTO_ANSWER_INTERVAL_MS, autoAnswerDecision, RateLimiter } from './autoAnswer'
 
 describe('RateLimiter / autoAnswerDecision', () => {
-  it('allows one auto answer per 5 s; questions in between stay as chips', () => {
+  it('allows one auto answer per 3 s; questions in between stay as chips', () => {
+    expect(AUTO_ANSWER_INTERVAL_MS).toBe(3000)
     let now = 0
     const limiter = new RateLimiter(AUTO_ANSWER_INTERVAL_MS, () => now)
     expect(autoAnswerDecision(true, limiter)).toBe('answer')
-    now = 4999
+    now = 2999
     expect(autoAnswerDecision(true, limiter)).toBe('rate-limited')
-    now = 5000
+    now = 3000
     expect(autoAnswerDecision(true, limiter)).toBe('answer')
-    now = 6000
+    now = 4000
     expect(autoAnswerDecision(true, limiter)).toBe('rate-limited')
   })
 

@@ -4,6 +4,8 @@
  *
  *   markAt('speech_end', sessionId, wallMs)      Them's last word ended (turn-detecting STT)
  *   mark('eot_received', sessionId)              the provider's end-of-turn arrived
+ *   mark('llm_start', sessionId, requestId)       an LLM request was sent (every request)
+ *   mark('llm_first_token', sessionId, requestId) its first token arrived (every request)
  *   mark('question_final', sessionId)            speech-to-text delivered Them's final text
  *   mark('question_detected', sessionId)         the detector decided it's a question
  *   mark('answer_started', sessionId, answerId)  an answer request began
@@ -23,6 +25,8 @@ export const MARK_EVENTS = [
   'question_final',
   'question_detected',
   'answer_started',
+  'llm_start',
+  'llm_first_token',
   'first_token',
   'answer_done'
 ] as const
@@ -111,6 +115,7 @@ export function latencySummary(): Record<string, LatencyStat> {
     ['question_final', 'question_detected'],
     ['question_detected', 'answer_started'],
     ['answer_started', 'first_token'],
+    ['llm_start', 'llm_first_token'],
     ['question_final', 'first_token'],
     ['speech_end', 'eot_received'],
     ['eot_received', 'question_detected'],
@@ -141,6 +146,11 @@ export function clearMarks(): void {
   marks = []
   pending.clear()
   byAnswer.clear()
+}
+
+/** A mark's time (performance clock) as wall-clock ms since epoch. */
+export function markToEpoch(t: number): number {
+  return Math.round(Date.now() - (now() - t))
 }
 
 /** Tests: replace the clock. */

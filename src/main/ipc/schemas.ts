@@ -224,6 +224,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     warmUpOnStart: z.boolean().optional(),
     preferredPhrases: z.array(z.string().max(200)).max(50).optional(),
     bannedPhrases: z.array(z.string().max(200)).max(50).optional(),
+    costWarnUsd: z.number().min(0).max(1000).optional(),
     teleprompterWpm: z
       .number()
       .int()
@@ -269,12 +270,17 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     question: z.string().max(2000).optional(),
     source: z.enum(['ask', 'detected']).optional()
   }),
+  'assist:chat': z.strictObject({
+    message: z.string().trim().min(1).max(4000),
+    onScreenId: z.uuid().optional()
+  }),
   'assist:stop': z.undefined(),
   'assist:regenerate': z.strictObject({
     id: z.uuid(),
-    adjust: z.enum(['shorter', 'longer', 'deeper']).optional()
+    adjust: z.enum(['shorter', 'longer', 'deeper', 'expand']).optional()
   }),
   'assist:getHistory': z.undefined(),
+  'assist:rendered': z.strictObject({ id: z.uuid(), at: z.number().int().positive() }),
   'assist:runAction': z.strictObject({ id: z.string().max(60) }),
   'attachments:add': z.strictObject({
     name: z.string().min(1).max(260),
@@ -333,6 +339,10 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'cloud:extend': z.undefined(),
   'history:list': z.strictObject({ query: z.string().max(200) }),
   'history:detail': z.strictObject({ id: z.uuid() }),
+  'history:editAnswer': z.strictObject({
+    id: z.string().min(1).max(100),
+    answer: z.string().trim().min(1).max(20_000)
+  }),
   'history:delete': z.strictObject({ id: z.uuid() }),
   'history:markdown': z.strictObject({ id: z.uuid() }),
   'history:exportMarkdown': z.strictObject({ id: z.uuid() }),
@@ -378,6 +388,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'resumes:delete': z.strictObject({ id: z.string().min(1).max(100) }),
   'resumes:setDefault': z.strictObject({ id: z.string().min(1).max(100) }),
   'diagnostics:latency': z.undefined(),
+  'diagnostics:measureProviders': z.undefined(),
   'voice:profile': z.undefined(),
   'audio:testRecord': z.strictObject({
     source: z.enum(AUDIO_SOURCES),

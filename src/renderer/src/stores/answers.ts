@@ -12,7 +12,10 @@ import type { AppSettings } from '@shared/types'
 import { bridge } from '../lib/bridge'
 
 interface AnswersState {
+  /** The history (top-level answers), oldest first. */
   entries: AnswerEntry[]
+  /** Deeper answers streaming under an answer, by its id (not history entries of their own). */
+  children: Record<string, AnswerEntry>
   /** Index of the answer on screen; null = follow the newest. */
   viewIndex: number | null
   /** Bumped when a new answer starts, so the overlay can switch to the Answer tab. */
@@ -57,56 +60,85 @@ export function pendingQuestion(
   return detected
 }
 
+/** Main's history as the store keeps it: top-level answers, and Deeper answers by parent. */
+export function splitHistory(
+  all: readonly AnswerEntry[]
+): Pick<AnswersState, 'entries' | 'children'> {
+  const children: Record<string, AnswerEntry> = {}
+  for (const e of all) if (e.parentId) children[e.parentId] = e
+  return { entries: all.filter((e) => !e.parentId), children }
+}
+
 /** The answer on screen. */
 export function currentIndex(state: Pick<AnswersState, 'entries' | 'viewIndex'>): number {
   return state.viewIndex ?? state.entries.length - 1
 }
 
-export function applyAssistEvent(
-  state: Pick<AnswersState, 'entries' | 'viewIndex' | 'startedCount'>,
-  event: AssistEvent
-): Pick<AnswersState, 'entries' | 'viewIndex' | 'startedCount'> {
+type AnswersSlice = Pick<AnswersState, 'entries' | 'children' | 'viewIndex' | 'startedCount'>
+
+/** Applies `update` to the answer `id`, whether it's in the history or a Deeper child. */
+function updateAnswer(
+  state: AnswersSlice,
+  id: string,
+  update: (entry: AnswerEntry) => AnswerEntry
+): AnswersSlice {
+  const parent = Object.keys(state.children).find((p) => state.children[p]!.id === id)
+  if (parent !== undefined) {
+    return { ...state, children: { ...state.children, [parent]: update(state.children[parent]!) } }
+  }
+  return { ...state, entries: state.entries.map((e) => (e.id === id ? update(e) : e)) }
+}
+
+export function applyAssistEvent(state: AnswersSlice, event: AssistEvent): AnswersSlice {
   switch (event.type) {
     case 'started':
+      // A Deeper answer streams under its parent; it doesn't change what's on screen.
+      if (event.entry.parentId) {
+        return { ...state, children: { ...state.children, [event.entry.parentId]: event.entry } }
+      }
       // A new answer always comes into view.
       return {
         // Same limit as the main process, so a long session doesn't keep every answer.
         entries: [...state.entries, event.entry].slice(-ANSWER_HISTORY_LIMIT),
+        children: state.children,
         viewIndex: null,
         startedCount: state.startedCount + 1
       }
     case 'delta':
-      return {
-        ...state,
-        entries: state.entries.map((e) =>
-          e.id === event.id ? { ...e, text: e.text + event.text } : e
-        )
-      }
+      return updateAnswer(state, event.id, (e) => ({ ...e, text: e.text + event.text }))
     case 'state':
-      return {
-        ...state,
-        entries: state.entries.map((e) =>
-          e.id === event.id ? { ...e, state: event.state, error: event.error } : e
-        )
-      }
+      return updateAnswer(state, event.id, (e) => ({
+        ...e,
+        state: event.state,
+        error: event.error
+      }))
     case 'meta': {
-      const { id, latencyMs, kind, rating } = event
-      return {
-        ...state,
-        entries: state.entries.map((e) =>
-          e.id === id
-            ? {
-                ...e,
-                ...(latencyMs !== undefined ? { latencyMs } : {}),
-                ...(kind ? { kind } : {}),
-                ...('rating' in event ? { rating } : {})
-              }
-            : e
-        )
-      }
+      const { id, latencyMs, kind, rating, question } = event
+      return updateAnswer(state, id, (e) => ({
+        ...e,
+        ...(latencyMs !== undefined ? { latencyMs } : {}),
+        ...(kind ? { kind } : {}),
+        ...(question !== undefined ? { question } : {}),
+        ...('rating' in event ? { rating } : {})
+      }))
+    }
+    case 'removed': {
+      // A dropped draft: off screen; the answer before it shows again.
+      const index = state.entries.findIndex((e) => e.id === event.id)
+      if (index === -1) return state
+      const entries = state.entries.filter((e) => e.id !== event.id)
+      const children = { ...state.children }
+      delete children[event.id]
+      const viewIndex =
+        state.viewIndex === null
+          ? null
+          : state.viewIndex > index
+            ? state.viewIndex - 1
+            : Math.min(state.viewIndex, entries.length - 1)
+      return { ...state, entries, children, viewIndex: viewIndex === -1 ? null : viewIndex }
     }
     case 'reset':
-      return { entries: [], viewIndex: null, startedCount: state.startedCount }
+      return { entries: [], children: {}, viewIndex: null, startedCount: state.startedCount }
   }
 }
 
@@ -143,6 +175,7 @@ const cancelFrame = (id: number | ReturnType<typeof setTimeout>) =>
 
 export const useAnswersStore = create<AnswersState>()((set, get) => ({
   entries: [],
+  children: {},
   viewIndex: null,
   startedCount: 0,
   detected: null,
@@ -210,7 +243,7 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
         void bridge()
           .invoke('assist:regenerate', {
             id: entry.id,
-            adjust: action === 'expandAnswer' ? 'longer' : 'deeper'
+            adjust: action === 'expandAnswer' ? 'expand' : 'deeper'
           })
           .catch(() => {})
       })
@@ -229,7 +262,7 @@ export const useAnswersStore = create<AnswersState>()((set, get) => ({
       .catch(() => {})
     void bridge()
       .invoke('assist:getHistory')
-      .then((entries) => set({ entries, viewIndex: null }))
+      .then((all) => set({ ...splitHistory(all), viewIndex: null }))
       .catch(() => {})
     return () => offs.forEach((off) => off())
   }

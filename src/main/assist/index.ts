@@ -6,29 +6,54 @@
  * (`assist:questionDetected`); Assist answers the latest one if it's recent.
  */
 import { broadcast } from '../ipc/streams'
-import { answerTimings, mark } from '../latency'
-import { saveRating } from './feedback'
+import { answerTimings, mark, markToEpoch } from '../latency'
+import { readVoiceProfile, saveAdjustment, saveEdit, savePreferences, saveRating } from './feedback'
+import { SUMMARY_SCHEMA, VoiceLearner } from './voiceProfile'
+import type { VoicePreferences } from '@shared/voice'
 import { isMockAnswers } from '../dev/mockAnswers'
-import { phraseRules } from '@shared/answers'
 import { turnSilenceMs } from '@shared/transcript'
 import { ASSIST_WINDOW_SECONDS, type AssistEvent, type DetectedQuestion } from '@shared/assist'
 import { IpcChannels } from '@shared/ipc'
-import { assist, cancelAssist, completeLlm, LlmError } from '../llm'
+import {
+  assist,
+  cancelAssist,
+  completeLlm,
+  getWarmTtft,
+  LlmError,
+  measureProviderTtft,
+  setCostWarningListener
+} from '../llm'
 import { createLogger } from '../logger'
-import { getSettings } from '../settings'
+import { getSettings, updateSettings } from '../settings'
 import { getTranscriptSnapshot, onTranscriptUpdate, onTurn } from '../stt'
 import { getOverlayWindow, sendToOverlay, showOverlay } from '../windows'
 import { profileText, retrieve, wholeDocuments } from '../rag'
-import { currentSession, recordAnswer, recordTranscriptUpdate } from '../sessions'
-import { AUTO_ANSWER_INTERVAL_MS, autoAnswerDecision, RateLimiter } from './autoAnswer'
+import {
+  currentSession,
+  recordAnswer,
+  recordTranscriptUpdate,
+  updateAnswerLatency
+} from '../sessions'
+import { badgeMs, timeline } from '../speed/timeline'
+import {
+  fastLaneSuggestion,
+  quantile,
+  shouldSuggestFastLane,
+  SLOW_WINDOW
+} from '../speed/diagnostics'
+import { AUTO_ANSWER_INTERVAL_MS, RateLimiter } from './autoAnswer'
 import { clearPendingAttachments, queueAttachment, takePendingAttachments } from '../attachments'
 import { ACTION_TEMPLATES, customActionTemplate, screenshotTemplate } from '../llm/promptBuilder'
 import { captureScreenshot } from '../screenshot'
 import { AssistController } from './controller'
+import { detectCodingKind } from '@shared/coding'
+import { AnswerPipeline, EMPTY_BANK, instantClassifier } from '../speed/answerPipeline'
 import {
   buildStage2Messages,
   parseStage2Response,
   QuestionDetector,
+  STAGE2_MAX_TOKENS,
+  STAGE2_SCHEMA,
   STAGE2_SYSTEM,
   type Stage2Check
 } from './questionDetector'
@@ -45,7 +70,8 @@ const stage2: Stage2Check = async (utterance, context, signal) => {
     const reply = await completeLlm({
       system: STAGE2_SYSTEM,
       messages: buildStage2Messages(utterance, context),
-      maxTokens: 200,
+      maxTokens: STAGE2_MAX_TOKENS,
+      json: { name: 'question_check', schema: STAGE2_SCHEMA },
       timeoutMs: 6000,
       signal
     })
@@ -56,7 +82,7 @@ const stage2: Stage2Check = async (utterance, context, signal) => {
     if (error instanceof LlmError && error.kind === 'auth') {
       if (!noKeyLogged) log.info(`Question check skipped: ${error.message}`)
       noKeyLogged = true
-      return { isQuestion: false, cleanedQuestion: '' }
+      return { isQuestion: false, type: 'other', cleanedQuestion: '', needsScreen: false }
     }
     throw error
   }
@@ -73,14 +99,17 @@ const detector = new QuestionDetector({
   },
   emit: (question) => {
     mark('question_detected', currentSession().id)
+    // The speed pipeline already answered (or offered) this question at the end of the turn.
+    if (pipeline.handledQuestion(question.question)) {
+      lastDetected = question
+      return
+    }
     lastDetected = question
     log.info(`Question detected (${question.source})`)
     sendToOverlay(IpcChannels.events.AssistQuestionDetected, question)
-    // Auto Answer: answer right away (this cancels any answer still streaming). Within 5 s
-    // of the last auto answer it's skipped, and the question stays as an "Answer this" chip.
-    const decision = autoAnswerDecision(getSettings().autoAnswer, autoLimiter)
-    if (decision === 'answer') runAssist(question.question, 'auto')
-    else if (decision === 'rate-limited') log.info('Auto Answer skipped: rate limit (one per 5 s)')
+    // Auto Answer on: the speed pipeline answers it (bank, fast lane, Deeper). Off, or within
+    // 3 s of the last auto answer, the question stays as an "Answer this" chip.
+    void pipeline.answerDetected(question.question, question.type)
   },
   stage2,
   log
@@ -93,6 +122,8 @@ onTranscriptUpdate((update) => {
   recordTranscriptUpdate(update)
 })
 onTurn((event) => {
+  // The speed pipeline drafts on the eager end of turn and answers at the end (SPEC B5).
+  pipeline.handle(event)
   // Flux decided Them's turn is over (eotReceivedAt is only set by turn-detecting providers;
   // other providers' utterance ends still wait for the detector's silence timer).
   if (event.type === 'end' && event.speaker === 'them' && event.eotReceivedAt !== null) {
@@ -102,16 +133,36 @@ onTurn((event) => {
 
 /** Latency marks for an answer: started, first token, done (src/main/latency.ts). */
 const awaitingFirstToken = new Set<string>()
+/** A turn this long before an answer is the one it answers (manual answers, the detector). */
+const TURN_LINK_MS = 15_000
 function markAnswer(event: AssistEvent): void {
   const session = currentSession().id
   if (event.type === 'started') {
-    mark('answer_started', session, event.entry.id)
-    awaitingFirstToken.add(event.entry.id)
-    if (isMockAnswers()) mockKind(event.entry.id)
+    const { entry } = event
+    mark('answer_started', session, entry.id)
+    awaitingFirstToken.add(entry.id)
+    timeline.start(entry.id, entry.createdAt)
+    // Answers the speed pipeline didn't start: the turn they follow, from the latency marks
+    // (the pipeline sets its own answers' turn timings, replacing these).
+    const t = answerTimings(entry.id)
+    if (
+      t?.speech_end !== undefined &&
+      t.answer_started !== undefined &&
+      t.answer_started - t.speech_end < TURN_LINK_MS
+    ) {
+      timeline.patch(entry.id, {
+        speech_end: markToEpoch(t.speech_end),
+        ...(t.eot_received !== undefined ? { eot: markToEpoch(t.eot_received) } : {})
+      })
+    }
+    // A bank answer arrives finished.
+    if (entry.state === 'done') answerDone(entry.id)
+    if (isMockAnswers()) mockKind(entry.id)
   } else if (event.type === 'delta' && awaitingFirstToken.delete(event.id)) {
     mark('first_token', session, event.id)
-    const latencyMs = answerLatency(event.id)
-    if (latencyMs !== null) controller.setMeta(event.id, { latencyMs })
+  } else if (event.type === 'removed') {
+    awaitingFirstToken.delete(event.id)
+    timeline.delete(event.id)
   } else if (event.type === 'delta' && mockDrafts.has(event.id)) {
     // Mock: the draft becomes the full answer partway through.
     const count = (mockDrafts.get(event.id) ?? 0) + 1
@@ -123,21 +174,61 @@ function markAnswer(event: AssistEvent): void {
   } else if (event.type === 'state' && ['done', 'cancelled', 'error'].includes(event.state)) {
     awaitingFirstToken.delete(event.id)
     mark('answer_done', session, event.id)
+    timeline.patch(event.id, { done: Date.now() })
   }
 }
 
+/** A bank answer is finished as soon as it shows. */
+function answerDone(id: string): void {
+  timeline.patch(id, { done: Date.now() })
+  saveAnswer(id)
+}
+
 /**
- * The latency badge: from the end of the question (speech-to-text's final text, if it came
- * just before this answer) or else from the request, to the first token.
+ * The ⚡ badge: first line on screen − speech end (or − the request, for answers without a
+ * turn). Updated whenever either end changes (a draft's speech end is corrected at the end
+ * of the turn).
  */
-function answerLatency(id: string): number | null {
-  const t = answerTimings(id)
-  if (!t?.answer_started || !t.first_token) return null
-  const fromQuestion =
-    t.question_final !== undefined && t.answer_started - t.question_final < 15_000
-      ? t.question_final
-      : t.answer_started
-  return Math.round(t.first_token - fromQuestion)
+function refreshBadge(id: string): void {
+  const row = timeline.get(id)
+  if (!row) return
+  const ms = badgeMs(row)
+  const entry = controller.history().find((e) => e.id === id)
+  if (ms === null || !entry || entry.latencyMs === ms) return
+  controller.setMeta(id, { latencyMs: ms })
+}
+
+/** The overlay painted the answer's first line. */
+export function answerRendered(id: string, at: number): void {
+  if (!timeline.patch(id, { first_line_rendered: Math.min(at, Date.now()) })) return
+  refreshBadge(id)
+  const row = timeline.get(id)
+  // Finished already (a fast answer, a bank answer): its saved timeline gets the render time.
+  if (row?.latency.done !== null && row) void updateAnswerLatency(id, row.latency)
+  maybeSuggestFastLane()
+}
+
+/**
+ * Once: if the median ⚡ of the last 5 answers is above 1.5 s, suggest a faster fast lane,
+ * naming the fastest provider measured (the configured ones are measured first).
+ */
+function maybeSuggestFastLane(): void {
+  const badges = timeline
+    .recent(50)
+    .map(badgeMs)
+    .filter((v): v is number => v !== null)
+  if (!shouldSuggestFastLane(badges, getSettings().fastLaneSuggestionShown)) return
+  updateSettings({ fastLaneSuggestionShown: true })
+  const p50 = quantile(badges.slice(-SLOW_WINDOW), 0.5)
+  log.info(`Answers are slow (p50 ${p50} ms over ${SLOW_WINDOW}): suggesting a faster fast lane`)
+  void measureProviderTtft()
+    .catch(() => {})
+    .then(() =>
+      sendToOverlay(IpcChannels.events.OverlayToast, {
+        text: fastLaneSuggestion(p50, getWarmTtft()),
+        tone: 'warning'
+      })
+    )
 }
 
 /** Dev mock: shows every source tag (Bank, Draft → Answer, Answer). */
@@ -145,7 +236,9 @@ let mockCount = 0
 const mockDrafts = new Map<string, number>()
 function mockKind(id: string): void {
   const entry = controller.history().find((e) => e.id === id)
-  if (!entry || entry.kind === 'deep') return
+  // Only plain answers: the speed pipeline's drafts, bank answers and fast-lane answers carry
+  // their real kind.
+  if (!entry || entry.kind !== 'answer' || entry.lane === 'fast') return
   const n = mockCount++ % 3
   if (n === 0) controller.setMeta(id, { kind: 'bank' })
   else if (n === 1) {
@@ -154,13 +247,48 @@ function mockKind(id: string): void {
   }
 }
 
+/**
+ * Voice profile learning: every 10 feedback signals the fast lane summarises them into
+ * preferences. A session reads them when it starts (the prompt prefix stays the same within it).
+ */
+const voiceLearner = new VoiceLearner({
+  read: () => readVoiceProfile(),
+  save: (preferences, summarizedAt) => void savePreferences(preferences, summarizedAt),
+  complete: (request) =>
+    completeLlm({
+      ...request,
+      json: { name: 'voice_profile', schema: SUMMARY_SCHEMA },
+      timeoutMs: 20_000
+    }),
+  log
+})
+let sessionVoice: VoicePreferences | null = readVoiceProfile().preferences
+
 /** 👍 / 👎 an answer: saved for the voice profile and shown on the answer. */
 export function rateAnswer(id: string, rating: 1 | -1 | null): void {
   const entry = controller.history().find((e) => e.id === id)
   if (!entry) throw new Error('That answer is no longer in the history')
   saveRating({ id, question: entry.question ?? entry.action ?? '', answer: entry.text }, rating)
   controller.setMeta(id, { rating: rating ?? undefined })
+  if (rating !== null) void voiceLearner.maybeSummarize()
 }
+
+/** An answer rewritten in the Report: what the user would rather say (voice profile). */
+export function noteAnswerEdit(entry: {
+  id: string
+  question: string
+  before: string
+  after: string
+}): void {
+  if (entry.before.trim() === entry.after.trim()) return
+  saveEdit(entry)
+  void voiceLearner.maybeSummarize()
+}
+
+// The cost guard's warning (src/main/llm/costGuard.ts) shows on the overlay.
+setCostWarningListener((text) =>
+  sendToOverlay(IpcChannels.events.OverlayToast, { text, tone: 'warning' })
+)
 
 /** Saves a finished answer to the session history (best effort). */
 function saveAnswer(id: string): void {
@@ -175,15 +303,16 @@ function saveAnswer(id: string): void {
     model: usage?.model ?? '',
     tokensIn: usage?.inputTokens ?? 0,
     tokensOut: usage?.outputTokens ?? 0,
-    createdAt: entry.createdAt
+    createdAt: entry.createdAt,
+    latency: timeline.get(id)?.latency
   })
 }
 
 /** The latest detected question, if it was asked within the Assist window. */
-function recentDetectedQuestion(): string | null {
+function recentDetectedQuestion(): { question: string; detectedAt: number } | null {
   if (!lastDetected) return null
   return Date.now() - lastDetected.detectedAt <= ASSIST_WINDOW_SECONDS * 1000
-    ? lastDetected.question
+    ? { question: lastDetected.question, detectedAt: lastDetected.detectedAt }
     : null
 }
 
@@ -200,7 +329,7 @@ const controller = new AssistController({
     const cap = getSettings().maxAnswerTokens
     return assist(cap > 0 ? { ...req, maxTokens: Math.min(req.maxTokens, cap) } : req)
   },
-  cancel: () => cancelAssist(),
+  cancel: (lane) => cancelAssist(lane),
   transcript: () => getTranscriptSnapshot().segments,
   settings: () => {
     const s = getSettings()
@@ -210,22 +339,32 @@ const controller = new AssistController({
       answer: { format: s.answerFormat, length: s.answerLength, tone: s.answerTone },
       language: s.transcriptionLanguage,
       codingMode: { enabled: s.codingMode, language: s.codingLanguage },
-      session: { company: session.company, role: session.role, details: session.context },
+      session: {
+        company: session.company,
+        role: session.role,
+        round: session.plan?.round,
+        interviewers: session.plan?.interviewers,
+        jd: session.plan?.jd,
+        deal: session.plan?.deal,
+        details: session.context
+      },
       // The session's resume (wizard) wins over the general profile.
       profile: session.resumeText || profileText(),
-      instructions: [session.instructions, phraseRules(s.preferredPhrases, s.bannedPhrases)]
-        .filter(Boolean)
-        .join('\n\n'),
+      instructions: session.instructions,
+      voice: { preferred: s.preferredPhrases, banned: s.bannedPhrases, learned: sessionVoice },
+      // The prep pack's story bank (titles) when it exists.
+      stories: [],
       // Used when document search can't run (no embedding key): documents whole, capped.
       docs: wholeDocuments()
     }
   },
   emit: (event) => {
     if (event.type === 'state' && event.state === 'error') log.warn(`Answer failed: ${event.error}`)
-    if (event.type === 'state' && event.state === 'done') saveAnswer(event.id)
     // The overlay gets the event first, then any details it triggers (latency, kind).
     broadcast('assist', event)
     markAnswer(event)
+    // Saved after the timeline has its "done" time.
+    if (event.type === 'state' && event.state === 'done') saveAnswer(event.id)
   },
   detectedQuestion: recentDetectedQuestion,
   retrieve: (query) => retrieve(query),
@@ -243,6 +382,17 @@ export function runAssist(question?: string, source?: 'ask' | 'detected' | 'auto
   const attachments = source === 'auto' ? undefined : takePendingAttachments()
   const id = controller.run({ question, source, attachments })
   log.info(question ? `Answering a question (${source ?? 'ask'})` : 'Assist')
+  return id
+}
+
+/**
+ * Chat: a message typed to the assistant, with the attached files (pasted or dropped) and the
+ * answer on screen (what "that answer" means).
+ */
+export function runChat(message: string, onScreenId?: string): string {
+  if (!getOverlayWindow()?.isVisible()) showOverlay()
+  const id = controller.chat({ message, onScreenId, attachments: takePendingAttachments() })
+  log.info('Chat message')
   return id
 }
 
@@ -286,8 +436,16 @@ export async function queueScreenshot(): Promise<number | null> {
 
 export function regenerateAnswer(
   id: string,
-  adjust?: 'shorter' | 'longer' | 'deeper'
+  adjust?: 'shorter' | 'longer' | 'deeper' | 'expand'
 ): string | null {
+  // Shorter / Expand say the answer was too long or too short (voice profile).
+  if (adjust === 'shorter' || adjust === 'expand') {
+    const entry = controller.history().find((e) => e.id === id)
+    if (entry) {
+      saveAdjustment({ id, question: entry.question ?? entry.action ?? '' }, adjust)
+      void voiceLearner.maybeSummarize()
+    }
+  }
   return controller.regenerate(id, adjust)
 }
 
@@ -301,7 +459,56 @@ export function getAnswerHistory() {
 
 export function resetAnswers(): void {
   lastDetected = null
+  // A new session: the latest learned preferences go in its prompt prefix.
+  sessionVoice = readVoiceProfile().preferences
   clearPendingAttachments()
   autoLimiter.reset()
+  pipeline.reset()
   controller.reset()
 }
+
+/**
+ * The speed pipeline (src/main/speed/answerPipeline.ts): Them's questions answered from the turn
+ * events, drafts on the fast lane, Deeper on the quality lane. The answer bank comes with the
+ * prep pack; until then nothing matches.
+ */
+const pipeline = new AnswerPipeline({
+  sink: {
+    showBank: (question, hit) => controller.showBank(question, hit.answer),
+    startAnswer: (options) => controller.answerQuestion(options),
+    promote: (id, question) => controller.promote(id, question),
+    discard: (id) => controller.discard(id),
+    abort: (id) => controller.abort(id),
+    isLive: (id) => controller.isLive(id),
+    offerQuestion: (question) => {
+      const detected: DetectedQuestion = { question, source: 'heuristic', detectedAt: Date.now() }
+      lastDetected = detected
+      sendToOverlay(IpcChannels.events.AssistQuestionDetected, detected)
+    }
+  },
+  bank: EMPTY_BANK,
+  // Auto Answer's rate limit (one per 3 s), shared by turns and detected questions.
+  allowAuto: () => autoLimiter.tryAcquire(),
+  classify: instantClassifier(() => {
+    const s = getSettings()
+    return { language: s.transcriptionLanguage, ignoreSmallTalk: s.ignoreSmallTalk }
+  }),
+  // The classifier's type, else keywords: coding questions start both lanes (approach + code).
+  isCoding: (question, type) =>
+    type ? type === 'coding' || type === 'system_design' : detectCodingKind(question) !== null,
+  // The turn's timings (the final end of turn corrects the eager ones), then the ⚡ badge.
+  timing: (id, values) => {
+    timeline.patch(id, values, { correct: true })
+    refreshBadge(id)
+  },
+  settings: () => {
+    const s = getSettings()
+    return {
+      autoAnswer: s.autoAnswer,
+      bankThreshold: s.answerBankThreshold,
+      // Depth Expert (wizard) is the long answer length.
+      expert: s.answerLength === 'long'
+    }
+  },
+  log
+})

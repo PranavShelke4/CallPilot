@@ -38,7 +38,7 @@ import {
 import { bridge } from '../lib/bridge'
 import { OVERLAY_FONT_SIZE, OVERLAY_WIDTHS } from '@shared/tokens'
 import { useOverlayModes } from '../stores/overlayModes'
-import { FOCUS_ASK_EVENT } from './AskBox'
+import { FOCUS_ASK_EVENT } from './chatEvents'
 
 type WidthPreset = keyof typeof OVERLAY_WIDTHS
 /** The preset nearest to a width. */
@@ -594,11 +594,8 @@ export function TopBar({
           size="lg"
           label="Chat"
           {...hint('chat')}
-          title="Type a question"
-          onClick={() => {
-            if (collapsed) onToggleCollapsed()
-            window.dispatchEvent(new Event(FOCUS_ASK_EVENT))
-          }}
+          title="Chat: ask anything, with the whole conversation as context"
+          onClick={() => window.dispatchEvent(new Event(FOCUS_ASK_EVENT))}
           className="no-drag shrink-0"
         />
 

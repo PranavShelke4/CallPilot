@@ -14,6 +14,7 @@
  *
  * Keep this file free of runtime dependencies. It is bundled into the sandboxed preload.
  */
+import type { VoicePreferences } from './voice'
 import type {
   AudioControl,
   AudioSource,
@@ -25,6 +26,7 @@ import type {
 } from './audio'
 import type { TranscriptSegment, TranscriptionStatus } from './transcript'
 import type { SttTestProgress, SttTestResult } from './stt'
+import type { LatencyDiagnostics } from './latency'
 import type { ProvidersState } from './providers'
 import type { AttachmentInfo, ScreenRect } from './attachments'
 import type {
@@ -51,6 +53,16 @@ import type { ShortcutActionEvent, ShortcutBindingsPatch, ShortcutsState } from 
 import type { AppInfo, AppSettings, AppSettingsPatch, OverlayStatus } from './types'
 
 /** Every channel name in the app. */
+
+/** Settings > Profiles & Voice. */
+export interface VoiceProfileView {
+  liked: number
+  disliked: number
+  recent: { question: string; rating: 1 | -1; at: string }[]
+  learned: VoicePreferences | null
+  /** Feedback signals until the next summary. */
+  untilNext: number
+}
 export const IpcChannels = {
   invoke: {
     StreamOpen: 'stream:open',
@@ -83,8 +95,10 @@ export const IpcChannels = {
     LlmListModels: 'llm:listModels',
     LlmGetUsage: 'llm:getUsage',
     AssistRun: 'assist:run',
+    AssistChat: 'assist:chat',
     AssistStop: 'assist:stop',
     AssistRegenerate: 'assist:regenerate',
+    AssistRendered: 'assist:rendered',
     AssistGetHistory: 'assist:getHistory',
     AssistRunAction: 'assist:runAction',
     AttachmentsAdd: 'attachments:add',
@@ -104,6 +118,7 @@ export const IpcChannels = {
     CloudExtend: 'cloud:extend',
     HistoryList: 'history:list',
     HistoryDetail: 'history:detail',
+    HistoryEditAnswer: 'history:editAnswer',
     HistoryDelete: 'history:delete',
     HistoryMarkdown: 'history:markdown',
     HistoryExportMarkdown: 'history:exportMarkdown',
@@ -125,6 +140,7 @@ export const IpcChannels = {
     ListeningGet: 'listening:get',
     HomeSessions: 'home:sessions',
     DiagnosticsLatency: 'diagnostics:latency',
+    DiagnosticsMeasureProviders: 'diagnostics:measureProviders',
     VoiceProfile: 'voice:profile',
     AudioTestRecord: 'audio:testRecord',
     PrivacyDeleteAll: 'privacy:deleteAll',
@@ -258,6 +274,14 @@ export interface IpcInvokeMap {
     request: { question?: string | undefined; source?: 'ask' | 'detected' | undefined }
     response: { id: string }
   }
+  /**
+   * Chat (Ctrl+Shift+Space): a message to the assistant, answered with the whole session, the
+   * profile, session plan and documents, the files attached, and the answer on screen.
+   */
+  'assist:chat': {
+    request: { message: string; onScreenId?: string | undefined }
+    response: { id: string }
+  }
   /** Cancels the answer in progress. */
   'assist:stop': { request: void; response: void }
   /** Re-answers from the same transcript snapshot; id null if the length can't step further. */
@@ -265,6 +289,8 @@ export interface IpcInvokeMap {
     request: { id: string; adjust?: RegenerateAdjust | undefined }
     response: { id: string | null }
   }
+  /** Overlay -> main: the answer's first line was painted at `at` (ms since epoch). */
+  'assist:rendered': { request: { id: string; at: number }; response: void }
   /** Runs a quick action by id (the built-in "ask" is handled by the overlay). */
   'assist:runAction': { request: { id: string }; response: { id: string | null } }
   /** Overlay -> main: a dropped file (image, PDF or code/text). Rejects with a user message. */
@@ -294,6 +320,8 @@ export interface IpcInvokeMap {
   /** Past sessions, newest first; `query` searches titles, companies, notes and transcripts. */
   'history:list': { request: { query: string }; response: SessionSummary[] }
   'history:detail': { request: { id: string }; response: SessionDetail }
+  /** Rewrites a saved answer in the Report (the edit also teaches the voice profile). */
+  'history:editAnswer': { request: { id: string; answer: string }; response: void }
   /** Deletes a session with its transcript, answers, documents, chunks and screenshots. */
   'history:delete': { request: { id: string }; response: void }
   /** A session as Markdown (copy to clipboard). */
@@ -351,23 +379,12 @@ export interface IpcInvokeMap {
   'resumes:duplicate': { request: { id: string }; response: Resume }
   'resumes:delete': { request: { id: string }; response: void }
   'resumes:setDefault': { request: { id: string }; response: void }
-  /** Settings > Speed: p50/p95 per step and the latest answers' latencies. */
-  'diagnostics:latency': {
-    request: void
-    response: {
-      summary: Record<string, { count: number; p50: number; p95: number }>
-      answers: { answerId: string; totalMs: number; providerMs: number | null }[]
-    }
-  }
-  /** Settings > Profiles & Voice: 👍 / 👎 counts and the latest ratings. */
-  'voice:profile': {
-    request: void
-    response: {
-      liked: number
-      disliked: number
-      recent: { question: string; rating: 1 | -1; at: string }[]
-    }
-  }
+  /** Settings > Speed > Diagnostics: p50/p95 per stage (last 50 answers), warm TTFT, tips. */
+  'diagnostics:latency': { request: void; response: LatencyDiagnostics }
+  /** Measures every configured LLM provider's warm time to first token, then as above. */
+  'diagnostics:measureProviders': { request: void; response: LatencyDiagnostics }
+  /** Settings > Profiles & Voice: 👍 / 👎 counts, the latest ratings, learned preferences. */
+  'voice:profile': { request: void; response: VoiceProfileView }
   /** Settings > Audio: records a source for a few seconds and returns a WAV file. */
   'audio:testRecord': { request: { source: AudioSource; seconds: number }; response: Uint8Array }
   /** Settings > Privacy: deletes all saved data (sessions, resumes, screenshots...). */

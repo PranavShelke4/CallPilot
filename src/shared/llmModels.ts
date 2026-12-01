@@ -296,6 +296,9 @@ export function effectiveEmbeddingModel(provider: EmbeddingProviderId, saved: st
 }
 
 /** One entry of the per-session usage log. */
+/** The two model lanes: quality (answers) and fast (drafts, quick checks). */
+export type LlmLane = 'quality' | 'fast'
+
 export interface LlmUsageEntry {
   id: string
   provider: LlmProviderId
@@ -307,8 +310,14 @@ export interface LlmUsageEntry {
   /** True when the provider reported no usage and the counts are estimates. */
   estimated: boolean
   status: 'ok' | 'error' | 'cancelled'
-  /** answer: Assist · classify: a quick check such as question detection. */
-  purpose: 'answer' | 'classify'
+  /** answer: Assist · classify: a quick check such as question detection · warmup: warm(). */
+  purpose: 'answer' | 'classify' | 'warmup'
+  /** Time from sending the request to its first token (ms), when one arrived. */
+  ttftMs?: number | undefined
+  /** Input tokens read from the provider's prompt cache, when it reports them. */
+  cachedInputTokens?: number | undefined
+  /** Set when the other lane answered because this lane timed out or failed (provider/model). */
+  failoverFrom?: string | undefined
   /** Set when the vision fallback model was used instead of the selected one. */
   visionFallbackFrom?: string | undefined
   retries: number

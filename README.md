@@ -28,23 +28,23 @@ settings of every section and highlights the matches. Every setting has a one-li
 saves as soon as you change it (a small "Saved" toast confirms), and nothing opens a dialog:
 destructive actions (Delete all data, Reset settings) confirm in place.
 
-| Section          | What's there                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Account          | Sign-in, plan, credits, or your own keys                                                                                  |
-| General          | Launch at startup, app language, version, screenshot region                                                               |
-| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                       |
-| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                  |
-| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                          |
-| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                   |
-| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, max length, coding mode, a sample answer |
-| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                           |
-| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                              |
-| Profiles & Voice | Voice profile (from 👍 / 👎), preferred and banned phrases, documents                                                     |
-| Playbooks        | Quick actions under the answer panel                                                                                      |
-| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                             |
-| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                 |
-| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                 |
-| About            | Version and build                                                                                                         |
+| Section          | What's there                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Account          | Sign-in, plan, credits, or your own keys                                                                                                |
+| General          | Launch at startup, app language, version, screenshot region                                                                             |
+| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                                     |
+| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                                |
+| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                                        |
+| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                                 |
+| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, cost warning, max length, coding mode, a sample answer |
+| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                                         |
+| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                                            |
+| Profiles & Voice | Voice profile (learned from 👍 / 👎, Shorter / Expand, Report edits), preferred and banned phrases, documents                           |
+| Playbooks        | Quick actions under the answer panel                                                                                                    |
+| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                                           |
+| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                               |
+| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                               |
+| About            | Version and build                                                                                                                       |
 
 If `npm install` finishes but `node_modules/electron/dist` is missing, Electron's binary
 download did not run. Fix it with:
@@ -67,17 +67,18 @@ locally, either turn Smart App Control off or develop inside WSL2.
 
 ## Scripts
 
-| Script              | What it does                                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------- |
-| `npm run dev`       | Run the app in development with hot reload                                               |
-| `npm run build`     | Typecheck, then build main, preload and renderer to `out/`                               |
-| `npm run preview`   | Run the production build locally                                                         |
-| `npm run lint`      | ESLint                                                                                   |
-| `npm run format`    | Prettier (write)                                                                         |
-| `npm run test`      | Vitest (single run). `npm run test:watch` to watch                                       |
-| `npm run typecheck` | `tsc` for the Node side (main/preload) and the web side (renderer)                       |
-| `npm run test:e2e`  | Build, then launch the app (own data folder) and check the overlay and renderer security |
-| `npm run bench`     | Performance harness (same as `npm run perf`, see below)                                  |
+| Script                    | What it does                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run dev`             | Run the app in development with hot reload                                               |
+| `npm run build`           | Typecheck, then build main, preload and renderer to `out/`                               |
+| `npm run preview`         | Run the production build locally                                                         |
+| `npm run lint`            | ESLint                                                                                   |
+| `npm run format`          | Prettier (write)                                                                         |
+| `npm run test`            | Vitest (single run). `npm run test:watch` to watch                                       |
+| `npm run test:classifier` | The question classifier's labelled set, printing precision / recall per type             |
+| `npm run typecheck`       | `tsc` for the Node side (main/preload) and the web side (renderer)                       |
+| `npm run test:e2e`        | Build, then launch the app (own data folder) and check the overlay and renderer security |
+| `npm run bench`           | Performance harness (same as `npm run perf`, see below)                                  |
 
 ## Project structure
 
@@ -175,8 +176,23 @@ same zod schema as before.
 
 ### Latency marks
 
+**Per-answer timeline (`latency_json`):** every answer records `speech_end`, `eager_eot`, `eot`,
+`bank_ms`, `llm_start`, `first_token`, `first_line_rendered` and `done` (wall-clock ms; `bank_ms`
+is a duration; steps that don't apply are null), kept in `src/main/speed/timeline.ts` and saved
+with the answer in MongoDB (`answers.latency_json`, migration 4). The speed pipeline sets the
+turn timings (a draft's speech end is corrected at the end of the turn); the overlay reports
+`first_line_rendered` after painting the first line (a line break, 80 characters, or the
+finished answer). The **⚡ badge** is `first_line_rendered − speech_end` (or − the request for
+answers without a turn). **Settings › Speed › Diagnostics** shows ⚡ per answer, p50 / p95 per
+stage (end of turn, bank, AI first token, on screen, first line, full answer) over the last 50
+answers, every provider's warm time to first token (Measure providers sends one tiny request
+each), and tips such as "Groq TTFT 4× faster than your current fast lane". When the median ⚡ of
+the last 5 answers is above 1.5 s, a one-time toast suggests switching the fast lane, naming the
+fastest provider measured.
+
 `mark(event, sessionId, answerId?)` in `src/main/latency.ts` records `performance.now()` for:
-`question_final`, `question_detected`, `answer_started`, `first_token` and `answer_done`. With
+`question_final`, `question_detected`, `answer_started`, `first_token` and `answer_done`, plus
+`llm_start` / `llm_first_token` for every LLM request (t_llm_start, t_first_token). With
 Deepgram Flux, Them's end of turn adds `speech_end` (the last word's end, recorded after the fact
 with `markAt`) and `eot_received` (when the EndOfTurn arrived), so the summary also shows
 speech end → end of turn and speech end → first token.
@@ -203,7 +219,8 @@ on Windows, no Alt+Tab entry (`type: "toolbar"`). It opens with `showInactive()`
 takes focus from the meeting app. Default size 760×560, minimum 560×64 (just the top bar).
 
 - **Layout:** the window body is transparent. Its three rows are separate glass panels with an
-  8 px gap: the top bar, answers/transcript, and quick actions with the Ask box.
+  8 px gap: the top bar, the live question row, and answers/transcript with the quick actions.
+  The chat bar opens as its own panel under Row 2.
 - **Top bar** (`src/renderer/src/overlay/TopBar.tsx`, 56 px tall, 40 px buttons, 8 px gaps):
   - System audio and mic buttons. Their dot is red while capturing, amber while (re)connecting,
     and grey when muted or off. A click mutes or unmutes; muted means nothing is captured.
@@ -236,8 +253,14 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
     line is 1.15× and semi-bold. Code blocks use Shiki (loaded lazily, no WebAssembly) and
     have a copy button. Mermaid diagrams render inline.
   - **Footer:** the source tag (Bank ⚡ / Draft / Answer / Deep), the time, and 👍 👎. Ratings
-    are saved to `voice-profile.json` for the voice profile. Then Expand, Deeper and Shorter,
-    and a row of jargon chips; click one for a quick explanation.
+    are saved to `voice-profile.json` for the voice profile. Then Expand, Deeper and Shorter
+    (below), and a row of jargon chips; click one for a quick explanation.
+  - **Expand** (Ctrl+Shift+E): 2–3 more points or an example, streamed onto the end of the same
+    answer (the top isn't regenerated). **Deeper** (Ctrl+Shift+D): the quality lane at
+    senior-level depth (trade-offs, numbers, edge cases), streaming under a Deeper divider.
+    **Shorter:** a new answer on the fast lane rewriting this one as one sentence + 2 bullets.
+    All three reuse the cached prompt prefix and the documents the answer used (no new search),
+    so they stream at once; Expand and Shorter send the answer so far plus one instruction.
   - **States:** empty, thinking, draft (60% opacity, pulsing tag), streaming, done, and error
     (inline Retry).
   - **Performance:** tokens reach the screen once per animation frame. The markdown is split
@@ -280,7 +303,7 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
 - **Hidden overlay:** the hide button has no taskbar entry to restore from yet. Launch CallPilot
   again to bring it back.
 - **Focus:** the overlay is non-focusable, so clicking it never takes focus from the meeting
-  app. Clicking the Ask box makes it focusable while you type; Escape or clicking away makes it
+  app. Opening the chat bar makes it focusable while you type; Escape or clicking away makes it
   non-focusable again, and Escape hands focus back to the app you were in (via user32 through
   [koffi](https://koffi.dev), since Electron can't activate other apps' windows).
 - **Click-through** (Ctrl+Shift+M): clicks pass through to the app below and the panel gets a
@@ -432,22 +455,82 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
 - Dev only: `CALLPILOT_FAKE_AUDIO=<file.wav>` (PCM16 mono 16 kHz) replaces system audio with that
   file, looped and fed straight into the pipeline, so tests run without playing sound.
 
+## Speed pipeline (SPEC B5)
+
+`src/main/speed/answerPipeline.ts` answers Them's questions from the turn events, starting
+before the turn is confirmed:
+
+- **eagerEndOfTurn:** the instant classifier (the question detector's heuristic stage 1; unclear
+  utterances are left to the detector's LLM check) decides whether it's a question. If so, the
+  answer bank is checked (Settings → Speed → Answer bank match, default 0.85): a match shows the
+  prepared answer at once (**Bank ⚡**). Otherwise a fast-lane stream starts as a **Draft**
+  (shown at 60% opacity).
+- **turnResumed:** the draft (or eager bank answer) is cancelled and taken off screen; the
+  previous answer shows again.
+- **endOfTurn:** a draft whose question is about the same as the final one (normalised edit
+  distance < 0.15, `editDistance.ts`) is promoted to **Answer** and keeps streaming. Otherwise it
+  is dropped, the bank checked again, and a fresh fast-lane answer starts. Coding / system design
+  questions, or depth Expert, also get a quality-lane answer under a **Deeper** divider.
+- **Guarantees:** at most one live stream per lane (`LlmService` keeps one per lane); a new
+  question cancels the previous question's streams (their text stays); with Auto Answer off the
+  question only shows as an "Answer this →" chip. Questions the pipeline handled aren't answered
+  again by the question detector.
+- The answer bank comes with the prep pack (Prompt 24): until it exists, `EMPTY_BANK` never
+  matches. The pipeline acts through an `AnswerSink` (the answer controller), so its tests replay
+  scripted event sequences: eager → end, eager → resumed → eager → end, end without eager, and
+  back-to-back questions.
+
 ## Answers (LLM)
 
-`src/main/llm/` streams answers from Anthropic, OpenAI or Google Gemini through their official
-SDKs (`@anthropic-ai/sdk`, `openai` Responses API, `@google/genai`). Keys are read in the main
-process only.
+`src/main/llm/` streams answers from Anthropic, OpenAI, Google Gemini, Groq and Cerebras through
+the official SDKs (`@anthropic-ai/sdk`, `openai` Responses API, `@google/genai`; Groq and Cerebras
+through `openai` on their OpenAI-compatible endpoints). Keys are read in the main process only.
 
+- **Two lanes** (Settings → AI & Answers): the quality lane (`llmProvider` / `llmModel`) answers;
+  the fast lane (`fastLlmProvider` / `fastLlmModel`, default the quality provider's fast model)
+  runs quick checks and is the answer's failover.
+- **One hot connection per provider** (`http.ts`): every SDK gets `fetch` bound to one shared undici
+  `Agent` with keep-alive (60 s idle) and HTTP/2 where the server offers it, so requests reuse
+  the connection the warm-up opened.
+- **Warm-up** (Settings → Speed): at session start, `warm()` sends each lane one minimal request
+  (1 output token; OpenAI's minimum is 16) and its time to first token goes in the usage log.
+- **Prompts** (`promptBuilder.ts`) are split for caching. The **static prefix** is built once per
+  session and byte-identical on every request: role and answer rules, session type, company +
+  role + round + interviewers, the resume summary (≤800 tokens), the JD analysis (≤400) or the
+  deal, story bank titles, the voice profile (preferred / banned phrases, and the preferences
+  learned from feedback as of the session's start), custom instructions
+  (they win over format, length and tone, not over the facts rules) and the language. The
+  **dynamic part** is the last ~6 turns (Them / Me), "already said" (the user's own points from
+  before those turns, so follow-ups build on them), the question with its detected type
+  (`src/shared/questionType.ts`: behavioral, technical, coding, system design, HR, general), and
+  the RAG snippets; a per-answer length (Longer, Deeper) is an override there, so the prefix
+  stays cached. Anthropic gets the prefix as its own system block with `cache_control`; OpenAI
+  (with a `prompt_cache_key` derived from the prefix), Gemini, Groq and Cerebras get it first and
+  cache it automatically. Cache reads show in the usage log (`cachedInputTokens`).
+- **Answer rules:** first line = the direct answer in ≤20 words, then the format setting (default
+  3 bullets of ≤18 words), and an optional "If asked more:" line. Behavioral → STAR from the
+  story bank, numbers only from the resume; technical → approach, trade-offs and an example from
+  the user's projects; coding → the coding structure; salary / notice / HR → values from the
+  instructions or profile, else an honest template with placeholders. Never invented employers,
+  titles, numbers, certifications or projects; an honest bridge instead. Sales: discovery
+  questions, value in the prospect's pain, objections from the deal context, nothing promised
+  beyond the playbook. Snapshot tests cover each session type × question type × format.
 - **Models live in one file:** `src/shared/llmModels.ts` (default, vision fallback, and which
   models accept temperature / images). Checked against each provider's docs; update it when
   providers release or retire models. Settings → AI & Answers picks the provider and model, and can
   list every model the provider's API offers to your key.
-- Every provider implements `LlmProvider` (`stream`, `listModels`, `supportsVision`).
+- Every provider implements `LlmProvider` (`stream`, `listModels`, `supportsVision`, `warm`).
   `service.ts` (`LlmService`) adds, uniformly:
   - **cancellation:** a new assist aborts the previous one (`AbortController`)
-  - **retries** on 429 / 5xx / network errors with backoff, honouring `Retry-After`, only before
-    the first token (retrying later would duplicate text already shown); SDK retries are off
-  - **timeouts:** 30 s to the first token, 30 s between chunks, 3 min in total
+  - **retries:** a live answer is retried once on 429 / 5xx / network errors, with jitter
+    (honouring a `Retry-After` of up to 2 s), and only before the first token (retrying later
+    would duplicate text already shown); SDK retries are off
+  - **failover:** no first token within 6 s, or a failure the retry didn't fix, and the answer
+    moves to the other lane's provider/model (once; skipped when both lanes are the same or the
+    other can't read an attached image). The usage log notes `failoverFrom`.
+  - **timeouts** after the first token: 30 s between chunks, 3 min in total
+  - **marks:** `llm_start` and `llm_first_token` for every request (answers carry the answer id),
+    and the time to first token in the usage log
   - **vision fallback:** with an image attached and a text-only model selected, the provider's
     configured vision model answers instead
   - **usage log:** tokens in/out per request for the session (`llm:getUsage`), provider-reported
@@ -627,16 +710,24 @@ Settings → Sessions → Documents and profile (`src/main/rag/`, parsing in `sr
 **Ctrl+Enter** (Assist) takes the last ~60 seconds of transcript (at least the last few lines,
 even after a pause), spots the latest question from **Them**, builds the prompt
 (`src/main/llm/promptBuilder.ts`) and streams the answer into the overlay's **Answer** tab.
-Typing in the Ask box and pressing Enter does the same with your typed question.
+
+**Chat** (Ctrl+Shift+Space or the Chat button; `src/renderer/src/overlay/ChatBar.tsx`) opens an
+input under Row 2 and gives the overlay keyboard focus. Type anything: "make that answer
+simpler", "what's their tech stack?", "give me a question to ask them". The answer
+(`assist:chat`, `AssistController.chat`) gets the whole session's transcript (most recent ~12k
+tokens), the resume, the session plan (company, role, round, interviewers, JD or deal, story
+titles), relevant documents, any attached files and the answer on screen ("that answer").
+Enter sends and closes the bar; Esc closes it. Either way focus goes back to the app you were
+in. Paste an image (Ctrl+V) or drop files on the overlay to attach them; dropping opens the chat.
 
 - Markdown (react-markdown + remark-gfm; raw HTML is not rendered) with highlighted code blocks
   (prism-react-renderer, plus Java, C#, Bash, Ruby, PHP and Scala from prismjs). Each code block
   has a Copy button; **Ctrl+Shift+C** copies the whole answer on screen.
 - The detected question sits on top in a small grey line. Status: thinking (pulsing amber),
   answering (green), done. The header dot shows "Thinking" too.
-- **Stop** cancels the stream (the text so far is kept). **Regenerate**, **Shorter** and
-  **Longer** answer again from the same transcript snapshot; Shorter/Longer step the length
-  setting.
+- **Stop** cancels the stream (the text so far is kept). **Regenerate** and **Longer** answer
+  again from the same transcript snapshot (Longer steps the length setting); Expand, Deeper and
+  Shorter are described above.
 - Every answer is kept for the session: ‹ › (or ← / → while the overlay has focus) browse them.
   New session clears them.
 - Settings → Answers: session mode (interview, sales, client meeting, general), format, length
@@ -661,9 +752,9 @@ hidden for the moment of the capture.
   to `%APPDATA%/CallPilot/screenshots` (Settings → Screenshots → Open screenshots folder).
 
 **Drag and drop** onto the overlay: images, PDFs (first 10 pages, max 20 MB) and code/text files
-(UTF-8, up to 2 MB; the first 100,000 characters are sent). Up to 5 files wait as chips above the
-Ask box and go with the next question, quick action or screenshot (not with Auto Answer). Enter
-in an empty Ask box asks about them.
+(UTF-8, up to 2 MB; the first 100,000 characters are sent); images can also be pasted into the
+chat bar. Up to 5 files wait as chips in the chat bar and go with the next message, quick action
+or screenshot (not with Auto Answer). Enter in an empty chat bar asks about them.
 
 - PDFs are sent to the model as documents (Anthropic `document`, OpenAI `input_file`, Gemini
   inline data), so tables and layout survive; images go as images; text files are included in
@@ -673,17 +764,28 @@ in an empty Ask box asks about them.
 
 ## Coding mode
 
-The **Code** button in the overlay header (or Settings → Answers → Coding mode) switches it on.
-Questions that look like coding (arrays, strings, complexity, "implement a function", SQL...) get:
-the problem in one line → approach → clean code in your preferred language → complexity → two
-edge cases → what to say out loud while coding. System design questions get requirements,
-design, a **Mermaid flowchart** (drawn in the overlay with mermaid.js, loaded on first use),
-trade-offs and what to say. Screenshots in Coding mode let the model pick the structure from what's
-on screen. Quick actions such as Recap are not affected.
+When the classifier labels a question **coding** or **system design** (or a screenshot shows
+code), the answer takes a fixed shape, whatever the Coding mode toggle says:
+
+- **Coding:** the problem in one line → approach (2–3 bullets) → clean code in your preferred
+  language → time / space complexity → two edge cases → "say while coding" (3 short lines).
+- **System design:** requirements → high-level components → data model → scaling and
+  trade-offs → a **Mermaid flowchart** (drawn in the overlay with mermaid.js, loaded on first use).
+- **Debugging screenshots:** the bug → the fix as a `diff` block → why. Screenshots let the model
+  pick coding, debugging or system design from what's on screen.
+- **Both lanes start:** the fast lane gives the approach (or the design outline) at once, with no
+  code; the quality lane streams the full answer with the code (or the full design) under it,
+  in a "Code" / "Full design" section. This applies to Ctrl+Enter and to the speed pipeline
+  (Auto Answer). Both lanes share the same cached prompt prefix.
+
+The **Code** button in the overlay header (or Settings → Answers → Coding mode) additionally
+applies the structure to chat messages about code and to Ctrl+Enter when no clear question was
+asked. Quick actions such as Recap are not affected.
 
 - Preferred language (Settings → Answers): Python, JavaScript/TypeScript, Java, C++, Go, C#.
-- Detection is keyword scoring in `src/shared/coding.ts` (common words like "graph" or "sort"
-  only count together, so "the graph shows revenue" isn't a coding question).
+- Detection is the classifier (`src/main/assist/classifier.ts`), which uses keyword scoring in
+  `src/shared/coding.ts` (common words like "graph" or "sort" only count together, so "the graph
+  shows revenue" isn't a coding question).
 
 ## Quick actions
 
@@ -695,7 +797,7 @@ One-click buttons under the answer panel (Settings → Quick actions to edit):
 | Follow-up questions | 3 specific questions you could ask next                                             | whole session |
 | Recap               | 5-bullet summary (notes to read, not to say)                                        | whole session |
 | Fact check          | Checks Them's last claim against docs, then general knowledge; verdict + confidence | last 2 min    |
-| Ask…                | Focuses the Ask box                                                                 | last 60 s     |
+| Ask…                | Opens the chat bar                                                                  | whole session |
 
 - Each built-in is a template in `src/main/llm/promptBuilder.ts` (`ACTION_TEMPLATES`) with its own
   task, output format and transcript window. "Notes" actions get a brief for reading, not the
@@ -708,24 +810,56 @@ One-click buttons under the answer panel (Settings → Quick actions to edit):
 ## Question detection and Auto Answer
 
 `src/main/assist/questionDetector.ts` watches what **Them** says. Final segments are joined
-until Them has been silent for ~800 ms, so a multi-sentence question is judged whole.
+until Them has been silent for ~800 ms, so a multi-sentence question is judged whole. It asks
+`src/main/assist/classifier.ts`:
 
-- **Stage 1 (instant, free):** heuristics (a "?", wh-words, "can you", "tell me", "walk me
-  through", "explain"...), for English and Hindi (Devanagari and Hinglish: "kya", "batao",
-  "samjhaiye", "explain kariye"). Each utterance is a question, a statement or uncertain.
-- **Stage 2 (only if uncertain):** the selected provider's fast model (Claude Haiku 5.5,
-  GPT-6 Luna or Gemini 3.5 Flash-Lite) returns `{"isQuestion", "cleanedQuestion"}` as JSON.
-  It never cancels an answer in progress.
-- Small talk ("How are you?", "Can you hear me?") is skipped (Settings → Answers → Ignore small
-  talk), and the same question within 3 minutes is reported once.
-- Detected questions go to the overlay as `assist:questionDetected`; Ctrl+Enter answers the
-  latest one if it's under 60 s old. `npm test` prints precision/recall on 60 labelled samples.
+- **Stage 1 (≤2 ms, heuristics):** question shape (a "?" from STT, wh-words, "tell me about",
+  "walk me through", "how would you", "can you explain", "what's your", imperative prompts
+  such as "design", "implement", "given an array…"), for English and Hindi (Devanagari and
+  Hinglish: "kya", "batao", "samjhaiye", "design karo"). Each utterance is a question, a
+  statement or uncertain; questions get a type and `needsScreen` from rules.
+- **Stage 2 (only if uncertain):** the fast lane in JSON mode (≤150 tokens) returns
+  `{isQuestion, type, cleanedQuestion, needsScreen}`. JSON mode is the provider's own
+  (Anthropic `output_config.format`, OpenAI `text.format` json_schema, Groq / Cerebras
+  `json_object`, Gemini `responseMimeType`); the cloud relay relies on the prompt. It never
+  cancels an answer in progress.
+- **Types:** intro, behavioral, technical, coding, system_design, hr_salary, company,
+  smalltalk, clarification, plus `other` for questions that fit none. The answer prompt states
+  the type (its rules differ per type).
+- A multi-part question keeps every part in `cleanedQuestion` (from its first question
+  sentence to its last).
+- Small talk ("How are you?", "Can you hear me?") is labelled and not answered by default
+  (Settings → Answers → Ignore small talk); the same question within 3 minutes is reported once.
+- Detected questions go to the overlay as `assist:questionDetected` (with `type` and
+  `needsScreen`); Ctrl+Enter answers the latest one if it's under 60 s old.
+- `npm run test:classifier` runs 120 labelled utterances through stage 1 and prints precision
+  and recall per type (uncertain ones count as missed: stage 2 would get them).
 
 **Auto Answer** (the "Auto" button in the overlay header, or Settings → Answers):
 
-- **On:** every detected question starts an answer right away (cancelling one still
-  streaming), at most one every 5 seconds. A question inside that window stays as a chip.
-- **Off:** detected questions show as a chip, "Answer this →".
+- **On:** every detected question goes through the speed pipeline (answer bank, fast-lane
+  draft or answer, Deeper on the quality lane for coding questions or Expert depth): from the
+  turn events, or from the question detector when only it found the question (its LLM check,
+  or a provider without turn detection). At most one automatic answer every 3 s (one per
+  turn: a promoted draft doesn't count twice); a question inside that window stays as a chip.
+- **Off:** detected questions show as a chip on Row 2, "Answer this →". **Ctrl+Enter**
+  answers the question in Them's latest turn (the detector's, if it judged that turn; else the
+  heuristics on the whole turn). With no clear question there, it answers from the last 60 s
+  of conversation (and the latest question in it, if there is one).
+
+**Voice profile** (`src/main/assist/feedback.ts`, `voiceProfile.ts`, stored in
+`voice-profile.json`): 👍 / 👎, Shorter / Expand clicks and answers rewritten in the Report
+(Edit on each answer) are feedback signals. Every 10 signals the fast lane (JSON mode)
+summarises them, with the earlier preferences, into **length** (shorter / as-is / longer),
+**tone** and **phrases to use / avoid**. A session reads the preferences when it starts and
+puts them in the prompt's static prefix, so they apply from the next session and the prefix
+stays cacheable within one. Settings → Profiles & Voice shows them.
+
+**Cost guard** (`src/main/llm/costGuard.ts`, prices in `src/shared/pricing.ts`): every LLM
+request's tokens are priced as they finish (input, cached input, output; Anthropic prices
+from the Claude API docs, other models at the Opus 5.5 rate and marked "about"). When a
+session passes Settings → AI & Answers → Cost warning (default $2, 0 = off) the overlay shows
+one warning toast. Answers keep working.
 
 ## Global shortcuts
 
@@ -735,7 +869,7 @@ Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. The
 | --------------------- | -------------------------------------------------------------- |
 | Ctrl+Enter            | Answer now                                                     |
 | Ctrl+Shift+Enter      | Screenshot + answer (with any queued screenshots)              |
-| Ctrl+Shift+Space      | Chat: focus the Ask box                                        |
+| Ctrl+Shift+Space      | Chat: open the chat bar under Row 2                            |
 | Ctrl+\                | Show / hide the overlay                                        |
 | Ctrl+Alt+Left / Right | Previous / next answer                                         |
 | Ctrl+Alt+Up / Down    | Scroll the answer (also in Teleprompter)                       |

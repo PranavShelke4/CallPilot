@@ -13,9 +13,12 @@ import {
   kindForStatus,
   LlmError,
   parseRetryAfter,
+  fullSystem,
+  measureWarm,
   type LlmProvider,
   type LlmStreamRequest
 } from '../types'
+import { llmFetch } from '../http'
 import type { ProviderOptions } from './anthropic'
 
 function toLlmError(error: unknown): LlmError {
@@ -41,6 +44,9 @@ function toLlmError(error: unknown): LlmError {
   return new LlmError('network', error instanceof Error ? error.message : String(error))
 }
 
+/** The Responses API rejects max_output_tokens below 16. */
+export const MIN_OUTPUT_TOKENS = 16
+
 export class OpenAiProvider implements LlmProvider {
   private readonly client: OpenAI
 
@@ -49,12 +55,17 @@ export class OpenAiProvider implements LlmProvider {
       apiKey,
       maxRetries: 0,
       timeout: options.timeoutMs ?? 120_000,
+      fetch: llmFetch,
       ...(options.baseURL ? { baseURL: options.baseURL } : {})
     })
   }
 
   supportsVision(model: string): boolean {
     return supportsVision('openai', model)
+  }
+
+  warm(model: string): Promise<number> {
+    return measureWarm(this, model)
   }
 
   async listModels(): Promise<string[]> {
@@ -96,9 +107,26 @@ export class OpenAiProvider implements LlmProvider {
       const stream = await this.client.responses.create(
         {
           model: req.model,
-          instructions: req.system,
+          // The stable prefix first: OpenAI caches a repeated prompt prefix automatically, and
+          // prompt_cache_key keeps a session's requests on the same cache.
+          instructions: fullSystem(req),
           input,
-          max_output_tokens: req.maxTokens,
+          ...(req.cacheKey ? { prompt_cache_key: req.cacheKey } : {}),
+          // JSON mode: structured outputs, constrained to the schema.
+          ...(req.json
+            ? {
+                text: {
+                  format: {
+                    type: 'json_schema' as const,
+                    name: req.json.name,
+                    schema: req.json.schema,
+                    strict: true
+                  }
+                }
+              }
+            : {}),
+          // The Responses API needs at least 16 output tokens.
+          max_output_tokens: Math.max(MIN_OUTPUT_TOKENS, req.maxTokens),
           stream: true,
           ...(info?.temperature ? { temperature: req.temperature } : {}),
           ...(info?.effort ? { reasoning: { effort: info.effort as OpenAI.ReasoningEffort } } : {})
@@ -110,8 +138,13 @@ export class OpenAiProvider implements LlmProvider {
           yield event.delta
         } else if (event.type === 'response.completed') {
           const usage = event.response.usage
-          if (usage)
-            req.onUsage?.({ inputTokens: usage.input_tokens, outputTokens: usage.output_tokens })
+          if (usage) {
+            req.onUsage?.({
+              inputTokens: usage.input_tokens,
+              outputTokens: usage.output_tokens,
+              cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? 0
+            })
+          }
         } else if (event.type === 'error') {
           throw new LlmError('server', `OpenAI: ${event.message}`)
         }

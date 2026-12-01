@@ -2,8 +2,15 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AssistEvent } from '@shared/assist'
 import type { TranscriptSegment } from '@shared/transcript'
 import { LlmError, type ChatMsg } from '../llm/types'
-import { ACTION_TEMPLATES, screenshotTemplate } from '../llm/promptBuilder'
-import { AssistController, stepLength, type AssistDeps } from './controller'
+import { ACTION_TEMPLATES, APPROACH_MAX_TOKENS, screenshotTemplate } from '../llm/promptBuilder'
+import {
+  AssistController,
+  DEEPER_INSTRUCTION,
+  EXPAND_INSTRUCTION,
+  SHORTER_INSTRUCTION,
+  stepLength,
+  type AssistDeps
+} from './controller'
 
 const NOW = 1_000_000
 
@@ -12,7 +19,14 @@ function segment(speaker: 'them' | 'me', text: string, endMsAgo: number): Transc
   return { id: `${speaker}${endMsAgo}`, speaker, text, start: end - 1000, end, isFinal: true }
 }
 
-type Req = { system: string; messages: ChatMsg[]; maxTokens: number }
+type Req = {
+  systemPrefix?: string
+  system: string
+  messages: ChatMsg[]
+  maxTokens: number
+  lane?: 'quality' | 'fast'
+  signal?: AbortSignal
+}
 
 /** A controllable fake LLM: each stream yields scripted chunks or waits for release. */
 function setup(script: (req: Req, call: number) => AsyncIterable<string>) {
@@ -23,14 +37,18 @@ function setup(script: (req: Req, call: number) => AsyncIterable<string>) {
     segment('them', 'This was two minutes ago.', 150_000),
     segment('them', 'Thanks for joining.', 50_000),
     segment('me', 'Happy to be here.', 40_000),
-    segment('them', 'How would you design a rate limiter?', 30_000),
+    segment('them', 'How do you handle a difficult stakeholder?', 30_000),
     segment('me', 'Let me think.', 20_000),
     segment('them', 'Take your time.', 10_000)
   ]
   let ids = 0
   const deps: AssistDeps = {
     stream: (req) => {
-      requests.push(req)
+      // The whole system prompt as sent: the cached session prefix, then the per-request rest.
+      requests.push({
+        ...req,
+        system: `${req.systemPrefix}\n\n${req.system}`
+      })
       return script(req, requests.length - 1)
     },
     cancel: vi.fn(),
@@ -62,8 +80,205 @@ async function* chunks(...parts: string[]) {
   for (const p of parts) yield p
 }
 
+describe('AssistController speed pipeline operations', () => {
+  /** A stream that waits until aborted (or released). */
+  const hanging = (req: Req) =>
+    (async function* () {
+      yield 'Draft '
+      await new Promise<void>((_, reject) => {
+        const fail = () => reject(new LlmError('aborted', 'aborted'))
+        if (req.signal?.aborted) fail()
+        else req.signal?.addEventListener('abort', fail)
+      })
+    })()
+
+  it('streams drafts on the fast lane and Deeper answers on the quality lane, under the parent', async () => {
+    const t = setup((req) => hanging(req))
+    const draft = t.controller.answerQuestion({ question: 'Q?', lane: 'fast', kind: 'draft' })
+    const deep = t.controller.answerQuestion({
+      question: 'Q?',
+      lane: 'quality',
+      kind: 'deep',
+      parentId: draft
+    })
+    await settle()
+    expect(t.requests.map((r) => r.lane)).toEqual(['fast', 'quality'])
+    const [first, second] = t.controller.history()
+    expect(first).toMatchObject({ id: draft, kind: 'draft', lane: 'fast', question: 'Q?' })
+    expect(second).toMatchObject({ id: deep, kind: 'deep', lane: 'quality', parentId: draft })
+    expect(t.requests[1]!.maxTokens).toBeGreaterThanOrEqual(2500) // Deeper gets room
+    expect(t.controller.isLive(draft)).toBe(true)
+    t.controller.abort(draft)
+    t.controller.abort(deep)
+    await settle()
+    expect(t.controller.isLive(draft)).toBe(false)
+  })
+
+  it('promotes a draft in place: same stream, kind answer, the final question', async () => {
+    const t = setup((req) => hanging(req))
+    const id = t.controller.answerQuestion({
+      question: 'How would you',
+      lane: 'fast',
+      kind: 'draft'
+    })
+    await settle()
+    t.controller.promote(id, 'How would you scale it?')
+    expect(t.events.at(-1)).toEqual({
+      type: 'meta',
+      id,
+      kind: 'answer',
+      question: 'How would you scale it?'
+    })
+    expect(t.controller.history()[0]).toMatchObject({ kind: 'answer', state: 'streaming' })
+    expect(t.requests).toHaveLength(1) // no restart
+    t.controller.abort(id)
+    await settle()
+  })
+
+  it('discards a draft: cancelled, removed from the overlay, nothing after that', async () => {
+    const t = setup((req) => hanging(req))
+    const id = t.controller.answerQuestion({ question: 'Q?', lane: 'fast', kind: 'draft' })
+    await settle()
+    t.controller.discard(id)
+    await settle()
+    const after = t.events.slice(t.events.findIndex((e) => e.type === 'removed'))
+    expect(after).toEqual([{ type: 'removed', id }])
+    expect(t.controller.history()).toEqual([])
+  })
+
+  it('shows a bank answer at once, done, without a stream', () => {
+    const t = setup(() => chunks('never'))
+    const id = t.controller.showBank('Tell me about yourself?', 'I build payment systems.')
+    expect(t.events).toEqual([
+      {
+        type: 'started',
+        entry: expect.objectContaining({
+          id,
+          kind: 'bank',
+          state: 'done',
+          text: 'I build payment systems.'
+        })
+      }
+    ])
+    expect(t.requests).toEqual([])
+  })
+
+  it('answers you start yourself cancel every lane', () => {
+    const t = setup(() => chunks('x'))
+    t.controller.run({ question: 'Typed?', source: 'ask' })
+    expect(t.deps.cancel).toHaveBeenCalledWith()
+  })
+})
+
+describe('AssistController footer actions', () => {
+  /** An answer, finished, with the document search counted. */
+  async function answered() {
+    const t = setup((_req, call) =>
+      call === 0 ? chunks('- Use a token bucket per key.') : chunks(' - Burst limits', ' per tier.')
+    )
+    const retrieve = vi.fn(async () => [{ source: 'notes.md', text: 'Redis cluster, 3 nodes' }])
+    t.deps.retrieve = retrieve
+    const id = t.controller.run({
+      question: 'How do you handle a difficult stakeholder?',
+      source: 'ask'
+    })
+    await settle()
+    return { ...t, id, retrieve }
+  }
+
+  it('Expand appends 2–3 more points to the same answer (no new entry, no regenerated top)', async () => {
+    const t = await answered()
+    const before = t.events.length
+    expect(t.controller.regenerate(t.id, 'expand')).toBe(t.id)
+    await settle()
+    const history = t.controller.history()
+    expect(history).toHaveLength(1)
+    expect(history[0]!.text).toBe('- Use a token bucket per key.\n\n- Burst limits per tier.')
+    expect(history[0]!.state).toBe('done')
+    // Only state and delta events for the same answer: nothing "started".
+    const later = t.events.slice(before)
+    expect(later.some((e) => e.type === 'started')).toBe(false)
+    expect(later.filter((e) => e.type === 'delta').map((e) => 'text' in e && e.text)).toEqual([
+      '\n\n- Burst limits',
+      ' per tier.'
+    ])
+    // The answer so far, then the instruction to continue it.
+    const req = t.requests[1]!
+    expect(req.messages.slice(-2)).toEqual([
+      { role: 'assistant', content: '- Use a token bucket per key.' },
+      { role: 'user', content: EXPAND_INSTRUCTION }
+    ])
+    expect(req.maxTokens).toBe(450)
+  })
+
+  it('Expand, Deeper and Shorter reuse the cached prefix and the answer’s documents', async () => {
+    const t = await answered()
+    t.controller.regenerate(t.id, 'expand')
+    await settle()
+    t.controller.regenerate(t.id, 'deeper')
+    await settle()
+    t.controller.regenerate(t.id, 'shorter')
+    await settle()
+    const [first, expand, deeper, shorter] = t.requests
+    for (const req of [expand, deeper, shorter]) {
+      expect(req!.systemPrefix).toBe(first!.systemPrefix) // byte-identical: read from the cache
+    }
+    // Expand and Shorter send the same per-request system text too; only messages differ.
+    expect(expand!.system).toBe(first!.system)
+    expect(shorter!.system).toBe(first!.system)
+    expect(t.retrieve).toHaveBeenCalledTimes(1) // no new search: they stream at once
+  })
+
+  it('Deeper streams on the quality lane under the answer, with senior-level depth', async () => {
+    const t = await answered()
+    const deep = t.controller.regenerate(t.id, 'deeper')!
+    await settle()
+    const child = t.controller.history().find((e) => e.id === deep)!
+    expect(child).toMatchObject({ kind: 'deep', lane: 'quality', parentId: t.id, source: 'deeper' })
+    expect(t.requests[1]!.lane).toBe('quality')
+    expect(t.requests[1]!.system).toContain(DEEPER_INSTRUCTION)
+    expect(DEEPER_INSTRUCTION).toMatch(/senior-level depth/)
+    expect(DEEPER_INSTRUCTION).toMatch(/trade-offs/)
+    expect(DEEPER_INSTRUCTION).toMatch(/numbers/)
+    expect(DEEPER_INSTRUCTION).toMatch(/edge cases/)
+  })
+
+  it('Shorter rewrites the answer as one sentence + 2 bullets, on the fast lane', async () => {
+    const t = await answered()
+    const id = t.controller.regenerate(t.id, 'shorter')!
+    await settle()
+    expect(id).not.toBe(t.id)
+    expect(t.controller.history()[1]).toMatchObject({
+      source: 'shorter',
+      length: 'short',
+      lane: 'fast'
+    })
+    const req = t.requests[1]!
+    expect(req.lane).toBe('fast')
+    expect(req.messages.slice(-2)).toEqual([
+      { role: 'assistant', content: '- Use a token bucket per key.' },
+      { role: 'user', content: SHORTER_INSTRUCTION }
+    ])
+    expect(SHORTER_INSTRUCTION).toMatch(/one sentence followed by exactly 2 bullets/)
+  })
+
+  it('waits for a streaming answer before Expand / Shorter', async () => {
+    const t = setup(() =>
+      (async function* () {
+        yield 'start'
+        await new Promise(() => {})
+      })()
+    )
+    const id = t.controller.run({ question: 'Q?', source: 'ask' })
+    await settle()
+    expect(() => t.controller.regenerate(id, 'expand')).toThrow(/finish first/)
+    expect(() => t.controller.regenerate(id, 'shorter')).toThrow(/finish first/)
+    expect(() => t.controller.regenerate(id, 'deeper')).toThrow(/finish first/) // same lane
+  })
+})
+
 describe('AssistController', () => {
-  it('answers from the last 60 s and the detected question, streaming events', async () => {
+  it('answers the last 60 s and its question when the latest Them turn has none, streaming events', async () => {
     const t = setup(() => chunks('- Use a ', 'token bucket'))
     const id = t.controller.run()
     await settle()
@@ -78,7 +293,7 @@ describe('AssistController', () => {
     const started = t.events[0] as Extract<AssistEvent, { type: 'started' }>
     expect(started.entry).toMatchObject({
       id,
-      question: 'How would you design a rate limiter?',
+      question: 'How do you handle a difficult stakeholder?',
       state: 'thinking',
       source: 'assist',
       length: 'medium'
@@ -86,8 +301,8 @@ describe('AssistController', () => {
 
     const message = t.requests[0]!.messages[0]!.content
     expect(message).toContain('Them: Thanks for joining.')
-    expect(message).not.toContain('two minutes ago') // outside the 60 s window
-    expect(message).toContain('<question>\nHow would you design a rate limiter?\n</question>')
+    expect(message).not.toContain('two minutes ago') // older than 60 s
+    expect(message).toContain('<question>\nHow do you handle a difficult stakeholder?\n</question>')
     expect(t.requests[0]!.system).toContain('a job interview')
     expect(t.requests[0]!.maxTokens).toBe(900)
 
@@ -118,20 +333,13 @@ describe('AssistController', () => {
     expect(t.controller.history().map((e) => e.source)).toEqual(['assist', 'regenerate'])
   })
 
-  it('Shorter / Longer step the length and stop at the ends', async () => {
+  it('Longer steps the length and stops at the end', async () => {
     const t = setup(() => chunks('x'))
     const id = t.controller.run()
     await settle()
-
-    const shorter = t.controller.regenerate(id, 'shorter')!
-    await settle()
-    expect(t.controller.history()[1]).toMatchObject({ length: 'short', source: 'shorter' })
-    expect(t.requests[1]!.system).toContain('Short: about 60 words or fewer')
-    expect(t.controller.regenerate(shorter, 'shorter')).toBeNull()
-
     t.controller.regenerate(id, 'longer')
     await settle()
-    expect(t.controller.history()[2]).toMatchObject({ length: 'long', source: 'longer' })
+    expect(t.controller.history()[1]).toMatchObject({ length: 'long', source: 'longer' })
     expect(stepLength('long', 'longer')).toBeNull()
   })
 
@@ -191,9 +399,44 @@ describe('AssistController', () => {
     expect(() => t.controller.regenerate(id)).toThrow('no longer in the history')
   })
 
-  it('prefers the question detector’s question when there is one', async () => {
+  it('Ctrl+Enter: the latest Them turn’s question, or the last 60 s with no clear question', async () => {
     const t = setup(() => chunks('ok'))
-    t.deps.detectedQuestion = () => 'What is your caching strategy?'
+    t.setTranscript([
+      segment('them', 'How do you handle a difficult stakeholder?', 40_000),
+      segment('me', 'Sure, so first…', 30_000),
+      segment('them', 'And how would you test it?', 10_000),
+      segment('me', 'Let me think.', 5_000)
+    ])
+    t.controller.run()
+    // The latest Them turn has no question: the last ~60 s (and its latest question).
+    t.setTranscript([
+      segment('them', 'How do you handle a difficult stakeholder?', 40_000),
+      segment('me', 'Sure, so first…', 30_000),
+      segment('them', 'Okay, sounds good.', 10_000)
+    ])
+    t.controller.run()
+    // Nothing asked in the last 60 s: no question, the conversation as context.
+    t.setTranscript([
+      segment('them', 'Why Rust?', 90_000),
+      segment('me', 'Mostly for safety.', 50_000),
+      segment('them', 'Okay, sounds good.', 10_000)
+    ])
+    t.controller.run()
+    await settle()
+    expect(t.controller.history().map((e) => e.question ?? null)).toEqual([
+      'How would you test it?',
+      'How do you handle a difficult stakeholder?',
+      null
+    ])
+    expect(t.requests[2]!.messages[0]!.content).toContain('Mostly for safety.')
+  })
+
+  it('prefers the question detector’s question when it judged the latest Them turn', async () => {
+    const t = setup(() => chunks('ok'))
+    t.deps.detectedQuestion = () => ({
+      question: 'What is your caching strategy?',
+      detectedAt: Date.now()
+    })
     t.controller.run()
     await settle()
     expect(t.controller.history()[0]).toMatchObject({
@@ -203,6 +446,25 @@ describe('AssistController', () => {
     expect(t.requests[0]!.messages[0]!.content).toContain(
       '<question>\nWhat is your caching strategy?\n</question>'
     )
+  })
+
+  it('chat: answers a typed message with the whole session and the answer on screen', async () => {
+    const t = setup(() => chunks('Go is fast.'))
+    const first = t.controller.run({ question: 'Why Go?', source: 'ask' })
+    await settle()
+    const id = t.controller.chat({ message: '  make that answer simpler ', onScreenId: first })
+    await settle()
+    const entry = t.controller.history().find((e) => e.id === id)!
+    expect(entry).toMatchObject({ question: 'make that answer simpler', source: 'ask' })
+    const message = t.requests[1]!.messages[0]!.content
+    expect(message).toContain('This was two minutes ago.') // the whole session, not 60 s
+    expect(message).toContain('(to: Why Go?)')
+    expect(message).toContain('<on_screen_answer>\nGo is fast.\n</on_screen_answer>')
+    expect(message).toContain('<message>\nmake that answer simpler\n</message>')
+    // An unknown or empty on-screen answer is left out.
+    t.controller.chat({ message: 'what’s their tech stack?', onScreenId: 'gone' })
+    await settle()
+    expect(t.requests[2]!.messages[0]!.content).not.toContain('<on_screen_answer>')
   })
 
   it('records where a given question came from', async () => {
@@ -290,15 +552,70 @@ describe('AssistController', () => {
       t.deps.settings = () => ({ ...base, codingMode: { enabled, language: 'go' } })
     }
 
-    it('uses the coding structure for coding questions only when it is on', async () => {
+    it('coding questions start both lanes: the approach on fast, the code on quality', async () => {
       const t = setup(() => chunks('x'))
-      withCoding(t, true)
-      t.controller.run({ question: 'Implement a function to reverse a linked list.' })
+      withCoding(t, false) // by type, whatever the setting
+      const id = t.controller.run({ question: 'Implement a function to reverse a linked list.' })
+      await settle()
+      const [approach, code] = t.controller.history()
+      expect(approach).toMatchObject({ id, lane: 'fast', kind: 'answer', coding: 'coding' })
+      expect(code).toMatchObject({ lane: 'quality', kind: 'deep', parentId: id, coding: 'coding' })
+      expect(t.requests[0]!.lane).toBe('fast')
+      expect(t.requests[0]!.system).toContain('Give only the approach, fast')
+      expect(t.requests[0]!.system).toContain('No code.')
+      expect(t.requests[0]!.maxTokens).toBe(APPROACH_MAX_TOKENS)
+      expect(t.requests[1]!.lane).toBe('quality')
+      expect(t.requests[1]!.system).toContain('in Go, in a fenced ```go block')
+      expect(t.requests[1]!.system).toContain('**Say while coding:** exactly 3 short')
+      expect(t.requests[1]!.system).not.toContain('senior-level depth') // not a Deeper answer
+    })
+
+    it('system design: the outline on fast, the full design with a diagram on quality', async () => {
+      const t = setup(() => chunks('x'))
+      t.controller.run({ question: 'How would you design a URL shortener?' })
+      await settle()
+      expect(t.requests[0]!.system).toContain('Give only the outline, fast')
+      const full = t.requests[1]!.system
+      const order = [
+        '**Requirements:**',
+        '**High-level components:**',
+        '**Data model:**',
+        '**Scaling and trade-offs:**',
+        '**Diagram:**'
+      ].map((label) => full.indexOf(label))
+      expect(order.every((i) => i > 0)).toBe(true)
+      expect([...order].sort((a, b) => a - b)).toEqual(order)
+      expect(full).toContain('```mermaid')
+    })
+
+    it('other questions stay on one lane without the coding structure', async () => {
+      const t = setup(() => chunks('x'))
       t.controller.run({ question: 'Tell me about yourself.' })
       await settle()
-      expect(t.requests[0]!.system).toContain('in Go, in a fenced ```go block')
-      expect(t.requests[1]!.system).not.toContain('**Approach:**')
-      expect(t.controller.history().map((e) => e.coding)).toEqual(['coding', undefined])
+      expect(t.requests).toHaveLength(1)
+      expect(t.requests[0]!.system).not.toContain('**Approach:**')
+      expect(t.controller.history()[0]!.coding).toBeUndefined()
+    })
+
+    it('the pipeline’s lanes: fast gets the approach, its deep child the full code', async () => {
+      const t = setup(() => chunks('x'))
+      const id = t.controller.answerQuestion({
+        question: 'Implement an LRU cache.',
+        lane: 'fast',
+        kind: 'answer',
+        questionType: 'coding'
+      })
+      t.controller.answerQuestion({
+        question: 'Implement an LRU cache.',
+        lane: 'quality',
+        kind: 'deep',
+        parentId: id,
+        questionType: 'coding'
+      })
+      await settle()
+      expect(t.requests[0]!.system).toContain('Give only the approach, fast')
+      expect(t.requests[1]!.system).toContain('**Code:**')
+      expect(t.requests[1]!.system).not.toContain('senior-level depth')
     })
 
     it('reads the last thing Them said when there is no question', async () => {
@@ -313,17 +630,28 @@ describe('AssistController', () => {
       expect(t.controller.history()[0]!.coding).toBe('system-design')
     })
 
-    it('screenshots let the model pick the structure; quick actions and Coding mode off are untouched', async () => {
+    it('screenshots let the model pick coding, debugging or system design; quick actions don’t', async () => {
       const t = setup(() => chunks('x'))
-      withCoding(t, true)
+      withCoding(t, false) // screenshots get it whatever the setting
       t.controller.runAction(screenshotTemplate('interview'), [], 'screenshot')
       t.controller.runAction(ACTION_TEMPLATES.recap)
       await settle()
       expect(t.controller.history().map((e) => e.coding)).toEqual(['auto', undefined])
+      const system = t.requests[0]!.system
+      expect(system).toContain('A bug, error or failing test (debugging)')
+      expect(system).toContain('**Bug:**')
+      expect(system).toContain('```diff block')
+      expect(system).toContain('**Why:**')
+    })
+
+    it('Coding mode on: chat messages about code get the structure too', async () => {
+      const t = setup(() => chunks('x'))
       withCoding(t, false)
-      t.controller.run({ question: 'Implement binary search.' })
+      t.controller.chat({ message: 'write a function that merges two sorted arrays' })
+      withCoding(t, true)
+      t.controller.chat({ message: 'write a function that merges two sorted arrays' })
       await settle()
-      expect(t.controller.history()[2]!.coding).toBeUndefined()
+      expect(t.controller.history().map((e) => e.coding)).toEqual([undefined, 'coding'])
     })
   })
 

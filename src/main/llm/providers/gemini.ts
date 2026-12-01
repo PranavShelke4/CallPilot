@@ -13,9 +13,13 @@ import {
   imageMimeType,
   kindForStatus,
   LlmError,
+  fullSystem,
+  measureWarm,
   type LlmProvider,
+  type LlmUsage,
   type LlmStreamRequest
 } from '../types'
+import { llmFetch } from '../http'
 import type { ProviderOptions } from './anthropic'
 
 function toLlmError(error: unknown, aborted: boolean): LlmError {
@@ -49,6 +53,7 @@ export class GeminiProvider implements LlmProvider {
       httpOptions: {
         timeout: options.timeoutMs ?? 120_000,
         retryOptions: { attempts: 1 },
+        fetch: llmFetch,
         ...(options.baseURL ? { baseUrl: options.baseURL } : {})
       }
     })
@@ -56,6 +61,10 @@ export class GeminiProvider implements LlmProvider {
 
   supportsVision(model: string): boolean {
     return supportsVision('gemini', model)
+  }
+
+  warm(model: string): Promise<number> {
+    return measureWarm(this, model)
   }
 
   async listModels(): Promise<string[]> {
@@ -92,14 +101,17 @@ export class GeminiProvider implements LlmProvider {
       return { role: m.role === 'assistant' ? 'model' : 'user', parts }
     })
 
-    let usage: { inputTokens: number; outputTokens: number } | null = null
+    let usage: LlmUsage | null = null
     try {
       const stream = await this.ai.models.generateContentStream({
         model: req.model,
         contents,
         config: {
-          systemInstruction: req.system,
+          // The stable prefix first: Gemini caches a repeated prefix implicitly.
+          systemInstruction: fullSystem(req),
           maxOutputTokens: req.maxTokens,
+          // JSON mode: a valid JSON object (the prompt describes the shape).
+          ...(req.json ? { responseMimeType: 'application/json' } : {}),
           abortSignal: req.signal,
           ...(info?.temperature ? { temperature: req.temperature } : {}),
           ...(info?.effort
@@ -114,7 +126,8 @@ export class GeminiProvider implements LlmProvider {
         if (meta) {
           usage = {
             inputTokens: meta.promptTokenCount ?? 0,
-            outputTokens: (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0)
+            outputTokens: (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0),
+            cachedInputTokens: meta.cachedContentTokenCount ?? 0
           }
         }
       }

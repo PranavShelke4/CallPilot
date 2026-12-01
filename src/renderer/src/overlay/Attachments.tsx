@@ -1,3 +1,4 @@
+import { FOCUS_ASK_EVENT } from './chatEvents'
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import type { AttachmentInfo } from '@shared/attachments'
 import { bridge } from '../lib/bridge'
@@ -111,7 +112,10 @@ export function DropZone({ children }: { children: ReactNode }) {
       onDrop={(event) => {
         event.preventDefault()
         setOver(false)
-        void attachFiles([...event.dataTransfer.files])
+        // Dropped files go with the next chat message: open it.
+        void attachFiles([...event.dataTransfer.files]).then(() =>
+          window.dispatchEvent(new Event(FOCUS_ASK_EVENT))
+        )
       }}
     >
       {children}

@@ -12,6 +12,8 @@ import type { AnyBulkWriteOperation } from 'mongodb'
 import type { SessionMode } from '@shared/answers'
 import type { SessionInfo, SessionSetup } from '@shared/sessions'
 import type { TranscriptUpdate } from '@shared/transcript'
+import type { LatencyJson } from '@shared/latency'
+import type { DealContext, JdAnalysis } from '@shared/wizard'
 import { getDb } from '../db/mongo'
 import type { ParsedDocument } from '../documents/parse'
 import { createLogger } from '../logger'
@@ -24,6 +26,14 @@ export interface SessionDocument {
   name: string
   type: string
   text: string
+}
+
+/** A planned session's details for the answer prompt. */
+export interface SessionPlan {
+  round: string
+  interviewers: string[]
+  jd: JdAnalysis | null
+  deal: DealContext | null
 }
 
 export interface CurrentSession {
@@ -42,6 +52,8 @@ export interface CurrentSession {
   instructions: string
   context: string
   resumeText: string
+  /** Planned sessions: the same details, structured (the answer prompt's static prefix). */
+  plan: SessionPlan | null
   documents: SessionDocument[]
 }
 
@@ -92,6 +104,7 @@ function blankSession(
     instructions: '',
     context: '',
     resumeText: '',
+    plan: null,
     documents: []
   }
 }
@@ -148,10 +161,12 @@ export function setSessionContext(details: {
   instructions: string
   context: string
   resumeText: string
+  plan?: SessionPlan | null
 }): void {
   current.instructions = details.instructions
   current.context = details.context
   current.resumeText = details.resumeText
+  current.plan = details.plan ?? null
 }
 
 /**
@@ -278,6 +293,8 @@ export interface AnswerRecord {
   tokensIn: number
   tokensOut: number
   createdAt: number
+  /** The answer's latency timeline (SPEC B5), saved as latency_json. */
+  latency?: LatencyJson | undefined
 }
 
 export async function recordAnswer(record: AnswerRecord): Promise<void> {
@@ -286,18 +303,42 @@ export async function recordAnswer(record: AnswerRecord): Promise<void> {
   const db = await getDb()
   if (!db) return
   try {
-    await db.collection('answers').insertOne({
-      _id: record.id as never,
-      session_id: session.id,
-      question: record.question,
-      answer: record.answer,
-      model: record.model,
-      tokens_in: record.tokensIn,
-      tokens_out: record.tokensOut,
-      created_at: new Date(record.createdAt)
-    })
+    // Upsert: an expanded answer is saved again with its longer text.
+    await db.collection('answers').replaceOne(
+      { _id: record.id as never },
+      {
+        session_id: session.id,
+        question: record.question,
+        answer: record.answer,
+        model: record.model,
+        tokens_in: record.tokensIn,
+        tokens_out: record.tokensOut,
+        latency_json: record.latency ?? null,
+        created_at: new Date(record.createdAt)
+      },
+      { upsert: true }
+    )
   } catch (error) {
     log.warn(`Couldn't save an answer: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * Updates a saved answer's latency_json (e.g. its first line rendered after it was saved). An
+ * answer not saved yet is skipped: it is saved with its timeline when it finishes.
+ */
+export async function updateAnswerLatency(id: string, latency: LatencyJson): Promise<void> {
+  if (!savedIds.has(current.id)) return
+  const db = await getDb()
+  if (!db) return
+  try {
+    await db
+      .collection('answers')
+      .updateOne({ _id: id as never }, { $set: { latency_json: latency } })
+  } catch (error) {
+    log.warn(
+      `Couldn't save answer timings: ${error instanceof Error ? error.message : String(error)}`
+    )
   }
 }
 

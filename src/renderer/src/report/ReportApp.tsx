@@ -6,11 +6,90 @@ import { useEffect, useState } from 'react'
 import { formatDuration } from '@shared/home'
 import type { SessionDetail } from '@shared/sessions'
 import type { ThemeSetting } from '@shared/tokens'
-import { Card, PillButton, Spinner, useAppearance } from '@ui'
+import { Card, PillButton, Spinner, TextArea, useAppearance } from '@ui'
 import { bridge } from '../lib/bridge'
 import { AnswerMarkdown } from '../overlay/answer/Markdown'
 
 const id = new URLSearchParams(location.search).get('id') ?? ''
+
+type SavedAnswer = SessionDetail['answers'][number]
+
+/**
+ * One answer, editable: rewriting it to what you'd rather say saves it and teaches the voice
+ * profile (your edits shape answers in later sessions).
+ */
+function ReportAnswer({
+  answer,
+  onSaved
+}: {
+  answer: SavedAnswer
+  onSaved: (text: string) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = () => {
+    const text = draft?.trim() ?? ''
+    if (!answer.id || !text) return
+    setSaving(true)
+    setError(null)
+    bridge()
+      .invoke('history:editAnswer', { id: answer.id, answer: text })
+      .then(() => {
+        onSaved(text)
+        setDraft(null)
+      })
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message.replace(/^.*Error: /, '') : String(e))
+      )
+      .finally(() => setSaving(false))
+  }
+  return (
+    <li>
+      <div className="flex items-baseline gap-2">
+        <p className="flex-1 text-label font-medium text-muted">
+          {answer.question || 'Suggestion'}
+          {answer.edited && <span className="ml-2 text-subtle">· edited</span>}
+        </p>
+        {answer.id && draft === null && (
+          <button
+            type="button"
+            className="cp-focus rounded text-label text-accent hover:underline"
+            onClick={() => setDraft(answer.answer)}
+          >
+            Edit
+          </button>
+        )}
+      </div>
+      {draft === null ? (
+        <div className="mt-1 text-body leading-relaxed">
+          <AnswerMarkdown text={answer.answer} />
+        </div>
+      ) : (
+        <div className="mt-1 flex flex-col gap-2">
+          <TextArea
+            label="What you’d rather say (teaches your voice profile)"
+            value={draft}
+            onChange={setDraft}
+            rows={8}
+            maxLength={20_000}
+          />
+          {error && <p className="text-label text-danger">{error}</p>}
+          <div className="flex gap-2">
+            <PillButton
+              label="Save"
+              variant="accent"
+              loading={saving}
+              disabled={!draft.trim() || draft.length > 20_000}
+              onClick={save}
+            />
+            <PillButton label="Cancel" disabled={saving} onClick={() => setDraft(null)} />
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
 
 export function ReportApp() {
   const [theme, setTheme] = useState<ThemeSetting>()
@@ -84,12 +163,22 @@ export function ReportApp() {
           {detail.answers.length ? (
             <ol className="space-y-4">
               {detail.answers.map((a, i) => (
-                <li key={i}>
-                  <p className="text-label font-medium text-muted">{a.question || 'Suggestion'}</p>
-                  <div className="mt-1 text-body leading-relaxed">
-                    <AnswerMarkdown text={a.answer} />
-                  </div>
-                </li>
+                <ReportAnswer
+                  key={a.id ?? i}
+                  answer={a}
+                  onSaved={(text) =>
+                    setDetail((d) =>
+                      d
+                        ? {
+                            ...d,
+                            answers: d.answers.map((x, j) =>
+                              j === i ? { ...x, answer: text, edited: true } : x
+                            )
+                          }
+                        : d
+                    )
+                  }
+                />
               ))}
             </ol>
           ) : (

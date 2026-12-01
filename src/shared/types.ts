@@ -96,11 +96,15 @@ export interface AppSettings {
   speculativeDrafts: boolean
   /** Answer bank: how close a prepared answer must match to be used (0.5 to 1). */
   answerBankThreshold: number
+  /** The one-time "answers are slow: switch the fast lane" suggestion was shown. */
+  fastLaneSuggestionShown: boolean
   /** Warm up the AI connection when a session starts (first answer comes faster). */
   warmUpOnStart: boolean
   /** Voice profile: phrases answers should use, and phrases they must avoid. */
   preferredPhrases: string[]
   bannedPhrases: string[]
+  /** Cost guard: warn when a session's LLM cost passes this many USD; 0 = off. */
+  costWarnUsd: number
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -146,7 +150,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxAnswerTokens: 0,
   speculativeDrafts: false,
   answerBankThreshold: 0.85,
+  fastLaneSuggestionShown: false,
   warmUpOnStart: true,
   preferredPhrases: [],
-  bannedPhrases: []
+  bannedPhrases: [],
+  costWarnUsd: 2
 }

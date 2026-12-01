@@ -98,6 +98,16 @@ export const MIGRATIONS: Migration[] = [
         )
       await db.collection('transcript_segments').createIndex({ session_id: 1, turn_index: 1 })
     }
+  },
+  {
+    version: 4,
+    description: 'answers: latency_json (per-answer timeline)',
+    async up(db) {
+      // Answers saved before timelines existed have none.
+      await db
+        .collection('answers')
+        .updateMany({ latency_json: { $exists: false } }, { $set: { latency_json: null } })
+    }
   }
 ]
 

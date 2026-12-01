@@ -18,9 +18,12 @@ import { getLlmUsage, listLlmModels } from '../llm'
 import {
   getAnswerHistory,
   regenerateAnswer,
+  answerRendered,
   runAssist,
+  runChat,
   runQuickAction,
   rateAnswer,
+  noteAnswerEdit,
   runScreenshot,
   stopAnswer
 } from '../assist'
@@ -88,7 +91,7 @@ import {
 } from '../sessions/home'
 import { cloud } from '../cloud'
 import { saveMarkdownFile, savePdfFile } from '../sessions/export'
-import { deleteSession, getSessionDetail, listSessions } from '../sessions/history'
+import { deleteSession, editAnswer, getSessionDetail, listSessions } from '../sessions/history'
 import { sessionMarkdown } from '../sessions/notes'
 import { getDb, getDbStatus } from '../db/mongo'
 import { parseDocument, pastedDocument } from '../documents/parse'
@@ -107,6 +110,7 @@ import {
   deleteAllData,
   exportSettings,
   latencyDiagnostics,
+  measureProvidersDiagnostics,
   openLogsFolder,
   recordAudioTest,
   resetSettings,
@@ -260,9 +264,15 @@ export function registerIpcHandlers(): void {
 
   registerHandler(ch.AssistRun, ({ question, source }) => ({ id: runAssist(question, source) }))
 
+  registerHandler(ch.AssistChat, ({ message, onScreenId }) => ({
+    id: runChat(message, onScreenId)
+  }))
+
   registerHandler(ch.AssistStop, () => stopAnswer())
 
   registerHandler(ch.AssistRegenerate, ({ id, adjust }) => ({ id: regenerateAnswer(id, adjust) }))
+  // The overlay painted an answer's first line (latency_json and the ⚡ badge).
+  registerHandler(ch.AssistRendered, ({ id, at }) => answerRendered(id, at))
 
   registerHandler(ch.AssistGetHistory, () => getAnswerHistory())
 
@@ -335,6 +345,11 @@ export function registerIpcHandlers(): void {
 
   registerHandler(ch.HistoryDetail, ({ id }) => getSessionDetail(id))
 
+  registerHandler(ch.HistoryEditAnswer, async ({ id, answer }) => {
+    const { question, before } = await editAnswer(id, answer)
+    noteAnswerEdit({ id, question, before, after: answer })
+  })
+
   registerHandler(ch.HistoryDelete, ({ id }) => deleteSession(id))
 
   registerHandler(ch.HistoryMarkdown, async ({ id }) => sessionMarkdown(await getSessionDetail(id)))
@@ -398,6 +413,7 @@ export function registerIpcHandlers(): void {
   })
 
   registerHandler(ch.DiagnosticsLatency, () => latencyDiagnostics())
+  registerHandler(ch.DiagnosticsMeasureProviders, () => measureProvidersDiagnostics())
 
   registerHandler(ch.VoiceProfile, () => voiceProfileSummary())
 

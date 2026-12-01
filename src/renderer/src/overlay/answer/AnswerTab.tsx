@@ -20,10 +20,34 @@ import { AttachmentChip } from '../Attachments'
 import { CopyButton } from './CopyButton'
 import { jargonTerms } from './jargon'
 import { AnswerMarkdown } from './Markdown'
+import { firstLineReady } from './answerUtils'
 
 const PLATFORM: 'darwin' | 'win32' = navigator.userAgent.includes('Mac') ? 'darwin' : 'win32'
 
 const isActive = (e: AnswerEntry | undefined) => e?.state === 'thinking' || e?.state === 'streaming'
+
+/** Answers whose first line was reported as painted (once each). */
+const firstLineReported = new Set<string>()
+
+/**
+ * Tells main when the answer's first line is painted (latency_json first_line_rendered and the
+ * ⚡ badge): after the frame that shows it.
+ */
+function useFirstLineReport(entry: AnswerEntry | undefined): void {
+  const ready = !!entry && firstLineReady(entry.text, entry.state)
+  const id = entry?.id
+  useEffect(() => {
+    if (!ready || !id || firstLineReported.has(id)) return
+    firstLineReported.add(id)
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        void bridge()
+          .invoke('assist:rendered', { id, at: Date.now() })
+          .catch(() => {})
+      }, 0)
+    )
+  }, [ready, id])
+}
 
 function useShortcutMap(): (action: ShortcutAction) => string | null {
   const [state, setState] = useState<ShortcutsState | null>(null)
@@ -108,7 +132,7 @@ function LatencyBadge({ ms }: { ms: number | undefined }) {
   return (
     <span
       className={cx('rounded-pill px-2 py-0.5 text-[11px] font-medium tabular-nums', tone)}
-      title="From the end of the question to the first word of the answer"
+      title="From the end of their speech to the answer's first line on screen"
     >
       ⚡ {ms.toLocaleString()} ms
     </span>
@@ -144,6 +168,36 @@ function DetectedChip() {
         Answer this →
       </span>
     </button>
+  )
+}
+
+/**
+ * A quality-lane answer streaming under the fast one (coding / system design questions, or
+ * depth Expert), after a "Deeper" divider.
+ */
+function DeeperSection({ entry }: { entry: AnswerEntry }) {
+  // Coding / system design: the quality lane's full answer under the fast lane's approach.
+  const label =
+    entry.coding === 'coding' ? 'Code' : entry.coding === 'system-design' ? 'Full design' : 'Deeper'
+  return (
+    <section aria-label={`${label} answer`} className="mt-3">
+      <div className="mb-2 flex items-center gap-2 text-[11px] font-medium text-violet-200">
+        <span className="h-px flex-1 bg-violet-400/30" />
+        {label}
+        {isActive(entry) && <Spinner size={10} />}
+        <span className="h-px flex-1 bg-violet-400/30" />
+      </div>
+      {entry.text ? (
+        <AnswerMarkdown text={entry.text} streaming={isActive(entry)} />
+      ) : entry.state === 'thinking' ? (
+        <p className="text-xs text-neutral-500">Working out the details…</p>
+      ) : null}
+      {entry.state === 'error' && (
+        <p role="alert" className="mt-1 text-xs text-red-200">
+          {entry.error}
+        </p>
+      )}
+    </section>
   )
 }
 
@@ -195,6 +249,7 @@ function FooterButton({
 
 export function AnswerTab() {
   const entries = useAnswersStore((s) => s.entries)
+  const children = useAnswersStore((s) => s.children)
   const index = useAnswersStore(currentIndex)
   const step = useAnswersStore((s) => s.step)
   const cleared = useAnswersStore((s) => s.cleared)
@@ -203,7 +258,13 @@ export function AnswerTab() {
   const newest = entries[entries.length - 1]
   const keyFor = useShortcutMap()
   const [tall, setTall] = useState(false)
-  const [scrollRef, onScroll] = useStickToBottom(entry?.id, entry?.text.length ?? 0)
+  // Follows the answer and the Deeper answer streaming under it.
+  const deeperLength = entry ? (children[entry.id]?.text.length ?? 0) : 0
+  useFirstLineReport(entry)
+  const [scrollRef, onScroll] = useStickToBottom(
+    entry?.id,
+    (entry?.text.length ?? 0) + deeperLength
+  )
 
   // Global shortcuts (Ctrl+Alt+← / → / Backspace) and ← / → while the overlay has focus.
   useEffect(
@@ -238,8 +299,15 @@ export function AnswerTab() {
     const acc = keyFor(action)
     return acc ? <KeyCap shortcut={acc} platform={PLATFORM} /> : null
   }
-  const regenerate = (adjust?: 'shorter' | 'longer' | 'deeper') =>
-    entry && void bridge().invoke('assist:regenerate', { id: entry.id, adjust })
+  const regenerate = (adjust?: 'shorter' | 'longer' | 'deeper' | 'expand') =>
+    entry &&
+    void bridge()
+      .invoke('assist:regenerate', { id: entry.id, adjust })
+      .catch(() => {})
+  const shortcutHint = (action: ShortcutAction) => {
+    const acc = keyFor(action)
+    return acc ? ` (${acc.replace('CommandOrControl', PLATFORM === 'darwin' ? '⌘' : 'Ctrl')})` : ''
+  }
   const rate = (value: 1 | -1) =>
     entry &&
     void bridge()
@@ -304,6 +372,7 @@ export function AnswerTab() {
 
   const tag = KIND_TAG[entry.kind ?? 'answer']
   const draft = entry.kind === 'draft'
+  const deeper = children[entry.id]
   const time = new Date(entry.createdAt).toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit'
@@ -360,6 +429,7 @@ export function AnswerTab() {
             </button>
           </div>
         )}
+        {deeper && <DeeperSection entry={deeper} />}
       </div>
 
       <div className="flex flex-wrap items-center gap-1 border-t border-white/5 pt-1.5">
@@ -390,22 +460,23 @@ export function AnswerTab() {
           </FooterButton>
         ) : null}
         <FooterButton
-          onClick={() => regenerate('longer')}
-          disabled={entry.length === 'long'}
-          title="A longer answer"
+          onClick={() => regenerate('expand')}
+          disabled={isActive(entry) || !entry.text.trim()}
+          title={`2–3 more points or an example, added to this answer${shortcutHint('expandAnswer')}`}
         >
           Expand
         </FooterButton>
         <FooterButton
           onClick={() => regenerate('deeper')}
-          title="More detail, trade-offs and an example"
+          disabled={isActive(entry) && (entry.lane ?? 'quality') === 'quality'}
+          title={`Senior-level depth: trade-offs, numbers, edge cases, below this answer${shortcutHint('deeperAnswer')}`}
         >
           Deeper
         </FooterButton>
         <FooterButton
           onClick={() => regenerate('shorter')}
-          disabled={entry.length === 'short'}
-          title="A shorter answer"
+          disabled={isActive(entry) || !entry.text.trim()}
+          title="Rewrite as one sentence + 2 bullets"
         >
           Shorter
         </FooterButton>

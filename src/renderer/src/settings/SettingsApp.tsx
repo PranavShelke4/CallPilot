@@ -31,6 +31,7 @@ import {
   AudioMeters,
   AudioTest,
   DaysField,
+  UsdField,
   DepthControl,
   FastLane,
   FormatControl,
@@ -387,10 +388,26 @@ const ROWS: Row[] = [
     id: 'autoAnswer',
     section: 'ai',
     label: 'Auto Answer',
-    description: 'Answer every detected question without pressing anything (max one per 5 s).',
+    description:
+      'Answer every detected question without pressing anything (max one per 3 s). Off: questions show as an “Answer this” chip; Ctrl+Enter answers.',
     keywords: 'automatic',
     render: ({ s, save }) => (
       <Toggle checked={s.autoAnswer} onChange={(autoAnswer) => void save({ autoAnswer })} />
+    )
+  },
+  {
+    id: 'costWarnUsd',
+    section: 'ai',
+    label: 'Cost warning',
+    description:
+      'Warn once when a session’s AI cost passes this amount (an estimate from token counts); 0 turns it off.',
+    keywords: 'cost budget money spend price usd dollars guard',
+    render: ({ s, save }) => (
+      <UsdField
+        key={s.costWarnUsd}
+        value={s.costWarnUsd}
+        onChange={(costWarnUsd) => void save({ costWarnUsd })}
+      />
     )
   },
   {
@@ -420,14 +437,14 @@ const ROWS: Row[] = [
     id: 'coding',
     section: 'ai',
     label: 'Coding mode',
-    description: 'Coding questions get approach, code and complexity, in your language.',
+    description:
+      'Coding and system design questions (and screenshots) always get approach, code and complexity in this language. On: chat messages about code get it too.',
     keywords: 'code programming python java language system design',
     render: ({ s, save }) => (
       <span className="inline-flex items-center gap-3">
         <Select
           label="Coding language"
           value={s.codingLanguage}
-          disabled={!s.codingMode}
           options={CODING_LANGUAGES.map((l) => ({ value: l, label: CODING_LANGUAGE_LABELS[l] }))}
           onChange={(codingLanguage) => void save({ codingLanguage })}
         />
@@ -523,8 +540,9 @@ const ROWS: Row[] = [
     id: 'voiceProfile',
     section: 'voice',
     label: 'Voice profile',
-    description: 'Learned from the answers you rate 👍 / 👎 in the overlay.',
-    keywords: 'ratings feedback style',
+    description:
+      'Learned from 👍 / 👎, Shorter / Expand and answers you edit in the Report; updated every 10 ratings, used from the next session.',
+    keywords: 'ratings feedback style learned preferences tone length',
     layout: 'block',
     render: () => <VoiceProfileSummary />
   },

@@ -14,6 +14,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:classifier": "vitest run src/main/assist/classifier.test.ts --silent=false",
     "tokens": "vitest run src/shared/tokens.test.ts -u",
     "test:e2e": "electron-vite build && vitest run -c vitest.e2e.config.mts",
     "bench": "node scripts/perf/run.mjs",
@@ -41,6 +42,7 @@
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
     "shiki": "4.6.0",
+    "undici": "^7.30.2",
     "ws": "^8.23.1",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"

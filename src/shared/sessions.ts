@@ -62,7 +62,16 @@ export interface SessionDetail extends SessionSummary {
   notes: string | null
   documents: string[]
   segments: { speaker: 'them' | 'me'; text: string; startMs: number }[]
-  answers: { question: string; answer: string; model: string; createdAt: string }[]
+  answers: {
+    /** Set for saved answers (the Report edits them by id). */
+    id?: string | undefined
+    question: string
+    answer: string
+    model: string
+    createdAt: string
+    /** Rewritten by the user in the Report. */
+    edited?: boolean | undefined
+  }[]
 }
 
 /** Result of ending a session. */
