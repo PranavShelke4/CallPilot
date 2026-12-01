@@ -402,8 +402,6 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'window:openHome': z.undefined(),
   'window:openWizard': z.strictObject({ sessionId: z.string().min(1).max(100).optional() }),
   'window:openReport': z.strictObject({ sessionId: z.string().min(1).max(100) }),
-  'dev:mockTranscript': z.strictObject({ on: z.boolean() }),
-  'dev:mockTranscriptGet': z.undefined(),
   'dev:mockAnswers': z.strictObject({ on: z.boolean() }),
   'dev:mockAnswersGet': z.undefined(),
   'assist:rate': z.strictObject({

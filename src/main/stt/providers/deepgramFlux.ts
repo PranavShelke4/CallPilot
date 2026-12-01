@@ -23,7 +23,7 @@
  */
 import { AUDIO_CHUNK_MS } from '@shared/audio'
 import { STT_MODELS } from '@shared/llmModels'
-import { FLUX_DEFAULTS, type FluxSettings } from '@shared/stt'
+import { FLUX_DEFAULTS, fluxSettingsFor, type FluxSettings } from '@shared/stt'
 import { DEFAULT_VAD } from '../../audio/vad'
 import type { AdapterContext, AdapterEvent, SttAdapter } from '../streaming'
 import type { SttStartOptions } from '../types'
@@ -152,15 +152,23 @@ export class DeepgramFluxAdapter implements SttAdapter {
   readonly silenceOnReady = false
   readonly minFrameMs = 80
   readonly flushSilenceMs = FLUSH_SILENCE_MS
-  private readonly settings: FluxSettings
+  /** Fixed thresholds (tests); otherwise they follow the options' turn sensitivity. */
+  private readonly fixed: Partial<FluxSettings> | null
+  private settings: FluxSettings
   private inTurn = false
   private forceTimer: ReturnType<typeof setTimeout> | undefined
 
-  constructor(settings: Partial<FluxSettings> = {}) {
+  constructor(settings?: Partial<FluxSettings>) {
+    this.fixed = settings ?? null
     this.settings = fluxThresholds(settings)
   }
 
+  private settingsFor(opts: SttStartOptions): FluxSettings {
+    return fluxThresholds(this.fixed ?? fluxSettingsFor(opts.turnSensitivity))
+  }
+
   url(opts: SttStartOptions, baseUrl?: string): string {
+    this.settings = this.settingsFor(opts)
     return buildFluxUrl(opts, this.settings, baseUrl)
   }
 
@@ -260,9 +268,30 @@ export class DeepgramFluxAdapter implements SttAdapter {
     }, after)
   }
 
-  /** New boost terms on the live connection (each Configure replaces the whole list). */
-  configure(opts: SttStartOptions, ctx: AdapterContext): boolean {
-    ctx.send(JSON.stringify({ type: 'Configure', keyterms: fluxKeyterms(opts.keywords) }))
+  /**
+   * Live changes with Configure: new boost terms (each Configure replaces the whole list) or new
+   * end-of-turn thresholds (the turn sensitivity slider).
+   */
+  configure(
+    opts: SttStartOptions,
+    ctx: AdapterContext,
+    change: 'keyterms' | 'thresholds' = 'keyterms'
+  ): boolean {
+    if (change === 'keyterms') {
+      ctx.send(JSON.stringify({ type: 'Configure', keyterms: fluxKeyterms(opts.keywords) }))
+      return true
+    }
+    this.settings = this.settingsFor(opts)
+    ctx.send(
+      JSON.stringify({
+        type: 'Configure',
+        thresholds: {
+          eager_eot_threshold: this.settings.eagerEotThreshold,
+          eot_threshold: this.settings.eotThreshold,
+          eot_timeout_ms: this.settings.eotTimeoutMs
+        }
+      })
+    )
     return true
   }
 

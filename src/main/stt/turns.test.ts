@@ -81,7 +81,8 @@ describe('TurnManager with turn detection (Flux)', () => {
         isFinal: true,
         turnIndex: 0,
         speechEndAt: 2200,
-        eotReceivedAt: 2650
+        eotReceivedAt: 2650,
+        finalWords: 5
       }
     })
     expect(new Set(updates.map((u) => (u.type === 'upsert' ? u.segment.id : '')))).toEqual(
@@ -135,6 +136,21 @@ describe('TurnManager with turn detection (Flux)', () => {
     tm.reset('s2')
     tm.handleFinal('me', { ...text('Two.', 200, 300), endOfUtterance: true })
     expect(tm.getTurns().map((t) => t.turnIndex)).toEqual([0])
+  })
+})
+
+describe('TurnManager confirmed words', () => {
+  it('tells the overlay how many words are confirmed, so the interim tail can be italic', () => {
+    const { tm, updates } = setup()
+    tm.handleFinal('them', { ...text('We have ten', 0, 500), endOfUtterance: false })
+    tm.handlePartial('them', text('million users', 500, 900))
+    const live = updates.at(-1)
+    expect(live).toMatchObject({
+      type: 'upsert',
+      segment: { text: 'We have ten million users', finalWords: 3, isFinal: false }
+    })
+    tm.handleFinal('them', { ...text('million users.', 500, 900), endOfUtterance: true })
+    expect(updates.at(-1)).toMatchObject({ segment: { finalWords: 5, isFinal: true } })
   })
 })
 

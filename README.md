@@ -35,7 +35,7 @@ destructive actions (Delete all data, Reset settings) confirm in place.
 | Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                       |
 | Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                  |
 | Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                          |
-| Transcription    | Provider, language, vocabulary, turn sensitivity (pause 1,400 to 400 ms)                                                  |
+| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                   |
 | AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, max length, coding mode, a sample answer |
 | Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                           |
 | Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                              |
@@ -220,10 +220,11 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
 - **Row 2** (`LiveQuestionRow.tsx`) has four parts:
   - A green 3-bar meter driven by Them's audio level. It moves while they speak and greys out
     when they're silent.
-  - Their current turn as ~3-word chips on one line, with the newest on the right. Words still
-    being recognised are italic at 70% opacity.
-  - When the turn ends, the chips flash to show the question was captured. A turn ends when a
-    question is detected, when you answer, or after 2.5 s of silence.
+  - Their current turn, live from speech-to-text, as ~3-word chips on one line with the newest
+    on the right. Words the provider has confirmed are solid; words still being recognised are
+    italic at 70% opacity. A new Them turn replaces the strip; you speaking doesn't.
+  - When the turn ends (the end-of-turn event: Flux's own, or our TurnDetector's), the chips
+    flash once and stay until they speak again.
   - Clear (Ctrl+Shift+Backspace) empties the strip; only words said after it show. ⛶ opens the
     full transcript (Them/Me, searchable) in place of the answer.
 - **Answer panel** (`answer/AnswerTab.tsx`):
@@ -265,9 +266,8 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
 - **Mock answers (dev):** a ⋮ menu switch in `npm run dev`. It streams canned answers token by
   token through the real pipeline (history, latency, Deeper…), covering the Bank, Draft and
   Answer tags, code and a diagram.
-- **Mock transcript (dev):** in `npm run dev`, the ⋮ menu has a "Mock transcript (dev)" switch.
-  It plays a scripted interview through the real transcript pipeline and drives the level meter.
-  You don't need a call, a mic or a speech-to-text key.
+- **Without a call (dev):** `CALLPILOT_FAKE_AUDIO=<file.wav>` plays a recording as Them's audio
+  through the real speech-to-text and turn pipeline (a speech-to-text key is needed).
 - **Stealth mode** (setting, default on) calls `setContentProtection(true)`. On Windows 10 2004+
   (build 19041) the overlay is excluded from screen share, recordings and screenshots. Older
   builds show it as a black box, and the overlay and Settings say so.
@@ -390,6 +390,10 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
   with end punctuation x0.6 (English wh-words, "can you", "…, right?", Hindi "kaise", "batao"),
   end punctuation or the provider's own end of utterance x0.75, a trailing comma or connective
   ("and", "because", "um") x1.6. New words or 120 ms of voice after an eager end mean "resumed".
+- **Turn sensitivity** (Settings → Transcription, live while listening): one slider from patient
+  to quick. It sets Flux's `eot_threshold` 0.90 → 0.66 (default 0.78), `eager_eot_threshold`
+  0.23 below it, and `eot_timeout_ms` 7 s → 3 s (sent live with `Configure`), and our
+  TurnDetector's pause 1,120 → 350 ms (default 700 ms). The slider shows both, e.g. "0.78 · 700 ms".
 - **Failover:** if the active provider fails (fatal error, or 3 failed reconnects in a row), or no
   partials arrive for 4 s while the voice gate hears speech, transcription switches to the next
   provider that has a key (Hinglish: best-suited first) and the overlay shows an amber toast. Open
@@ -420,8 +424,8 @@ in the overlay's **Transcript** tab as **Them** / **Me**. Needs a key for the se
   `src/shared/wizard.ts`), then document terms; up to 100.
 - **Test transcription** (Settings → Transcription) records 10 s from the mic with the selected
   provider and shows the text, connect time and partial/final latency.
-- **Transcript tab:** rolling lines (Them in blue, Me in grey, partial text in italics until
-  final), auto-scroll that pauses when you scroll up (with a "Jump to live" pill), a compact mode
+- **Transcript tab** (the drawer): every turn, labelled Them (white text) or Me (grey text);
+  in an open turn the interim words are in italics after the confirmed ones. Auto-scroll that pauses when you scroll up (with a "Jump to live" pill), a compact mode
   showing the last 6 lines, and search (Ctrl+F while the overlay is focused; Enter / Shift+Enter
   step through matches, Esc clears).
 - Dev only: `CALLPILOT_STT_URL=ws://...` points the selected provider at a local test server.

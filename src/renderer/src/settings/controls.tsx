@@ -89,7 +89,8 @@ export function Slider({
   onChange,
   format,
   label,
-  className
+  className,
+  valueClassName = 'w-14'
 }: {
   value: number
   min: number
@@ -99,6 +100,8 @@ export function Slider({
   format: (value: number) => string
   label: string
   className?: string
+  /** Width of the value text (default fits a short number). */
+  valueClassName?: string
 }) {
   // Local while dragging; saved on release so the store isn't flooded.
   const [draft, setDraft] = useState(value)
@@ -128,7 +131,9 @@ export function Slider({
         onBlur={commit}
         className="cp-focus h-1.5 w-44 cursor-pointer accent-[var(--cp-accent)]"
       />
-      <span className="w-14 text-right text-label text-fg tabular-nums">{format(draft)}</span>
+      <span className={cx('text-right text-label text-fg tabular-nums', valueClassName)}>
+        {format(draft)}
+      </span>
     </span>
   )
 }

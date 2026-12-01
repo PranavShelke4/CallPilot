@@ -4,9 +4,10 @@
  *
  *   [▮▮▮]  [How would you] [design a rate] [limiter …]          [Clear Ctrl ⇧ ⌫] [⛶]
  *
- * The chips are the current turn: final words solid, words still being recognised in italics
- * at 70% opacity. One line, newest on the right (older chips scroll off to the left). When the
- * turn ends (question detected, Me answers, or 2.5 s of silence) the chips flash once.
+ * The chips are Them's current turn, live from speech-to-text: confirmed words solid, words
+ * still being recognised in italics at 70% opacity. One line, newest on the right (older chips
+ * scroll off to the left). When the turn ends (the provider's endOfTurn, or our TurnDetector's
+ * for providers without one) the chips flash once and stay until Them speaks again.
  */
 import {
   useCallback,
@@ -21,13 +22,7 @@ import type { ShortcutsState } from '@shared/shortcuts'
 import { cx, GlassPanel, IconButton, LevelMeter, PillButton } from '@ui'
 import { bridge } from '../lib/bridge'
 import { useTranscriptStore } from '../stores/transcript'
-import {
-  chipsFor,
-  initialTurn,
-  turnReducer,
-  TURN_END_SILENCE_MS,
-  words as splitWords
-} from './liveTurn'
+import { chipsFor, initialTurn, turnReducer, words as splitWords } from './liveTurn'
 
 const wordCount = (text: string) => splitWords(text).length
 
@@ -96,12 +91,18 @@ export function LiveQuestionRow({
   const { level, speaking } = useThemLevel()
   const clearShortcut = useClearShortcut()
 
-  // Follow the transcript: every new or changed segment goes through the turn reducer.
+  // Follow the transcript: every new or changed segment goes through the turn reducer. The
+  // transcript already there when the overlay opens is loaded without a flash.
   const seen = useRef(new Map<string, string>())
   useEffect(() => {
     if (segments.length === 0) {
       seen.current.clear()
       dispatch({ type: 'reset' })
+      return
+    }
+    if (seen.current.size === 0) {
+      for (const s of segments) seen.current.set(s.id, `${s.text}|${s.isFinal}`)
+      dispatch({ type: 'load', segments })
       return
     }
     for (const s of segments) {
@@ -112,8 +113,6 @@ export function LiveQuestionRow({
     }
   }, [segments])
 
-  // A question was detected: the turn is captured.
-  useEffect(() => bridge().on('assist:questionDetected', () => dispatch({ type: 'end' })), [])
   // Clear (button or Ctrl+Shift+Backspace) hides every word Them has said so far; only words
   // after this point show.
   const clear = useCallback(() => {
@@ -137,14 +136,6 @@ export function LiveQuestionRow({
   }, [segments, turn.ids])
   const chips = useMemo(() => chipsFor(turnSegments, turn.skip), [turnSegments, turn.skip])
 
-  // Silence ends the turn: nothing new from Them for a while after their last final words.
-  const lastChange = turnSegments.map((s) => `${s.id}:${s.text}:${s.isFinal}`).join('|')
-  useEffect(() => {
-    if (turn.ended || turnSegments.length === 0) return
-    const timer = setTimeout(() => dispatch({ type: 'end' }), TURN_END_SILENCE_MS)
-    return () => clearTimeout(timer)
-  }, [lastChange, turn.ended, turnSegments.length])
-
   // Keep the newest words in view.
   const strip = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -152,7 +143,7 @@ export function LiveQuestionRow({
     if (el) el.scrollLeft = el.scrollWidth
   }, [chips])
 
-  // Flash once when a turn is captured.
+  // Flash once when the turn ends (endOfTurn).
   const [flashing, setFlashing] = useState(false)
   const lastFlash = useRef(turn.flash)
   useEffect(() => {

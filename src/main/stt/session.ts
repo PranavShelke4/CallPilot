@@ -183,8 +183,15 @@ export class SttSession {
     this.entries.get(source)?.provider.flush?.()
   }
 
-  setTimings(timings: TurnTimings): void {
-    for (const entry of this.entries.values()) entry.detector?.setTimings(timings)
+  /**
+   * The turn sensitivity changed: our TurnDetectors take the new timings, providers with their
+   * own turn detection (Flux) their new thresholds (live, or on the next connection).
+   */
+  setTurnSensitivity(sensitivity: number, timings: TurnTimings): void {
+    for (const entry of this.entries.values()) {
+      entry.detector?.setTimings(timings)
+      entry.provider.updateTurnSensitivity?.(sensitivity)
+    }
   }
 
   /** New boost terms; true if every open connection took them live. */

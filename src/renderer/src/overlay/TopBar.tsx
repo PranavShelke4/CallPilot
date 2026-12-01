@@ -469,33 +469,8 @@ function MoreMenu({
         }}
       />
       <MenuItem label="Help" onClick={() => setHelp(true)} />
-      {import.meta.env.DEV && <MockTranscriptToggle />}
       {import.meta.env.DEV && <MockAnswersToggle />}
     </div>
-  )
-}
-
-/** Dev only: a mock conversation that drives the live question strip and transcript. */
-function MockTranscriptToggle() {
-  const [on, setOn] = useState(false)
-  useEffect(() => {
-    void bridge()
-      .invoke('dev:mockTranscriptGet')
-      .then(setOn)
-      .catch(() => {})
-  }, [])
-  return (
-    <MenuRow label="Mock transcript (dev)">
-      <Toggle
-        checked={on}
-        onChange={(next) =>
-          void bridge()
-            .invoke('dev:mockTranscript', { on: next })
-            .then(setOn)
-            .catch(() => {})
-        }
-      />
-    </MenuRow>
   )
 }
 

@@ -8,15 +8,17 @@ import {
   splitMatches,
   stepMatch
 } from './transcriptSearch'
+import { confirmedWords } from './liveTurn'
 import { useOverlayInput } from './useOverlayInput'
 
 /** Lines rendered in full mode (the complete transcript stays in main). */
 const MAX_RENDERED = 300
 const COMPACT_KEY = 'callpilot.transcriptCompact'
 
+/** Them's turns in full white, Me's in grey (label and text). */
 const SPEAKER = {
-  them: { label: 'Them', className: 'text-blue-400' },
-  me: { label: 'Me', className: 'text-neutral-400' }
+  them: { label: 'Them', className: 'text-blue-400', textClassName: 'text-neutral-100' },
+  me: { label: 'Me', className: 'text-neutral-400', textClassName: 'text-neutral-400' }
 } as const
 
 function emptyHint(status: TranscriptionStatus): string {
@@ -46,25 +48,33 @@ function Line({
   current: boolean
 }) {
   const speaker = SPEAKER[segment.speaker]
+  // A turn still in progress: the provider's confirmed words, then the interim tail in italics.
+  const all = segment.text.split(/\s+/).filter(Boolean)
+  const confirmed = confirmedWords(segment)
+  const solid = all.slice(0, confirmed).join(' ')
+  const tail = all.slice(confirmed).join(' ')
+  const highlighted = (text: string) =>
+    splitMatches(text, query).map((part, i) =>
+      part.match ? (
+        <mark key={i} className="rounded-sm bg-yellow-400/70 px-px text-black not-italic">
+          {part.text}
+        </mark>
+      ) : (
+        <span key={i}>{part.text}</span>
+      )
+    )
   return (
     <p
       data-segment={segment.id}
-      className={`rounded px-1 ${current ? 'bg-yellow-400/15' : ''} ${
-        segment.isFinal ? 'text-neutral-100' : 'text-neutral-300 italic'
-      }`}
+      data-speaker={segment.speaker}
+      className={`rounded px-1 ${current ? 'bg-yellow-400/15' : ''} ${speaker.textClassName}`}
     >
-      <span className={`mr-1.5 text-[11px] font-semibold not-italic ${speaker.className}`}>
+      <span className={`mr-1.5 text-[11px] font-semibold ${speaker.className}`}>
         {speaker.label}
       </span>
-      {splitMatches(segment.text, query).map((part, i) =>
-        part.match ? (
-          <mark key={i} className="rounded-sm bg-yellow-400/70 px-px text-black not-italic">
-            {part.text}
-          </mark>
-        ) : (
-          <span key={i}>{part.text}</span>
-        )
-      )}
+      {solid && <span>{highlighted(solid)}</span>}
+      {solid && tail && ' '}
+      {tail && <span className="italic opacity-70">{highlighted(tail)}</span>}
     </p>
   )
 }

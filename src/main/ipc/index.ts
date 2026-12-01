@@ -115,7 +115,6 @@ import {
 import { analyzeJobDescription, importJobPage } from '../jd'
 import { prepStatus, startPrep } from '../prep'
 import { sendEvent } from './events'
-import { isMockTranscriptRunning, setMockTranscript } from '../dev/mockTranscript'
 import { isMockAnswers, setMockAnswers } from '../dev/mockAnswers'
 import { stealthLockError } from '@shared/stealth'
 import { openGalleryWindow } from '../windows/galleryWindow'
@@ -461,10 +460,6 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.WindowOpenReport, ({ sessionId }) => {
     openReportWindow(sessionId)
   })
-
-  registerHandler(ch.DevMockTranscript, ({ on }) => setMockTranscript(on))
-
-  registerHandler(ch.DevMockTranscriptGet, () => isMockTranscriptRunning())
 
   registerHandler(ch.DevMockAnswers, ({ on }) => setMockAnswers(on))
 

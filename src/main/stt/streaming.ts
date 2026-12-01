@@ -97,8 +97,11 @@ export interface SttAdapter {
    * turn from the audio itself (Flux) hears the pause.
    */
   readonly flushSilenceMs?: number
-  /** Apply new options (keyterms) on the live connection; false = not supported. */
-  configure?(opts: SttStartOptions, ctx: AdapterContext): boolean
+  /**
+   * Apply changed options (`keyterms` or `thresholds`) on the live connection; false = not
+   * supported (they apply from the next connection).
+   */
+  configure?(opts: SttStartOptions, ctx: AdapterContext, change: 'keyterms' | 'thresholds'): boolean
   /** The connection closed (clear any timers the adapter keeps). */
   onClose?(): void
   url(opts: SttStartOptions, baseUrl?: string): string
@@ -550,10 +553,18 @@ export class StreamingSttProvider implements SttProvider {
   }
 
   updateKeywords(keywords: string[]): boolean {
+    return this.reconfigure({ keywords }, 'keyterms')
+  }
+
+  updateTurnSensitivity(turnSensitivity: number): boolean {
+    return this.reconfigure({ turnSensitivity }, 'thresholds')
+  }
+
+  private reconfigure(patch: Partial<SttStartOptions>, change: 'keyterms' | 'thresholds'): boolean {
     if (!this.options) return false
-    this.options = { ...this.options, keywords }
+    this.options = { ...this.options, ...patch }
     if (!this.ready || this.socket?.readyState !== OPEN || !this.adapter.configure) return false
-    return this.adapter.configure(this.options, this.ctx)
+    return this.adapter.configure(this.options, this.ctx, change)
   }
 
   /** Asks the server for its final results, then closes. Buffered audio is discarded. */

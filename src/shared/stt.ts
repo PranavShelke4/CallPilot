@@ -43,10 +43,34 @@ export interface FluxSettings {
   eotTimeoutMs: number
 }
 
-export const FLUX_DEFAULTS: FluxSettings = {
-  eotThreshold: 0.78,
-  eagerEotThreshold: 0.55,
-  eotTimeoutMs: 5000
+/** The turn sensitivity setting's default (Settings > Transcription). */
+export const DEFAULT_TURN_SENSITIVITY = 0.5
+
+/**
+ * Flux's end-of-turn settings for the turn sensitivity (0 = patient, 1 = quick). The default
+ * 0.5 gives eot 0.78, eager 0.55, timeout 5 s; patient waits for more confidence (0.90 / 0.67,
+ * 7 s), quick ends on less (0.66 / 0.43, 3 s).
+ */
+export function fluxSettingsFor(sensitivity = DEFAULT_TURN_SENSITIVITY): FluxSettings {
+  const s = Math.min(1, Math.max(0, sensitivity))
+  const eotThreshold = Math.round((0.9 - s * 0.24) * 100) / 100
+  return {
+    eotThreshold,
+    eagerEotThreshold: Math.round((eotThreshold - 0.23) * 100) / 100,
+    eotTimeoutMs: Math.round(7000 - s * 4000)
+  }
+}
+
+export const FLUX_DEFAULTS: FluxSettings = fluxSettingsFor(DEFAULT_TURN_SENSITIVITY)
+
+/**
+ * The turn sensitivity slider's value text: Flux's end-of-turn threshold and the pause our
+ * TurnDetector needs, e.g. "0.78 · 700 ms".
+ */
+export function describeTurnSensitivity(sensitivity: number): string {
+  const flux = fluxSettingsFor(sensitivity)
+  const { endMs } = turnTimings(sensitivity)
+  return `${flux.eotThreshold.toFixed(2)} · ${endMs} ms`
 }
 
 // --- Hinglish ---------------------------------------------------------------------------

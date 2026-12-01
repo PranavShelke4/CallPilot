@@ -13,6 +13,8 @@ export interface SttStartOptions {
   /** Terms to boost (names, product words) from the session vocabulary. */
   keywords: string[]
   source: AudioSource
+  /** Turn sensitivity (0 = patient, 1 = quick): Flux's end-of-turn thresholds. */
+  turnSensitivity?: number | undefined
 }
 
 export interface SttText {
@@ -103,6 +105,8 @@ export interface SttProvider {
    * `Configure`); false means they apply only from the next connection.
    */
   updateKeywords?(keywords: string[]): boolean
+  /** New turn sensitivity mid-session; true if the live connection took it (Flux). */
+  updateTurnSensitivity?(sensitivity: number): boolean
   stop(): Promise<void>
   on<E extends keyof SttEvents>(event: E, cb: (payload: SttEvents[E]) => void): void
 }

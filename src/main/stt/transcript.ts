@@ -43,6 +43,7 @@ interface OpenTurn {
 }
 
 const join = (...parts: string[]) => parts.filter(Boolean).join(' ')
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length
 
 export function toTurn(segment: TranscriptSegment): Turn {
   return {
@@ -103,8 +104,8 @@ export class TurnManager {
     return current
   }
 
-  private publish(segment: TranscriptSegment): void {
-    this.emit({ type: 'upsert', segment: { ...segment } })
+  private publish(segment: TranscriptSegment, committed: string): void {
+    this.emit({ type: 'upsert', segment: { ...segment, finalWords: wordCount(committed) } })
   }
 
   handlePartial(speaker: Speaker, partial: SttPartial): void {
@@ -112,7 +113,7 @@ export class TurnManager {
     const current = this.ensureOpen(speaker, partial.start, partial.end)
     current.segment.text = join(current.committed, partial.text)
     current.segment.end = Math.max(current.segment.end, partial.end)
-    this.publish(current.segment)
+    this.publish(current.segment, current.committed)
   }
 
   handleFinal(speaker: Speaker, final: SttFinal): void {
@@ -126,7 +127,7 @@ export class TurnManager {
     }
     current.segment.text = current.committed
     if (final.endOfUtterance) this.close(speaker)
-    else this.publish(current.segment)
+    else this.publish(current.segment, current.committed)
   }
 
   // --- turn detection (Flux) --------------------------------------------------------------
@@ -179,7 +180,7 @@ export class TurnManager {
     const segment = current.segment
     segment.text = current.committed
     segment.isFinal = true
-    this.publish(segment)
+    this.publish(segment, current.committed)
     this.emitTurn({
       type: 'end',
       speaker,

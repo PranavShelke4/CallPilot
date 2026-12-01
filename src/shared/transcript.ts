@@ -12,6 +12,11 @@ export interface TranscriptSegment {
   end: number
   /** False while the speaker is still mid-utterance (text may still change). */
   isFinal: boolean
+  /**
+   * Words of `text` the provider has confirmed (final); the rest is interim and may still
+   * change. Equal to the word count once isFinal.
+   */
+  finalWords?: number | undefined
   /** Order of the turn in the session, both speakers counted together (TurnManager). */
   turnIndex?: number | undefined
   /** speech_end: wall-clock end of the turn's last word (providers with turn detection). */

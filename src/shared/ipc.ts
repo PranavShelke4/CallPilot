@@ -154,8 +154,6 @@ export const IpcChannels = {
     WindowOpenWizard: 'window:openWizard',
     WindowOpenReport: 'window:openReport',
     ListeningSet: 'listening:set',
-    DevMockTranscript: 'dev:mockTranscript',
-    DevMockTranscriptGet: 'dev:mockTranscriptGet',
     DevMockAnswers: 'dev:mockAnswers',
     DevMockAnswersGet: 'dev:mockAnswersGet',
     AssistRate: 'assist:rate',
@@ -404,8 +402,6 @@ export interface IpcInvokeMap {
   'window:openWizard': { request: { sessionId?: string | undefined }; response: void }
   'window:openReport': { request: { sessionId: string }; response: void }
   /** Dev only: start / stop the mock conversation (fails in packaged builds). */
-  'dev:mockTranscript': { request: { on: boolean }; response: boolean }
-  'dev:mockTranscriptGet': { request: void; response: boolean }
   /** Dev only: canned answers streamed token by token instead of the AI provider. */
   'dev:mockAnswers': { request: { on: boolean }; response: boolean }
   'dev:mockAnswersGet': { request: void; response: boolean }

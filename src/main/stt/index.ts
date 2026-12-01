@@ -232,7 +232,7 @@ function createSession(chain: SttProviderId[]): SttSession {
         `Transcribing ${source} with ${STT_PROVIDER_INFO[session?.providerId ?? chain[0]!].label} ` +
           `(${language}, ${keywords.length} vocabulary terms)`
       )
-      return { language, keywords, source }
+      return { language, keywords, source, turnSensitivity: getSettings().turnSensitivity }
     },
     timings: () => turnTimings(getSettings().turnSensitivity),
     sink: {
@@ -397,23 +397,11 @@ onSettingsChanged((next, previous) => {
     applyVocabulary('Vocabulary changed')
   }
   if (next.turnSensitivity !== previous.turnSensitivity) {
-    session?.setTimings(turnTimings(next.turnSensitivity))
+    session?.setTurnSensitivity(next.turnSensitivity, turnTimings(next.turnSensitivity))
   }
 })
 
 /** New session: clear the transcript. */
-/** Dev only (mock transcript generator): feed text as if a provider had sent it. */
-export function injectTranscript(
-  speaker: 'them' | 'me',
-  kind: 'partial' | 'final',
-  text: string,
-  start: number,
-  end: number
-): void {
-  if (kind === 'partial') manager.handlePartial(speaker, { text, start, end, confidence: 0.95 })
-  else manager.handleFinal(speaker, { text, start, end, confidence: 0.95, endOfUtterance: true })
-}
-
 export function resetTranscript(sessionId: string): void {
   manager.reset(sessionId)
 }

@@ -51,6 +51,7 @@ import { ShortcutsSection } from './ShortcutsSection'
 import { StealthSettings } from './StealthSettings'
 import { StealthTestPage } from './StealthTestPage'
 import { TranscriptionSection } from './TranscriptionSection'
+import { describeTurnSensitivity } from '@shared/stt'
 
 const SECTIONS = [
   { id: 'account', label: 'Account' },
@@ -310,8 +311,11 @@ const ROWS: Row[] = [
     id: 'turnSensitivity',
     section: 'transcription',
     label: 'Turn sensitivity',
-    description: 'How fast a pause counts as the end of their question. Higher reacts sooner.',
-    keywords: 'silence pause endpointing turn detection',
+    description:
+      'How sure speech-to-text must be that they finished before their turn ends. Higher reacts ' +
+      'sooner but may cut them off; lower waits for longer pauses. Shown as Deepgram Flux’s ' +
+      'end-of-turn threshold · the pause other providers need. Applies while listening.',
+    keywords: 'silence pause endpointing turn detection eot threshold end of turn flux eager',
     render: ({ s, save }) => (
       <Slider
         label="Turn sensitivity"
@@ -319,7 +323,8 @@ const ROWS: Row[] = [
         max={1}
         step={0.05}
         value={s.turnSensitivity}
-        format={(v) => `${Math.round(1400 - v * 1000)} ms`}
+        format={describeTurnSensitivity}
+        valueClassName="w-28"
         onChange={(turnSensitivity) => void save({ turnSensitivity })}
       />
     )

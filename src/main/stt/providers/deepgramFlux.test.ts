@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FLUX_DEFAULTS } from '@shared/stt'
+import { describeTurnSensitivity, FLUX_DEFAULTS, fluxSettingsFor } from '@shared/stt'
 import { StreamingSttProvider, type AdapterContext, type SocketLike } from '../streaming'
 import type { SttEvents } from '../types'
 import {
@@ -45,6 +45,41 @@ describe('Flux settings and URL', () => {
       eotThreshold: 0.78,
       eotTimeoutMs: 5000
     })
+  })
+
+  it('maps the turn sensitivity slider to Flux thresholds (0.5 = the defaults)', () => {
+    expect(fluxSettingsFor(0.5)).toEqual(FLUX_DEFAULTS)
+    expect(fluxSettingsFor(0)).toEqual({
+      eotThreshold: 0.9,
+      eagerEotThreshold: 0.67,
+      eotTimeoutMs: 7000
+    })
+    expect(fluxSettingsFor(1)).toEqual({
+      eotThreshold: 0.66,
+      eagerEotThreshold: 0.43,
+      eotTimeoutMs: 3000
+    })
+    // Always inside Flux's ranges, eager below eot.
+    for (let s = 0; s <= 1; s += 0.05) {
+      const f = fluxSettingsFor(s)
+      expect(fluxThresholds(f)).toEqual(f)
+      expect(f.eagerEotThreshold).toBeLessThan(f.eotThreshold)
+    }
+    expect(describeTurnSensitivity(0.5)).toBe('0.78 · 700 ms')
+  })
+
+  it('connects with the thresholds for the session’s turn sensitivity', () => {
+    const q = new URL(
+      new DeepgramFluxAdapter().url({
+        language: 'en',
+        keywords: [],
+        source: 'system',
+        turnSensitivity: 1
+      })
+    ).searchParams
+    expect(q.get('eot_threshold')).toBe('0.66')
+    expect(q.get('eager_eot_threshold')).toBe('0.43')
+    expect(q.get('eot_timeout_ms')).toBe('3000')
   })
 
   it("clamps to Flux's documented ranges, keeping eager <= eot", () => {
@@ -285,6 +320,15 @@ describe('Flux through the streaming engine', () => {
     provider.flush()
     const samples = socket.audio().reduce((n, b) => n + b.length / 2, 0)
     expect(samples).toBe(640 + 400 * 16) // the held frame + 400 ms of silence
+  })
+
+  it('takes a new turn sensitivity live with Configure thresholds', () => {
+    expect(provider.updateTurnSensitivity(0)).toBe(true)
+    const texts = socket.sent.filter((d): d is string => typeof d === 'string')
+    expect(JSON.parse(texts.at(-1)!)).toEqual({
+      type: 'Configure',
+      thresholds: { eager_eot_threshold: 0.67, eot_threshold: 0.9, eot_timeout_ms: 7000 }
+    })
   })
 
   it('takes new keyterms on the live connection', () => {
