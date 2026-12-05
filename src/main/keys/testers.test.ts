@@ -140,3 +140,24 @@ describe('testApiKey: Perplexity', () => {
     expect((await testApiKey('perplexity', KEY, d)).ok).toBe(ok)
   })
 })
+
+describe('HubSpot token', () => {
+  it('reads one contact with the bearer token', async () => {
+    const d = deps()
+    await expect(testApiKey('hubspot', KEY, d)).resolves.toEqual({
+      ok: true,
+      message: 'Key works.'
+    })
+    expect(d.fetch).toHaveBeenCalledWith(
+      'https://api.hubapi.com/crm/v3/objects/contacts?limit=1',
+      expect.objectContaining({ headers: { Authorization: `Bearer ${KEY}` } })
+    )
+  })
+
+  it('403 names the missing scope; 401 is an invalid token', async () => {
+    const scope = deps({ fetch: vi.fn(async () => response(403)) })
+    expect((await testApiKey('hubspot', KEY, scope)).message).toContain('crm.objects.contacts.read')
+    const bad = deps({ fetch: vi.fn(async () => response(401)) })
+    expect((await testApiKey('hubspot', KEY, bad)).ok).toBe(false)
+  })
+})

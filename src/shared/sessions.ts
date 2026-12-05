@@ -71,6 +71,8 @@ export interface SessionDetail extends SessionSummary {
     createdAt: string
     /** Rewritten by the user in the Report. */
     edited?: boolean | undefined
+    /** Saved to the answer bank (its entry id). */
+    bankId?: string | undefined
   }[]
 }
 

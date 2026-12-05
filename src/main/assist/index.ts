@@ -50,7 +50,8 @@ import { ACTION_TEMPLATES, customActionTemplate, screenshotTemplate } from '../l
 import { captureScreenshot } from '../screenshot'
 import { AssistController } from './controller'
 import { detectCodingKind } from '@shared/coding'
-import { AnswerPipeline, EMPTY_BANK, instantClassifier } from '../speed/answerPipeline'
+import { AnswerPipeline, instantClassifier } from '../speed/answerPipeline'
+import { answerBank } from '../report'
 import {
   buildStage2Messages,
   parseStage2Response,
@@ -491,8 +492,8 @@ export function resetAnswers(): void {
 
 /**
  * The speed pipeline (src/main/speed/answerPipeline.ts): Them's questions answered from the turn
- * events, drafts on the fast lane, Deeper on the quality lane. The answer bank comes with the
- * prep pack; until then nothing matches.
+ * events, drafts on the fast lane, Deeper on the quality lane. The answer bank holds answers
+ * saved from the Session Report (src/main/report/answerBank.ts).
  */
 const pipeline = new AnswerPipeline({
   sink: {
@@ -509,7 +510,7 @@ const pipeline = new AnswerPipeline({
       sendToOverlay(IpcChannels.events.AssistQuestionDetected, detected)
     }
   },
-  bank: EMPTY_BANK,
+  bank: answerBank,
   // Auto Answer's rate limit (one per 3 s), shared by turns and detected questions.
   allowAuto: () => autoLimiter.tryAcquire(),
   classify: instantClassifier(() => {

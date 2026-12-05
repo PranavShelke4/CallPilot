@@ -373,6 +373,16 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'context:get': z.undefined(),
   'context:generate': z.strictObject({ force: z.boolean().optional() }),
   'context:pinStory': z.strictObject({ id: z.string().max(20).nullable() }),
+  'report:get': z.strictObject({ id: z.uuid() }),
+  'report:generate': z.strictObject({ id: z.uuid() }),
+  'report:saveToBank': z.strictObject({ answerId: z.string().min(1).max(100) }),
+  'report:removeFromBank': z.strictObject({ answerId: z.string().min(1).max(100) }),
+  'report:hubspotSync': z.strictObject({
+    id: z.uuid(),
+    email: z.string().trim().max(254),
+    dealId: z.string().trim().max(20),
+    force: z.boolean().optional()
+  }),
   'phone:pair': z.undefined(),
   'phone:cancelPairing': z.undefined(),
   'phone:disconnect': z.undefined(),

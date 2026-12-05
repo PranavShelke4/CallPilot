@@ -18,6 +18,7 @@ import type { Playbook } from './playbooks'
 import type { TermChip, TermExplanation } from './terms'
 import type { PhoneStatus } from './phone'
 import type { ContextState } from './context'
+import type { HubSpotSyncInfo, ReportBundle } from './report'
 import type { VoicePreferences } from './voice'
 import type {
   AudioControl,
@@ -136,6 +137,11 @@ export const IpcChannels = {
     ContextGet: 'context:get',
     ContextGenerate: 'context:generate',
     ContextPinStory: 'context:pinStory',
+    ReportGet: 'report:get',
+    ReportGenerate: 'report:generate',
+    ReportSaveToBank: 'report:saveToBank',
+    ReportRemoveFromBank: 'report:removeFromBank',
+    ReportHubSpotSync: 'report:hubspotSync',
     PhonePair: 'phone:pair',
     PhoneCancelPairing: 'phone:cancelPairing',
     PhoneDisconnect: 'phone:disconnect',
@@ -225,7 +231,8 @@ export const IpcChannels = {
     TermsChanged: 'terms:changed',
     TermsClipboard: 'terms:clipboard',
     PhoneChanged: 'phone:changed',
-    ContextChanged: 'context:changed'
+    ContextChanged: 'context:changed',
+    ReportChanged: 'report:changed'
   }
 } as const
 
@@ -363,6 +370,18 @@ export interface IpcInvokeMap {
   'context:generate': { request: { force?: boolean | undefined }; response: ContextState }
   /** Pins a story to the next answer (null unpins). */
   'context:pinStory': { request: { id: string | null }; response: ContextState }
+  /** Session Report: the session, the report (or its status) and the HubSpot sync. */
+  'report:get': { request: { id: string }; response: ReportBundle }
+  /** Makes (or remakes) the report in the background; report:changed when it's done. */
+  'report:generate': { request: { id: string }; response: void }
+  /** Saves a saved answer into the answer bank (matched in later sessions). */
+  'report:saveToBank': { request: { answerId: string }; response: { bankId: string } }
+  'report:removeFromBank': { request: { answerId: string }; response: void }
+  /** Sales sessions: a note and tasks on the HubSpot contact and/or deal. */
+  'report:hubspotSync': {
+    request: { id: string; email: string; dealId: string; force?: boolean | undefined }
+    response: HubSpotSyncInfo
+  }
   /** Phone link: devices connected, and the QR code while pairing. */
   'phone:status': { request: void; response: PhoneStatus }
   /** Starts the phone link (if needed) and makes a new one-time QR code. */
@@ -545,6 +564,8 @@ export interface IpcEventMap {
   'phone:changed': PhoneStatus
   /** Main -> windows: the Context pack is loading / ready / failed, or the pin changed. */
   'context:changed': ContextState
+  /** Main -> windows: a session's report started, finished or failed, or was synced. */
+  'report:changed': { sessionId: string }
 }
 
 export type IpcRequest<C extends IpcInvokeChannel> = IpcInvokeMap[C]['request']

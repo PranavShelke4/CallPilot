@@ -37,7 +37,7 @@ destructive actions (Delete all data, Reset settings) confirm in place.
 | Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                                                                          |
 | Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                                                                   |
 | AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, cost warning, max length, coding mode, clipboard helper, speaking coach, a sample answer |
-| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                                                                           |
+| Speed            | Warm-up on session start, speculative drafts and answer bank match, p50 / p95 latency charts                                                                              |
 | Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                                                                              |
 | Profiles & Voice | Voice profile (learned from 👍 / 👎, Shorter / Expand, Report edits), preferred and banned phrases, documents                                                             |
 | Playbooks        | Playbooks (presets, your own, Use, Duplicate, Edit, Export / Import JSON) and quick actions                                                                               |
@@ -231,8 +231,8 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
     listening, Mode, Auto Answer, Coding mode, Stealth, Opacity, Settings and Help (your
     shortcuts), Actions, Playbook, Context tab and Pair phone (below). A green phone pill appears before the
     move handle while a phone is connected; click it to manage the phone link.
-  - End asks inline ("End session? Yes / No"). It stops listening, writes the notes and leaves
-    the session's answers on screen. Nothing new starts until you press **Start**.
+  - End asks inline ("End session? Yes / No"). It stops listening, opens the Session Report
+    (below) and leaves the session's answers on screen. Nothing new starts until you press **Start**.
   - **Pause / Resume** (More menu, the strip under the bar, or Ctrl+Shift+L) stops and
     restarts listening within the same session.
 - **Row 2** (`LiveQuestionRow.tsx`) has four parts:
@@ -476,8 +476,8 @@ before the turn is confirmed:
   question cancels the previous question's streams (their text stays); with Auto Answer off the
   question only shows as an "Answer this →" chip. Questions the pipeline handled aren't answered
   again by the question detector.
-- The answer bank comes with the prep pack (Prompt 24): until it exists, `EMPTY_BANK` never
-  matches. The pipeline acts through an `AnswerSink` (the answer controller), so its tests replay
+- The answer bank holds answers saved from the Session Report (**Save to answer bank**; see
+  below). The pipeline acts through an `AnswerSink` (the answer controller), so its tests replay
   scripted event sequences: eager → end, eager → resumed → eager → end, end without eager, and
   back-to-back questions.
 
@@ -566,8 +566,8 @@ until a session starts:
 
 - **Starting:** Start on a ready session, **Start now** in the wizard, or starting to listen
   shows the overlay.
-- **Ending:** **End** hides the overlay again and brings Home forward with the ended session.
-  The notes keep writing in the background.
+- **Ending:** **End** hides the overlay again, brings Home forward and opens the Session
+  Report on top, which writes itself in the background.
 - **Opening Home:** use the tray ("Open CallPilot") or launch CallPilot again. The overlay can
   still be shown any time with Ctrl+\ or the tray.
 
@@ -586,7 +586,7 @@ until a session starts:
     **Save for later**.
   - A ready session offers **Start** (it becomes the current session, the overlay shows and
     listening starts) and **Edit**.
-  - An ended session opens its **Report** (notes, answers, transcript, Markdown export).
+  - An ended session opens its **Session Report** (below).
 - **Privacy:** logos are fetched from Google's favicon service with just the company's domain.
   No other data is sent.
 
@@ -675,12 +675,60 @@ renderer. Without it, the app works the same but keeps no history.
   (end time, duration) when a new session starts or the app quits.
 - Dev only: `CALLPILOT_DB_NAME=...` uses another database (the tests use `callpilot_e2e`).
 
-### Ending a session, notes and history
+### Ending a session: the Session Report
 
-- **End** (overlay header, or the tray's "End session and write notes") closes the session, starts a
-  fresh one, and has the selected model write notes: a 5–8 bullet summary, key questions asked,
-  your answers in short, action items with owners, and a follow-up email draft for sales calls
-  and client meetings (`src/main/sessions/notes.ts`). Notes are saved on the session.
+**End** (overlay header, or the tray's "End session and write notes") closes the session and opens
+the **Session Report** window. The quality model writes the report in JSON mode
+(`src/main/report/prompt.ts`), from the transcript and the answers CallPilot showed. It's saved on
+the session row (`report`), and its Markdown becomes the session's notes, used for search, the
+Sessions list and exports. An older session without a report offers **Make the report**, and
+**Make it again** redoes one.
+
+| Section                      | What's in it                                                                                                                                              |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Summary                      | 5–8 bullets: what was discussed, decisions, numbers and dates                                                                                             |
+| Key questions and my answers | Their main questions in order, each with the gist of what you actually said ("Not answered" when you didn't)                                              |
+| Action items and next steps  | Task, owner, due date. A date that was said, or that follows from the session date ("Friday"), becomes a real date. Sales also gets a proposed next step  |
+| Email draft                  | Interview: thank-you email. Sales: recap email with the next step. Others: follow-up email. Editable, then Copy                                           |
+| Debrief                      | Each answer scored 1–5 on relevance, structure (STAR), specificity and conciseness, with one tip. Plus readiness (0–100) and the top 3 things to practise |
+| Transcript                   | Them / Me with times, and CallPilot's answer cards placed where they were shown                                                                           |
+
+- The model is told to use only the transcript and to score only what you said: a suggestion
+  you didn't say doesn't count. Scores are clamped to their ranges, and impossible dates are
+  dropped.
+- **Answer cards:**
+  - **Edit** saves your version. The first version is kept as `original_answer`, and the edit
+    teaches the voice profile.
+  - **Save to answer bank** keeps the card for later sessions: a later question that matches it
+    (Settings → Speed → Answer bank match, default 0.85) shows it at once as **Bank ⚡**. The bank
+    is the MongoDB collection `answer_bank` (migration 5).
+  - Matching takes the better of text similarity (no network) and embedding similarity. The
+    question's embedding is saved with the entry when embeddings are set up.
+  - The lookup sits before the answer starts, so it's kept cheap. An empty bank returns at once,
+    a close text match skips the embedding, and the query embedding gets 250 ms before the text
+    match is used alone.
+  - Editing a banked answer updates the bank, and **Remove from bank** takes it out.
+- **Export:** **Copy** (Markdown), **Markdown**, **PDF** (printed with JavaScript off).
+- **Delete** asks first. It removes the session's transcript, answers, report, documents, chunks
+  and screenshots, then closes the window. Answers you saved to the answer bank stay there, since
+  you saved them for next time.
+- **HubSpot (sales sessions, optional):**
+  - Add a HubSpot private-app token under Providers & Keys. It needs the scopes
+    `crm.objects.contacts.read`, `crm.objects.contacts.write` and `crm.objects.deals.read`.
+  - In the report, enter the contact's email and/or the deal ID, then **Sync to HubSpot**. This
+    creates one note (summary, their questions, the next step, the action items) and one task per
+    action item (due on its date, or in 3 days), each linked to the contact and/or deal.
+  - Lookup problems (no such contact or deal, a bad token, a missing scope) are reported before
+    anything is created.
+  - The sync is recorded on the session, and **Sync again** is needed to add it a second time.
+  - The token stays in the main process (`src/main/report/hubspot.ts`).
+- With no database, the report still shows for the session that just ended (from memory), but
+  edits, the bank, exports and HubSpot need MongoDB.
+- Code: `src/main/report/` (prompt, answer bank, HubSpot), `src/shared/report.ts`,
+  `src/renderer/src/report/`.
+
+### Past sessions
+
 - **Settings → Sessions → Past sessions:** list and search (titles, companies, notes and anything
   said), a detail view with notes, answers and the transcript, **Copy** (Markdown), **Export
   Markdown**, **Export PDF** (printed with JavaScript off), and **Delete**, which also removes the
@@ -1031,7 +1079,7 @@ Defined in `src/shared/shortcuts.ts`, registered by `src/main/shortcuts.ts`. The
 ## Providers and API keys
 
 Settings → **Providers & Keys** stores keys for OpenAI, Anthropic, Google Gemini, Groq, Cerebras,
-Perplexity, Deepgram, AssemblyAI, Speechmatics and MongoDB (`src/shared/keys.ts`).
+Perplexity, Deepgram, AssemblyAI, Speechmatics, MongoDB and HubSpot (`src/shared/keys.ts`).
 
 - Keys are encrypted with Electron `safeStorage` (DPAPI on Windows) and saved to `keys.json` in
   the userData folder, not in electron-store. If the OS can't encrypt, saving fails; there is no
@@ -1042,7 +1090,8 @@ Perplexity, Deepgram, AssemblyAI, Speechmatics and MongoDB (`src/shared/keys.ts`
 - **Test** makes one minimal real request with the saved key and returns ok plus the round trip
   in ms, or an error message: list-models (OpenAI, Anthropic, Gemini, Groq, Cerebras),
   list-projects (Deepgram), a 60 s streaming token (AssemblyAI, Speechmatics), a database ping
-  (MongoDB). Perplexity has no free endpoint: its test is one 1-token request.
+  (MongoDB), reading one contact (HubSpot). Perplexity has no free endpoint: its test is one
+  1-token request.
 - Keys saved by one Windows user can't be decrypted by another (DPAPI is per user); CallPilot
   then asks for the key again.
 

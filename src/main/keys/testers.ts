@@ -162,6 +162,18 @@ export async function testApiKey(
           })
         }
       )
+    case 'hubspot':
+      // Reading one contact: needs a valid private-app token with the contacts read scope.
+      return testWithFetch(
+        'HubSpot',
+        deps.fetch,
+        'https://api.hubapi.com/crm/v3/objects/contacts?limit=1',
+        { Authorization: `Bearer ${key}` },
+        async (status) =>
+          status === 403
+            ? { ok: false, message: 'Token works but lacks the crm.objects.contacts.read scope.' }
+            : fromStatus('HubSpot', status)
+      )
     case 'mongodb':
       if (!deps.pingMongo) return { ok: false, message: 'MongoDB test unavailable.' }
       return deps.pingMongo(key)

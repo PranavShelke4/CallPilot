@@ -44,12 +44,12 @@ export interface BankHit {
   score: number
 }
 
-/** The prep pack's answer bank (Prompt 24). Local embeddings: fast enough to await inline. */
+/** The answer bank (answers saved from the Session Report; src/main/report/answerBank.ts). */
 export interface AnswerBank {
   match(question: string): BankHit | null | Promise<BankHit | null>
 }
 
-/** No bank yet (the prep pack hasn't written one): never matches. */
+/** An empty bank: never matches (tests, and before one is wired). */
 export const EMPTY_BANK: AnswerBank = { match: () => null }
 
 /** What the pipeline does to the overlay's answers. */

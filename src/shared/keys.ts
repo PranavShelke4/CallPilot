@@ -13,7 +13,8 @@ export const KEY_PROVIDERS = [
   'groq',
   'cerebras',
   'perplexity',
-  'mongodb'
+  'mongodb',
+  'hubspot'
 ] as const
 export type KeyProvider = (typeof KEY_PROVIDERS)[number]
 
@@ -80,6 +81,12 @@ export const PROVIDER_INFO: Record<
     purpose: 'Session history (connection string, stored encrypted)',
     placeholder: 'mongodb+srv://user:password@cluster…',
     consoleUrl: 'https://cloud.mongodb.com'
+  },
+  hubspot: {
+    label: 'HubSpot',
+    purpose: 'Sync sales-call reports (private-app token)',
+    placeholder: 'pat-...',
+    consoleUrl: 'https://app.hubspot.com/private-apps'
   }
 }
 

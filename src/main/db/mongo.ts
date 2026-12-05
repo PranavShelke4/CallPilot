@@ -108,6 +108,14 @@ export const MIGRATIONS: Migration[] = [
         .collection('answers')
         .updateMany({ latency_json: { $exists: false } }, { $set: { latency_json: null } })
     }
+  },
+  {
+    version: 5,
+    description: 'answer_bank (answers saved from the Session Report); sessions.report',
+    async up(db) {
+      await db.collection('answer_bank').createIndex({ created_at: -1 })
+      await db.collection('answer_bank').createIndex({ answer_id: 1 })
+    }
   }
 ]
 

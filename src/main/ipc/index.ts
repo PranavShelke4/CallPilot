@@ -96,6 +96,14 @@ import {
 import { cloud } from '../cloud'
 import { saveMarkdownFile, savePdfFile } from '../sessions/export'
 import { deleteSession, editAnswer, getSessionDetail, listSessions } from '../sessions/history'
+import {
+  bankAnswerEdited,
+  generateReport,
+  getReportBundle,
+  removeAnswerFromBank,
+  saveAnswerToBank,
+  syncReportToHubSpot
+} from '../report'
 import { sessionMarkdown } from '../sessions/notes'
 import { getDb, getDbStatus } from '../db/mongo'
 import { parseDocument, pastedDocument } from '../documents/parse'
@@ -359,6 +367,15 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.ContextGet, () => getContextState())
   registerHandler(ch.ContextGenerate, ({ force }) => generateContext(force ?? false))
   registerHandler(ch.ContextPinStory, ({ id }) => pinStory(id))
+  registerHandler(ch.ReportGet, ({ id }) => getReportBundle(id))
+  registerHandler(ch.ReportGenerate, ({ id }) => {
+    void generateReport(id)
+  })
+  registerHandler(ch.ReportSaveToBank, ({ answerId }) => saveAnswerToBank(answerId))
+  registerHandler(ch.ReportRemoveFromBank, ({ answerId }) => removeAnswerFromBank(answerId))
+  registerHandler(ch.ReportHubSpotSync, ({ id, email, dealId, force }) =>
+    syncReportToHubSpot(id, { email, dealId }, force ?? false)
+  )
   registerHandler(ch.PhonePair, () => startPairing())
   registerHandler(ch.PhoneCancelPairing, () => cancelPairing())
   registerHandler(ch.PhoneDisconnect, () => stopPhone())
@@ -367,6 +384,7 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.HistoryEditAnswer, async ({ id, answer }) => {
     const { question, before } = await editAnswer(id, answer)
     noteAnswerEdit({ id, question, before, after: answer })
+    await bankAnswerEdited(id, answer).catch(() => {})
   })
 
   registerHandler(ch.HistoryDelete, ({ id }) => deleteSession(id))

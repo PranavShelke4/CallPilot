@@ -8,16 +8,15 @@ import { BrowserWindow } from 'electron'
 import { sendEvent } from './ipc/events'
 import { IpcChannels } from '@shared/ipc'
 import type { SessionMode } from '@shared/answers'
-import { effectiveModel } from '@shared/llmModels'
 import type { SessionEndResult, SessionInfo, SessionSetup } from '@shared/sessions'
 import type { OverlayStatus } from '@shared/types'
 import { getAnswerHistory, resetAnswers, setAssistBusyListener } from './assist'
 import { sessionTranscript } from './assist/context'
 import { cloud } from './cloud'
-import { completeLlm, warmUpLlm } from './llm'
+import { warmUpLlm } from './llm'
 import { startHealthMonitor, stopHealthMonitor } from './providers'
-import { buildNotesPrompt } from './sessions/notes'
-import { saveNotes } from './sessions/history'
+import { generateReport, rememberEndedSession } from './report'
+import { reportMarkdown } from './report/prompt'
 import { pauseAllCapture, setCaptureEventListener, startCapture, stopCapture } from './audio'
 import { resetLlmSession } from './llm'
 import type { ParsedDocument } from './documents/parse'
@@ -57,6 +56,7 @@ import {
   sendToOverlay,
   setOverlayStatus,
   openHomeWindow,
+  openReportWindow,
   setSessionLive,
   showOverlay
 } from './windows'
@@ -325,10 +325,36 @@ export async function startPlannedSession(id: string): Promise<SessionInfo> {
  */
 export async function endSessionWithNotes(): Promise<SessionEndResult> {
   const ended = currentSession()
-  const transcript = sessionTranscript(getSessionTranscript().segments, 15_000)
-  const answers = getAnswerHistory()
-    .filter((e) => e.state === 'done' && e.text.trim())
-    .map((e) => ({ question: e.question ?? e.action ?? '', answer: e.text }))
+  const segments = getSessionTranscript().segments.filter((x) => x.isFinal && x.text.trim())
+  const transcript = sessionTranscript(segments, 15_000)
+  const done = getAnswerHistory().filter((e) => e.state === 'done' && e.text.trim() && !e.parentId)
+  const answers = done.map((e) => ({ question: e.question ?? e.action ?? '', answer: e.text }))
+  // Shown by the Report window if the session can't be loaded (no database).
+  rememberEndedSession({
+    id: ended.id,
+    title: ended.title,
+    mode: ended.mode,
+    company: ended.company,
+    createdAt: new Date(ended.startedAt).toISOString(),
+    durationS: Math.round((Date.now() - ended.startedAt) / 1000),
+    hasNotes: false,
+    role: ended.role,
+    language: ended.language,
+    model: ended.model,
+    notes: null,
+    documents: ended.documents.map((d) => d.name),
+    segments: segments.map((x) => ({
+      speaker: x.speaker === 'me' ? 'me' : 'them',
+      text: x.text.trim(),
+      startMs: Math.max(0, x.start - ended.startedAt)
+    })),
+    answers: done.map((e) => ({
+      question: e.question ?? e.action ?? '',
+      answer: e.text,
+      model: '',
+      createdAt: new Date(e.createdAt).toISOString()
+    }))
+  })
   // Stop and close the session, but don't start a new one: its transcript and answers stay
   // on screen until the user starts listening (or a new session) again.
   setListening(false)
@@ -337,39 +363,30 @@ export async function endSessionWithNotes(): Promise<SessionEndResult> {
   sendToOverlay(IpcChannels.events.SessionStarted, sessionInfo())
   sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Session ended' })
   notifyHomeChanged()
-  // Session over: the overlay closes and the dashboard comes forward (notes keep writing).
+  // Session over: the overlay closes, the dashboard comes forward and the Session Report
+  // opens on top of it (the report writes itself there).
   hideOverlay()
   openHomeWindow()
   log.info('Session ended')
   if (!transcript && answers.length === 0) {
     return { id: ended.id, notes: null, saved: false, problem: 'Nothing was said in that session.' }
   }
-  sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Writing session notes…' })
-  try {
-    const s = getSettings()
-    const model = effectiveModel(s.llmProvider, s.llmModel)
-    const { system, messages } = buildNotesPrompt({
-      title: ended.title,
-      mode: ended.mode,
-      company: ended.company,
-      role: ended.role,
-      transcript,
-      answers
-    })
-    const notes = (
-      await completeLlm({ system, messages, model, maxTokens: 2500, timeoutMs: 120_000 })
-    ).trim()
-    const saved = await saveNotes(ended.id, notes, model).catch(() => false)
-    sendToOverlay(IpcChannels.events.OverlayToast, {
-      text: saved ? 'Session notes saved' : 'Notes written (not saved: no database)'
-    })
-    log.info(`Session notes written${saved ? ' and saved' : ''}`)
-    return { id: ended.id, notes, saved }
-  } catch (error) {
-    const problem = error instanceof Error ? error.message : String(error)
-    log.warn(`Session notes failed: ${problem}`)
-    sendToOverlay(IpcChannels.events.OverlayToast, { text: 'Session notes failed' })
-    return { id: ended.id, notes: null, saved: false, problem }
+  openReportWindow(ended.id)
+  const result = await generateReport(ended.id, {
+    title: ended.title,
+    mode: ended.mode,
+    company: ended.company,
+    role: ended.role,
+    startedAt: new Date(ended.startedAt).toISOString(),
+    transcript,
+    answers
+  })
+  notifyHomeChanged()
+  return {
+    id: ended.id,
+    notes: result.report ? reportMarkdown(result.report, ended.mode) : null,
+    saved: result.saved,
+    ...(result.problem ? { problem: result.problem } : {})
   }
 }
 

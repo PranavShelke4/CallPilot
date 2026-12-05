@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { Db, Document } from 'mongodb'
 import type { SessionMode } from '@shared/answers'
+import type { HubSpotSyncInfo, SessionReport } from '@shared/report'
 import type { SessionDetail, SessionSummary } from '@shared/sessions'
 import { getDb } from '../db/mongo'
 import { createLogger } from '../logger'
@@ -82,7 +83,8 @@ export async function getSessionDetail(id: string): Promise<SessionDetail> {
       answer: String(a['answer'] ?? ''),
       model: String(a['model'] ?? ''),
       createdAt: new Date(a['created_at'] as Date).toISOString(),
-      edited: typeof a['original_answer'] === 'string'
+      edited: typeof a['original_answer'] === 'string',
+      bankId: typeof a['bank_id'] === 'string' ? a['bank_id'] : undefined
     }))
   }
 }
@@ -112,14 +114,46 @@ export async function editAnswer(
   return { question: String(row['question'] ?? ''), before }
 }
 
-/** Saves AI notes on a session; false without a database or if the session isn't saved. */
-export async function saveNotes(id: string, notes: string, model: string): Promise<boolean> {
+/** The Session Report and the HubSpot sync saved on a session (null when there's none). */
+export async function getReportFields(
+  id: string
+): Promise<{ report: SessionReport | null; hubspot: HubSpotSyncInfo | null }> {
+  const db = await requireDb()
+  const row = await db
+    .collection('sessions')
+    .findOne({ _id: id as never }, { projection: { report: 1, hubspot: 1 } })
+  if (!row) throw new Error('That session no longer exists.')
+  const report = row['report'] as SessionReport | undefined
+  const hubspot = row['hubspot'] as HubSpotSyncInfo | undefined
+  return {
+    report: report && typeof report === 'object' ? report : null,
+    hubspot: hubspot && typeof hubspot === 'object' ? hubspot : null
+  }
+}
+
+/**
+ * Saves the Session Report, with its Markdown as the session's notes (search, the Sessions
+ * list, the export). False without a database or if the session isn't saved.
+ */
+export async function saveReport(
+  id: string,
+  report: SessionReport,
+  markdown: string
+): Promise<boolean> {
   const db = await getDb()
   if (!db) return false
-  const result = await db
-    .collection('sessions')
-    .updateOne({ _id: id as never }, { $set: { notes, notes_model: model, notes_at: new Date() } })
+  const result = await db.collection('sessions').updateOne(
+    { _id: id as never },
+    {
+      $set: { report, notes: markdown, notes_model: report.model, notes_at: new Date() }
+    }
+  )
   return result.matchedCount === 1
+}
+
+export async function saveHubSpotSync(id: string, info: HubSpotSyncInfo): Promise<void> {
+  const db = await requireDb()
+  await db.collection('sessions').updateOne({ _id: id as never }, { $set: { hubspot: info } })
 }
 
 export function sessionScreenshotFolder(id: string): string {
