@@ -340,7 +340,7 @@ let documentTerms: string[] = []
 let prepTerms: string[] = []
 
 /** The user's vocabulary first, then prep pack terms, then document terms; up to 100. */
-function effectiveVocabulary(): string[] {
+export function effectiveVocabulary(): string[] {
   const out: string[] = []
   const seen = new Set<string>()
   for (const term of [...getSettings().vocabulary, ...prepTerms, ...documentTerms]) {

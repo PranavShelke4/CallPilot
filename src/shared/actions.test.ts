@@ -38,7 +38,7 @@ describe('normalizeQuickActions', () => {
     const result = normalizeQuickActions(saved)
     expect(result.map((a) => a.id)).toEqual([...BUILTIN_ACTIONS, 'custom-1'])
     expect(result[2]).toMatchObject({
-      name: 'Recap',
+      name: 'Recap so far',
       prompt: '',
       shortcut: 'Ctrl+Alt+R',
       enabled: false

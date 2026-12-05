@@ -14,6 +14,9 @@
  *
  * Keep this file free of runtime dependencies. It is bundled into the sandboxed preload.
  */
+import type { Playbook } from './playbooks'
+import type { TermChip, TermExplanation } from './terms'
+import type { PhoneStatus } from './phone'
 import type { VoicePreferences } from './voice'
 import type {
   AudioControl,
@@ -123,6 +126,15 @@ export const IpcChannels = {
     HistoryMarkdown: 'history:markdown',
     HistoryExportMarkdown: 'history:exportMarkdown',
     HistoryExportPdf: 'history:exportPdf',
+    PlaybooksUse: 'playbooks:use',
+    PlaybooksExport: 'playbooks:export',
+    PlaybooksImport: 'playbooks:import',
+    TermsGet: 'terms:get',
+    TermsExplain: 'terms:explain',
+    PhoneStatus: 'phone:status',
+    PhonePair: 'phone:pair',
+    PhoneCancelPairing: 'phone:cancelPairing',
+    PhoneDisconnect: 'phone:disconnect',
     DbStatus: 'db:status',
     DocsList: 'docs:list',
     DocsSetProfile: 'docs:setProfile',
@@ -205,7 +217,10 @@ export const IpcChannels = {
     CloudState: 'cloud:state',
     ShortcutAction: 'shortcut:action',
     ShortcutsChanged: 'shortcuts:changed',
-    ProvidersHealthChanged: 'providers:healthChanged'
+    ProvidersHealthChanged: 'providers:healthChanged',
+    TermsChanged: 'terms:changed',
+    TermsClipboard: 'terms:clipboard',
+    PhoneChanged: 'phone:changed'
   }
 } as const
 
@@ -329,6 +344,27 @@ export interface IpcInvokeMap {
   'history:exportMarkdown': { request: { id: string }; response: { saved: boolean } }
   /** `html` is the session rendered from its Markdown; printed with JavaScript off. */
   'history:exportPdf': { request: { id: string; html: string }; response: { saved: boolean } }
+  /** Uses a playbook (mode, answer style, quick-action bar, instructions); null stops. */
+  'playbooks:use': { request: { id: string | null }; response: AppSettings }
+  /** Saves a playbook as a JSON file (save dialog). */
+  'playbooks:export': { request: { id: string }; response: { saved: boolean } }
+  /** Opens a playbook JSON file and adds it; null when cancelled. Rejects with a reason. */
+  'playbooks:import': { request: void; response: Playbook | null }
+  /** The current term chips (the overlay asks once when it loads). */
+  'terms:get': { request: void; response: { chips: TermChip[] } }
+  /** Phone link: devices connected, and the QR code while pairing. */
+  'phone:status': { request: void; response: PhoneStatus }
+  /** Starts the phone link (if needed) and makes a new one-time QR code. */
+  'phone:pair': { request: void; response: PhoneStatus }
+  /** Closes the QR code (its token stops working); connected phones stay. */
+  'phone:cancelPairing': { request: void; response: PhoneStatus }
+  /** Disconnects every phone, revokes their keys and stops the server. */
+  'phone:disconnect': { request: void; response: PhoneStatus }
+  /** 1–2 lines on a term chip or copied text, and how it relates to the user's experience. */
+  'terms:explain': {
+    request: { term: string; context?: string | undefined }
+    response: TermExplanation
+  }
   /** Whether session history can be saved (MongoDB connection). */
   'db:status': { request: void; response: DbStatus }
   /** Profile and documents (names and sizes only, never their text). */
@@ -490,6 +526,12 @@ export interface IpcEventMap {
   'shortcuts:changed': ShortcutsState
   /** After each health round (every 60 s while listening). */
   'providers:healthChanged': ProvidersState
+  /** Main -> overlay: the term chips from Them's speech changed (most recent first). */
+  'terms:changed': { chips: TermChip[] }
+  /** Main -> overlay: the user copied a word or short phrase (clipboard helper on). */
+  'terms:clipboard': { text: string; at: number }
+  /** Main -> windows: a phone connected / disconnected, or the QR code changed. */
+  'phone:changed': PhoneStatus
 }
 
 export type IpcRequest<C extends IpcInvokeChannel> = IpcInvokeMap[C]['request']

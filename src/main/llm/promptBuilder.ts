@@ -183,7 +183,7 @@ export const ACTION_TEMPLATES: Record<Exclude<BuiltinActionId, 'ask'>, ActionTem
     task: 'Write the best thing for me to say next, based on the last two minutes of the conversation. If "Them" just asked me something, answer it; otherwise move the conversation forward naturally: respond, build on a point, or ask something relevant.'
   },
   followups: {
-    name: 'Follow-up questions',
+    name: 'Follow-up questions to ask',
     style: 'speak',
     context: { kind: 'session' },
     format:
@@ -191,15 +191,47 @@ export const ACTION_TEMPLATES: Record<Exclude<BuiltinActionId, 'ask'>, ActionTem
     task: 'Suggest 3 smart follow-up questions I could ask next. Make them specific to what was actually discussed (not generic), useful for what I want from this conversation, and not already answered in the transcript.'
   },
   recap: {
-    name: 'Recap',
+    name: 'Recap so far',
     style: 'notes',
     context: { kind: 'session' },
     format:
       'Exactly 5 bullets starting with "- ", in the order things came up: the main points, decisions, numbers and open questions. Say who said what ("Them" / "Me") where it matters. No intro or closing line.',
     task: 'Recap the conversation so far.'
   },
+  clarify: {
+    name: 'Clarifying question',
+    style: 'speak',
+    context: { kind: 'recent', seconds: 120 },
+    format:
+      'One clarifying question I can ask as written, then one short line (in parentheses) on what it pins down. No intro.',
+    task: 'Them’s latest question or request may be ambiguous or broad. Write the one clarifying question that would most change how I answer: scope, constraints, scale, audience or what “good” looks like. Make it specific to what was just said, not generic.'
+  },
+  bridge: {
+    name: 'Bridge to my strengths',
+    style: 'speak',
+    context: { kind: 'recent', seconds: 180 },
+    format:
+      'Two or three sentences I can say: acknowledge the current topic in a few words, then bridge to one concrete strength with a specific example. No intro or bullet list.',
+    task: 'Write a natural bridge from what is being discussed to one of my real strengths that is relevant here, using only facts from my profile, the documents or the job description (pick the strongest match for what they care about). If nothing in my background fits, say so in one line instead of inventing it.'
+  },
+  objection: {
+    name: 'Handle this objection',
+    style: 'speak',
+    context: { kind: 'recent', seconds: 180 },
+    format:
+      'What I can say, in this order: one line that acknowledges the concern, one line that reframes it, then 2 short bullets with the answer (facts from the deal or documents), and one question to check it landed.',
+    task: 'Find the latest objection or concern from Them (price, timing, risk, a competitor, a missing feature, authority) and help me handle it. Stay within the deal context and documents: never promise discounts, dates, features or terms that aren’t there. If there is no objection in this part of the conversation, say so in one line.'
+  },
+  needs: {
+    name: 'Summarise their needs',
+    style: 'notes',
+    context: { kind: 'session' },
+    format:
+      'Four short sections with bold labels: **Needs**, **Pains**, **Constraints** (budget, timeline, people, tech) and **Next steps**, 1–3 bullets each, quoting Them where it helps. Write "not discussed yet" for an empty section.',
+    task: 'Summarise what Them needs, from what they actually said in the conversation so far.'
+  },
   factcheck: {
-    name: 'Fact check',
+    name: 'Fact check last claim',
     style: 'notes',
     context: { kind: 'recent', seconds: 120 },
     format: [

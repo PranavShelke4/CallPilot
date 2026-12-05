@@ -421,7 +421,7 @@ describe('quick action templates', () => {
   it('the message carries the task instead of a question', () => {
     const [msg] = buildMessages({ ...BASE, action: ACTION_TEMPLATES.factcheck })
     expect(msg!.content).toContain('Live transcript, last 2 minutes')
-    expect(msg!.content).toContain('Task (Fact check):')
+    expect(msg!.content).toContain('Task (Fact check last claim):')
     expect(msg!.content).not.toContain('<question>')
     const [recap] = buildMessages({ ...BASE, action: ACTION_TEMPLATES.recap })
     expect(recap!.content).toContain('Transcript of the conversation so far')
@@ -567,5 +567,26 @@ describe('chat', () => {
     })[0]!.content
     expect(message).not.toContain('<on_screen_answer>')
     expect(message).toContain('give me a question to ask them')
+  })
+})
+
+describe('new quick action templates', () => {
+  it.each(['clarify', 'bridge', 'objection', 'needs'] as const)(
+    '%s builds a prompt with its own task and format',
+    (id) => {
+      const template = ACTION_TEMPLATES[id]
+      const prompt = buildPrompt({
+        ...BASE,
+        transcript: 'Them: It’s too expensive.',
+        action: template
+      })
+      expect(prompt.messages[0]!.content).toContain(`Task (${template.name}):`)
+      expect(prompt.system).toContain(template.format!)
+    }
+  )
+
+  it('objection handling stays within the deal; bridging never invents strengths', () => {
+    expect(ACTION_TEMPLATES.objection.task).toContain('never promise discounts')
+    expect(ACTION_TEMPLATES.bridge.task).toContain('instead of inventing it')
   })
 })

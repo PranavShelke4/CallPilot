@@ -1,4 +1,7 @@
-import { app, BrowserWindow, clipboard } from 'electron'
+import { cancelPairing, getPhoneStatus, startPairing, stopPhone } from '../phone'
+import { explainTerm, getTermChips, writeClipboardText } from '../terms'
+import { exportPlaybook, importPlaybook, usePlaybook } from '../playbooks'
+import { app, BrowserWindow } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { Platform } from '@shared/types'
 import { APP_NAME } from '@shared/constants'
@@ -345,6 +348,18 @@ export function registerIpcHandlers(): void {
 
   registerHandler(ch.HistoryDetail, ({ id }) => getSessionDetail(id))
 
+  registerHandler(ch.PlaybooksUse, ({ id }) => usePlaybook(id))
+
+  registerHandler(ch.PlaybooksExport, ({ id }) => exportPlaybook(id))
+
+  registerHandler(ch.PlaybooksImport, () => importPlaybook())
+  registerHandler(ch.TermsGet, () => ({ chips: getTermChips() }))
+  registerHandler(ch.PhoneStatus, () => getPhoneStatus())
+  registerHandler(ch.PhonePair, () => startPairing())
+  registerHandler(ch.PhoneCancelPairing, () => cancelPairing())
+  registerHandler(ch.PhoneDisconnect, () => stopPhone())
+  registerHandler(ch.TermsExplain, ({ term, context }) => explainTerm(term, context))
+
   registerHandler(ch.HistoryEditAnswer, async ({ id, answer }) => {
     const { question, before } = await editAnswer(id, answer)
     noteAnswerEdit({ id, question, before, after: answer })
@@ -369,7 +384,7 @@ export function registerIpcHandlers(): void {
     return getDbStatus()
   })
 
-  registerHandler(ch.ClipboardWriteText, ({ text }) => clipboard.writeText(text))
+  registerHandler(ch.ClipboardWriteText, ({ text }) => writeClipboardText(text))
 
   registerHandler(ch.WindowOpenSettings, () => {
     openSettingsWindow()

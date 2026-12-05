@@ -20,6 +20,7 @@ import { initShortcuts } from './shortcuts'
 import { installDisplayMediaHandler } from './displayMedia'
 import { createOverlayWindow, openHomeWindow } from './windows'
 import { installPerfHooks } from './perf'
+import { initTerms } from './terms'
 
 initLogger()
 
@@ -66,6 +67,7 @@ if (!app.requestSingleInstanceLock()) {
     createOverlayWindow({ startHidden: !harness })
     if (!launchedAtStartup() && !harness) openHomeWindow()
     initShortcuts()
+    initTerms() // the clipboard helper, when it's on
     createTray()
     initSession()
     registerDeepLinkProtocol()

@@ -18,6 +18,7 @@ import { useOverlayModes } from '../stores/overlayModes'
 import { OverlayTabs } from './OverlayTabs'
 import { LiveQuestionRow } from './LiveQuestionRow'
 import { QuickActionBar } from './QuickActionBar'
+import { TermChips } from './TermChips'
 
 export function OverlayApp() {
   const clickThrough = useOverlayStore((s) => s.clickThrough)
@@ -104,6 +105,8 @@ export function OverlayApp() {
               <CloudTimeBanner />
               <EchoBanner />
               <OverlayTabs drawerOpen={drawerOpen} onCloseDrawer={() => setDrawerOpen(false)} />
+              {/* Terms Them said (and the answer's) to explain, and the clipboard helper. */}
+              <TermChips />
               <QuickActionBar />
               {/* Files attached while the chat is closed (e.g. queued screenshots). */}
               {!chat.open && <AttachmentTray />}

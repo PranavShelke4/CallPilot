@@ -343,8 +343,16 @@ export async function updateAnswerLatency(id: string, latency: LatencyJson): Pro
 }
 
 /** Marks the current session as ended (only if it was saved). */
+/** Told when a session ends (the phone link's pairing token and devices expire). */
+const endedListeners = new Set<() => void>()
+export function onSessionEnded(listener: () => void): () => void {
+  endedListeners.add(listener)
+  return () => endedListeners.delete(listener)
+}
+
 export async function endCurrentSession(): Promise<void> {
   const session = current
+  for (const listener of endedListeners) listener()
   const endedAt = Date.now()
   session.endedAt ??= endedAt
   await writeSegments(session, takePending())

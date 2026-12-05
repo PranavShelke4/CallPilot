@@ -1,3 +1,5 @@
+import { MAX_EXPLAIN_TEXT } from '@shared/terms'
+import { MAX_PLAYBOOKS, playbookSchema } from '@shared/playbooks'
 import { z } from 'zod'
 import type { IpcInvokeChannel, IpcRequest } from '@shared/ipc'
 import { AUDIO_CHUNK_SAMPLES, AUDIO_SAMPLE_RATE, AUDIO_SOURCES } from '@shared/audio'
@@ -9,6 +11,7 @@ import { MAX_SESSION_FILE_BYTES, MAX_SESSION_FILES } from '@shared/sessions'
 import { EMBEDDING_PROVIDERS, LLM_PROVIDERS } from '@shared/llmModels'
 import {
   BUILTIN_ACTIONS,
+  CUSTOM_ACTION_ID,
   MAX_ACTION_NAME,
   MAX_ACTION_PROMPT,
   MAX_CUSTOM_ACTIONS
@@ -225,6 +228,13 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     preferredPhrases: z.array(z.string().max(200)).max(50).optional(),
     bannedPhrases: z.array(z.string().max(200)).max(50).optional(),
     costWarnUsd: z.number().min(0).max(1000).optional(),
+    // The user's own playbooks (presets live in code and can't be saved here).
+    playbooks: z
+      .array(playbookSchema.refine((p) => !p.id.startsWith('preset-'), 'Presets can’t be edited'))
+      .max(MAX_PLAYBOOKS)
+      .optional(),
+    activePlaybookId: z.string().max(80).nullable().optional(),
+    clipboardHelper: z.boolean().optional(),
     teleprompterWpm: z
       .number()
       .int()
@@ -245,7 +255,13 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     quickActions: z
       .array(
         z.strictObject({
-          id: z.string().regex(/^(say|followups|recap|factcheck|ask|custom-[a-z0-9-]{1,40})$/),
+          id: z
+            .string()
+            .refine(
+              (id) =>
+                (BUILTIN_ACTIONS as readonly string[]).includes(id) || CUSTOM_ACTION_ID.test(id),
+              'Unknown action id'
+            ),
           builtin: z.enum(BUILTIN_ACTIONS).nullable(),
           name: z.string().trim().max(MAX_ACTION_NAME),
           prompt: z.string().max(MAX_ACTION_PROMPT),
@@ -347,6 +363,18 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'history:markdown': z.strictObject({ id: z.uuid() }),
   'history:exportMarkdown': z.strictObject({ id: z.uuid() }),
   'history:exportPdf': z.strictObject({ id: z.uuid(), html: z.string().max(5_000_000) }),
+  'playbooks:use': z.strictObject({ id: z.string().max(80).nullable() }),
+  'playbooks:export': z.strictObject({ id: z.string().max(80) }),
+  'playbooks:import': z.undefined(),
+  'terms:get': z.undefined(),
+  'phone:status': z.undefined(),
+  'phone:pair': z.undefined(),
+  'phone:cancelPairing': z.undefined(),
+  'phone:disconnect': z.undefined(),
+  'terms:explain': z.strictObject({
+    term: z.string().trim().min(1).max(MAX_EXPLAIN_TEXT),
+    context: z.string().max(2000).optional()
+  }),
   'docs:list': z.undefined(),
   'docs:setProfile': documentInput,
   'docs:clearProfile': z.undefined(),

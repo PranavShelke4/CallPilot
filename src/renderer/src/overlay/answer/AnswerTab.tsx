@@ -4,7 +4,8 @@
  *   Header  [‹ Back Ctrl Alt ←] 2/5 [Next Ctrl Alt → ›]   ⚡ 840 ms   [Clear Ctrl Alt ⌫] [↗]
  *   Body    💬 the question … [Copy]
  *           the answer: streaming markdown (first line larger), code (Shiki + copy), Mermaid
- *   Footer  [Answer] 14:02  👍 👎   Expand · Deeper · Shorter            [jargon chips]
+ *   Footer  [Answer] 14:02  👍 👎   Expand · Deeper · Shorter
+ *   (Its terms join Them's in the chip row under the panel: ../TermChips.tsx.)
  *
  * States: empty, thinking, draft (dimmed, pulsing tag), streaming, done, error (inline retry).
  * Tokens reach the store in animation-frame batches and only the last markdown block is
@@ -19,6 +20,7 @@ import { currentIndex, pendingQuestion, useAnswersStore } from '../../stores/ans
 import { AttachmentChip } from '../Attachments'
 import { CopyButton } from './CopyButton'
 import { jargonTerms } from './jargon'
+import { useTermsStore } from '../../stores/terms'
 import { AnswerMarkdown } from './Markdown'
 import { firstLineReady } from './answerUtils'
 
@@ -294,6 +296,9 @@ export function AnswerTab() {
 
   const doneText = entry?.state === 'done' ? entry.text : ''
   const jargon = useMemo(() => (doneText ? jargonTerms(doneText) : []), [doneText])
+  // Shown after Them's terms in the chip row under the answer (TermChips.tsx).
+  const setAnswerTerms = useTermsStore((s) => s.setAnswerTerms)
+  useEffect(() => setAnswerTerms(jargon), [jargon, setAnswerTerms])
 
   const keycap = (action: ShortcutAction) => {
     const acc = keyFor(action)
@@ -482,26 +487,6 @@ export function AnswerTab() {
         </FooterButton>
         <CopyButton text={entry.text} label="Copy answer" className="ml-auto" />
       </div>
-      {jargon.length > 0 && (
-        <div className="flex flex-wrap gap-1" aria-label="Terms in this answer">
-          {jargon.map((term) => (
-            <button
-              key={term}
-              type="button"
-              title={`Explain ${term} briefly`}
-              onClick={() =>
-                void bridge().invoke('assist:run', {
-                  question: `Briefly explain "${term}" as used in your last answer.`,
-                  source: 'ask'
-                })
-              }
-              className="no-drag rounded-pill bg-sky-400/15 px-2 py-0.5 text-[11px] text-sky-200 hover:bg-sky-400/25"
-            >
-              {term}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

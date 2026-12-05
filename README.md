@@ -28,23 +28,23 @@ settings of every section and highlights the matches. Every setting has a one-li
 saves as soon as you change it (a small "Saved" toast confirms), and nothing opens a dialog:
 destructive actions (Delete all data, Reset settings) confirm in place.
 
-| Section          | What's there                                                                                                                            |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Account          | Sign-in, plan, credits, or your own keys                                                                                                |
-| General          | Launch at startup, app language, version, screenshot region                                                                             |
-| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                                     |
-| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                                |
-| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                                        |
-| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                                 |
-| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, cost warning, max length, coding mode, a sample answer |
-| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                                         |
-| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                                            |
-| Profiles & Voice | Voice profile (learned from 👍 / 👎, Shorter / Expand, Report edits), preferred and banned phrases, documents                           |
-| Playbooks        | Quick actions under the answer panel                                                                                                    |
-| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                                           |
-| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                               |
-| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                               |
-| About            | Version and build                                                                                                                       |
+| Section          | What's there                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account          | Sign-in, plan, credits, or your own keys                                                                                                                  |
+| General          | Launch at startup, app language, version, screenshot region                                                                                               |
+| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                                                       |
+| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                                                  |
+| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                                                          |
+| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                                                   |
+| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, cost warning, max length, coding mode, clipboard helper, a sample answer |
+| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                                                           |
+| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                                                              |
+| Profiles & Voice | Voice profile (learned from 👍 / 👎, Shorter / Expand, Report edits), preferred and banned phrases, documents                                             |
+| Playbooks        | Playbooks (presets, your own, Use, Duplicate, Edit, Export / Import JSON) and quick actions                                                               |
+| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                                                             |
+| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                                                 |
+| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                                                 |
+| About            | Version and build                                                                                                                                         |
 
 If `npm install` finishes but `node_modules/electron/dist` is missing, Electron's binary
 download did not run. Fix it with:
@@ -229,7 +229,8 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
     narrow for them.
   - Move handle (drag), Collapse (shrinks the window to the bar), and More (⋮): Pause/Resume
     listening, Mode, Auto Answer, Coding mode, Stealth, Opacity, Settings and Help (your
-    shortcuts). Teleprompter and Pair phone are listed as coming soon.
+    shortcuts), Actions, Playbook and Pair phone (below). A green phone pill appears before the
+    move handle while a phone is connected; click it to manage the phone link.
   - End asks inline ("End session? Yes / No"). It stops listening, writes the notes and leaves
     the session's answers on screen. Nothing new starts until you press **Start**.
   - **Pause / Resume** (More menu, the strip under the bar, or Ctrl+Shift+L) stops and
@@ -254,7 +255,7 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
     have a copy button. Mermaid diagrams render inline.
   - **Footer:** the source tag (Bank ⚡ / Draft / Answer / Deep), the time, and 👍 👎. Ratings
     are saved to `voice-profile.json` for the voice profile. Then Expand, Deeper and Shorter
-    (below), and a row of jargon chips; click one for a quick explanation.
+    (below). The answer's own terms join the term chips under the panel (below).
   - **Expand** (Ctrl+Shift+E): 2–3 more points or an example, streamed onto the end of the same
     answer (the top isn't regenerated). **Deeper** (Ctrl+Shift+D): the quality lane at
     senior-level depth (trade-offs, numbers, edge cases), streaming under a Deeper divider.
@@ -789,16 +790,24 @@ asked. Quick actions such as Recap are not affected.
 
 ## Quick actions
 
-One-click buttons under the answer panel (Settings → Quick actions to edit):
+One-click buttons under the answer panel, and all of them in **⋮ › Actions** (each with a Run
+button and its shortcut). Settings → Playbooks → Quick actions to edit:
 
-| Action              | What it does                                                                        | Transcript    |
-| ------------------- | ----------------------------------------------------------------------------------- | ------------- |
-| What should I say?  | Best next response                                                                  | last 2 min    |
-| Follow-up questions | 3 specific questions you could ask next                                             | whole session |
-| Recap               | 5-bullet summary (notes to read, not to say)                                        | whole session |
-| Fact check          | Checks Them's last claim against docs, then general knowledge; verdict + confidence | last 2 min    |
-| Ask…                | Opens the chat bar                                                                  | whole session |
+| Action                     | What it does                                                                        | Transcript    |
+| -------------------------- | ----------------------------------------------------------------------------------- | ------------- |
+| What should I say?         | Best next response                                                                  | last 2 min    |
+| Follow-up questions to ask | 3 specific questions you could ask next                                             | whole session |
+| Recap so far               | 5-bullet summary (notes to read, not to say)                                        | whole session |
+| Clarifying question        | One short question to pin down what they mean                                       | last 2 min    |
+| Fact check last claim      | Checks Them's last claim against docs, then general knowledge; verdict + confidence | last 2 min    |
+| Bridge to my strengths     | Answers, then steers to a relevant strength from the resume / docs (never invented) | last 3 min    |
+| Handle this objection      | Sales: acknowledge, reframe, 2 points, a check question; no promises on terms       | last 3 min    |
+| Summarise their needs      | Sales: notes under Needs, Pains, Constraints, Next steps                            | whole session |
+| Ask…                       | Opens the chat bar                                                                  | whole session |
 
+- In the bar by default: What should I say?, Follow-up questions, Recap, Fact check and Ask…. The
+  others are off in the bar but always in ⋮ › Actions. The two sales actions show "Sales" there
+  when the session is another type, and still run.
 - Each built-in is a template in `src/main/llm/promptBuilder.ts` (`ACTION_TEMPLATES`) with its own
   task, output format and transcript window. "Notes" actions get a brief for reading, not the
   first-person "what to say" rules. Whole-session context is the most recent ~12,000 tokens.
@@ -806,6 +815,75 @@ One-click buttons under the answer panel (Settings → Quick actions to edit):
   and an optional global shortcut. Built-ins can be hidden and given shortcuts too.
 - Shortcuts can't clash with the fixed shortcuts or with each other (checked on save). One that
   another app already owns is shown as failed in Settings.
+
+## Playbooks
+
+A playbook is a saved set of {name, session type, instructions, quick actions, answer style}.
+Using one (⋮ › Playbook, or Settings → Playbooks → Use) sets the session type, the format / depth /
+tone and which quick actions are in the bar, and adds its instructions to every answer's prompt,
+after the session's own instructions. "None" stops using it (the settings it set stay).
+
+Presets: Software interview, Product / PM interview, HR round, Sales discovery call, Client status
+meeting, Customer support. Presets can't be edited: Duplicate one, then Edit the copy. Your own
+playbooks can be created, duplicated, edited (editing the one in use re-applies it), deleted, and
+exported / imported as JSON (`<name>.playbook.json`, `{ "kind": "callpilot-playbook", "version": 1,
+"playbook": { … } }`, no id; a bare playbook object imports too). Imports get a new id and a free
+name. Up to 50 playbooks. Code: `src/shared/playbooks.ts`, `src/main/playbooks.ts`.
+
+## Term chips and the clipboard helper
+
+While Them speaks, technical terms, company / product names and acronyms in what they say show as
+small chips under the answer, most recent first (up to 8), followed by terms in the answer on
+screen. Hover a chip (~0.5 s) or click it for a 1–2 line explanation and, in green, how it relates
+to your experience (from the session's resume or your profile; nothing is shown when nothing
+relates, and experience is never invented). Click pins it; Esc or × closes it.
+
+- **Finding terms** (`src/shared/terms.ts`) is a fast heuristic, no model call: the vocabulary
+  (Settings → Transcription, plus prep pack and document terms) matched case-insensitively with
+  its own spelling, then acronyms (API, SLAs, K8s), p95 / ec2-style tokens, CamelCase names
+  (PostgreSQL, GitHub), capitalised names mid-sentence and multi-word names (Goldman Sachs,
+  Google Cloud), and a list of common technical words. Partials count, and the final replaces
+  them, so chips appear while Them is still speaking.
+- **Explanations** (`src/main/terms/`) use the fast lane in JSON mode with the sentence the term
+  was heard in, the session (type, company, role) and up to 4,000 characters of the profile.
+  They're cached for the session, so hovering again costs nothing.
+- **Clipboard helper** (Settings → AI & Answers, off by default): copy a word or short phrase and
+  an amber "Explain “…”?" chip shows in the overlay for 4 s; click it for the same explanation.
+  Electron has no clipboard event, so the text is polled every 500 ms, only while the setting is
+  on. It skips what CallPilot copied itself (Copy answer), long text, code, links, emails,
+  numbers and things that look like passwords or keys, and nothing is sent anywhere unless you
+  click. Nothing is offered while the overlay is hidden.
+
+## Phone link (Pair phone)
+
+⋮ › Pair phone shows a QR code. Scan it with a phone on the same network and it opens a mobile
+page that mirrors Row 2 (Them's live turn, the detected question) and the answer panel (with the
+Deeper part) in large text, with **Answer** (Ctrl+Enter), **Deeper** and **Shorter** buttons and
+A− / A+ text size. The page keeps the screen on while it's open.
+
+- **Server** (`src/main/phone/`): HTTPS + WebSocket (`ws`) on a random port, started on the first
+  Pair phone. Its certificate is self-signed (ECDSA P-256, made with Node's crypto for the LAN
+  addresses and localhost, new each app run, memory only), so the phone warns once ("not
+  private"): tap Advanced, then Proceed. The traffic is still encrypted. The menu shows the
+  certificate's fingerprint.
+- **Pairing:** the QR code's URL carries a one-time token in its fragment (`#t=…`, never sent in
+  a request). The page sends it over the WebSocket and gets a device key back for reconnects
+  (kept in the tab's sessionStorage); the token can't be used again. Unused tokens last 10
+  minutes; a new code replaces the old one. Up to 3 phones. Only SHA-256 hashes of tokens and
+  keys are kept, compared in constant time.
+- **Expiry:** when the session ends (End, a new session, quitting), the token and every device
+  key are revoked, phones are disconnected ("The session ended. Pair again…") and the server
+  stops. It also stops when a code expires with no phone paired. "Disconnect phones" does the
+  same by hand.
+- **LAN only:** requests and WebSockets from non-private addresses are refused (403), the Host
+  header must be one of this computer's LAN addresses (no DNS rebinding) and the WebSocket's
+  Origin must be the page itself. The page has a strict CSP and renders answers as text (its
+  markdown subset never uses innerHTML). Phones send only hello and the three actions
+  (rate-limited); anything else is dropped. A cloud relay (for phones not on the same network)
+  isn't built yet.
+- The QR code uses the best private IPv4 address (home Wi-Fi first, virtual adapters such as WSL
+  or VPNs skipped). If the phone can't load the page, allow CallPilot through Windows Firewall on
+  private networks.
 
 ## Question detection and Auto Answer
 
@@ -1021,3 +1099,5 @@ Results go to `perf-results/<time>/`: `summary.md`, `samples.csv`, `latency.csv`
   that returns them.
 - The pages set a strict Content-Security-Policy. Navigation, new windows, `<webview>` and
   all permission requests are denied by default.
+- The phone link's server is off until Pair phone, LAN-only, token-paired and revoked when the
+  session ends (see [Phone link](#phone-link-pair-phone)).

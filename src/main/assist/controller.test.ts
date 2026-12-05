@@ -481,11 +481,11 @@ describe('AssistController', () => {
     t.controller.runAction(ACTION_TEMPLATES.factcheck) // last 2 minutes
     await settle()
     expect(t.requests[0]!.messages[0]!.content).toContain('This was two minutes ago.')
-    expect(t.requests[0]!.messages[0]!.content).toContain('Task (Recap):')
+    expect(t.requests[0]!.messages[0]!.content).toContain('Task (Recap so far):')
     expect(t.requests[1]!.messages[0]!.content).not.toContain('This was two minutes ago.')
     expect(t.controller.history().map((e) => [e.source, e.action, e.question])).toEqual([
-      ['action', 'Recap', null],
-      ['action', 'Fact check', null]
+      ['action', 'Recap so far', null],
+      ['action', 'Fact check last claim', null]
     ])
   })
 
@@ -496,7 +496,7 @@ describe('AssistController', () => {
     t.controller.regenerate(id, 'shorter')
     await settle()
     expect(t.controller.history()[1]).toMatchObject({
-      action: 'Follow-up questions',
+      action: 'Follow-up questions to ask',
       length: 'short'
     })
     expect(t.requests[1]!.system).toContain('exactly 3 questions')

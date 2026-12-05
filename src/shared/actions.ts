@@ -1,8 +1,10 @@
 /**
- * Quick actions: the one-click buttons under the answer panel. Five are built in (their
- * prompts are templates in src/main/llm/promptBuilder.ts); users can add their own with a
- * name, a prompt and an optional global shortcut. Stored in settings as `quickActions`.
+ * Quick actions: one-click actions under the answer panel and in the overlay's ⋮ › Actions
+ * menu. Nine are built in (their prompts are templates in src/main/llm/promptBuilder.ts);
+ * users can add their own with a name, a prompt and an optional global shortcut. Stored in
+ * settings as `quickActions`; `enabled` puts one in the bar (the menu lists them all).
  */
+import type { SessionMode } from './answers'
 import {
   parseAccelerator,
   SHORTCUT_LABELS,
@@ -10,7 +12,17 @@ import {
   type ShortcutPlatform
 } from './shortcuts'
 
-export const BUILTIN_ACTIONS = ['say', 'followups', 'recap', 'factcheck', 'ask'] as const
+export const BUILTIN_ACTIONS = [
+  'say',
+  'followups',
+  'recap',
+  'clarify',
+  'factcheck',
+  'bridge',
+  'objection',
+  'needs',
+  'ask'
+] as const
 export type BuiltinActionId = (typeof BUILTIN_ACTIONS)[number]
 
 /** speak: words for the user to say (first person) · notes: for the user to read. */
@@ -32,26 +44,76 @@ export interface QuickAction {
 
 export const BUILTIN_ACTION_INFO: Record<
   BuiltinActionId,
-  { name: string; style: ActionStyle; hint: string }
+  {
+    name: string
+    style: ActionStyle
+    hint: string
+    /** In the bar by default (the ⋮ › Actions menu lists every action). */
+    inBar: boolean
+    /** Made for these session types (shown as a hint; they still run anywhere). */
+    modes?: readonly SessionMode[]
+  }
 > = {
   say: {
     name: 'What should I say?',
     style: 'speak',
-    hint: 'Best next response, from the last 2 minutes'
+    hint: 'Best next response, from the last 2 minutes',
+    inBar: true
   },
   followups: {
-    name: 'Follow-up questions',
+    name: 'Follow-up questions to ask',
     style: 'speak',
-    hint: '3 smart questions you could ask next'
+    hint: '3 smart questions you could ask next',
+    inBar: true
   },
-  recap: { name: 'Recap', style: 'notes', hint: '5-bullet summary of the conversation so far' },
-  factcheck: {
-    name: 'Fact check',
+  recap: {
+    name: 'Recap so far',
     style: 'notes',
-    hint: 'Checks the last claim from Them, flags uncertainty'
+    hint: '5-bullet summary of the conversation so far',
+    inBar: true
   },
-  ask: { name: 'Ask…', style: 'speak', hint: 'Type a question about the conversation' }
+  clarify: {
+    name: 'Clarifying question',
+    style: 'speak',
+    hint: 'One question to pin down what they’re really asking',
+    inBar: false
+  },
+  factcheck: {
+    name: 'Fact check last claim',
+    style: 'notes',
+    hint: 'Checks the last claim from Them, flags uncertainty',
+    inBar: true
+  },
+  bridge: {
+    name: 'Bridge to my strengths',
+    style: 'speak',
+    hint: 'Steer from the current topic to something you’re strong at',
+    inBar: false
+  },
+  objection: {
+    name: 'Handle this objection',
+    style: 'speak',
+    hint: 'Acknowledge, reframe and answer their latest objection',
+    inBar: false,
+    modes: ['sales']
+  },
+  needs: {
+    name: 'Summarise their needs',
+    style: 'notes',
+    hint: 'Their needs, pains, constraints and next steps so far',
+    inBar: false,
+    modes: ['sales']
+  },
+  ask: {
+    name: 'Ask…',
+    style: 'speak',
+    hint: 'Type a question about the conversation',
+    inBar: true
+  }
 }
+
+/** Ids of user actions: "custom-" and a short slug. */
+export const CUSTOM_ACTION_ID = /^custom-[a-z0-9-]{1,40}$/
 
 export const MAX_CUSTOM_ACTIONS = 15
 export const MAX_ACTION_NAME = 40
@@ -64,7 +126,7 @@ export const DEFAULT_QUICK_ACTIONS: QuickAction[] = BUILTIN_ACTIONS.map((id) => 
   prompt: '',
   style: BUILTIN_ACTION_INFO[id].style,
   shortcut: null,
-  enabled: true
+  enabled: BUILTIN_ACTION_INFO[id].inBar
 }))
 
 /**

@@ -5,6 +5,8 @@
  * The question detector watches Them's speech and reports questions as they're asked
  * (`assist:questionDetected`); Assist answers the latest one if it's recent.
  */
+import { activePlaybookInstructions } from '../playbooks'
+import { resetTerms } from '../terms'
 import { broadcast } from '../ipc/streams'
 import { answerTimings, mark, markToEpoch } from '../latency'
 import { readVoiceProfile, saveAdjustment, saveEdit, savePreferences, saveRating } from './feedback'
@@ -61,6 +63,16 @@ import {
 const log = createLogger('assist')
 
 let lastDetected: DetectedQuestion | null = null
+
+/** Told when an answer or the detected question changes (the phone link mirrors them). */
+const activityListeners = new Set<() => void>()
+export function onAssistActivity(listener: () => void): () => void {
+  activityListeners.add(listener)
+  return () => activityListeners.delete(listener)
+}
+function notifyActivity(): void {
+  for (const listener of activityListeners) listener()
+}
 const autoLimiter = new RateLimiter(AUTO_ANSWER_INTERVAL_MS)
 let noKeyLogged = false
 
@@ -105,6 +117,7 @@ const detector = new QuestionDetector({
       return
     }
     lastDetected = question
+    notifyActivity()
     log.info(`Question detected (${question.source})`)
     sendToOverlay(IpcChannels.events.AssistQuestionDetected, question)
     // Auto Answer on: the speed pipeline answers it (bank, fast lane, Deeper). Off, or within
@@ -309,7 +322,7 @@ function saveAnswer(id: string): void {
 }
 
 /** The latest detected question, if it was asked within the Assist window. */
-function recentDetectedQuestion(): { question: string; detectedAt: number } | null {
+export function recentDetectedQuestion(): { question: string; detectedAt: number } | null {
   if (!lastDetected) return null
   return Date.now() - lastDetected.detectedAt <= ASSIST_WINDOW_SECONDS * 1000
     ? { question: lastDetected.question, detectedAt: lastDetected.detectedAt }
@@ -350,7 +363,11 @@ const controller = new AssistController({
       },
       // The session's resume (wizard) wins over the general profile.
       profile: session.resumeText || profileText(),
-      instructions: session.instructions,
+      // The session's own instructions, then the playbook's in use.
+      instructions: [session.instructions, activePlaybookInstructions()]
+        .map((i) => i?.trim() ?? '')
+        .filter(Boolean)
+        .join('\n\n'),
       voice: { preferred: s.preferredPhrases, banned: s.bannedPhrases, learned: sessionVoice },
       // The prep pack's story bank (titles) when it exists.
       stories: [],
@@ -365,6 +382,7 @@ const controller = new AssistController({
     markAnswer(event)
     // Saved after the timeline has its "done" time.
     if (event.type === 'state' && event.state === 'done') saveAnswer(event.id)
+    notifyActivity()
   },
   detectedQuestion: recentDetectedQuestion,
   retrieve: (query) => retrieve(query),
@@ -465,6 +483,7 @@ export function resetAnswers(): void {
   autoLimiter.reset()
   pipeline.reset()
   controller.reset()
+  resetTerms()
 }
 
 /**
@@ -483,6 +502,7 @@ const pipeline = new AnswerPipeline({
     offerQuestion: (question) => {
       const detected: DetectedQuestion = { question, source: 'heuristic', detectedAt: Date.now() }
       lastDetected = detected
+      notifyActivity()
       sendToOverlay(IpcChannels.events.AssistQuestionDetected, detected)
     }
   },

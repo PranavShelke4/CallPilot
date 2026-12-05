@@ -45,6 +45,7 @@ import {
   WidthPresetControl
 } from './panels'
 import { errorText, MAX_LENGTH_OPTIONS } from './settingsLib'
+import { PlaybooksSection } from './PlaybooksSection'
 import { QuickActionsSection } from './QuickActionsSection'
 import { notifySaved } from './saved'
 import { SessionHistory } from './SessionHistory'
@@ -453,6 +454,20 @@ const ROWS: Row[] = [
     )
   },
   {
+    id: 'clipboardHelper',
+    section: 'ai',
+    label: 'Clipboard helper',
+    description:
+      'Copy a word or short phrase (Ctrl+C) and an “Explain?” chip shows in the overlay for 4 s. The clipboard is only read while this is on, and nothing is sent unless you click.',
+    keywords: 'copy explain word helper jargon terms',
+    render: ({ s, save }) => (
+      <Toggle
+        checked={s.clipboardHelper}
+        onChange={(clipboardHelper) => void save({ clipboardHelper })}
+      />
+    )
+  },
+  {
     id: 'sample',
     section: 'ai',
     label: 'Sample answer',
@@ -598,6 +613,19 @@ const ROWS: Row[] = [
     render: () => <PillButton label="Open story bank" disabled />
   },
   // Playbooks
+  {
+    id: 'playbookList',
+    section: 'playbooks',
+    label: 'Playbooks',
+    description: 'Saved sets of session type, instructions, quick actions and answer style.',
+    keywords: 'playbook preset interview sales support export import json template',
+    layout: 'block',
+    render: ({ s, save }) => (
+      <Embedded>
+        <PlaybooksSection settings={s} update={save} />
+      </Embedded>
+    )
+  },
   {
     id: 'playbooks',
     section: 'playbooks',

@@ -1,4 +1,5 @@
 /** Shared, serialisable types used across main, preload and renderer. */
+import type { Playbook } from './playbooks'
 import { DEFAULT_QUICK_ACTIONS, type QuickAction } from './actions'
 import type { AnswerFormat, AnswerLength, AnswerTone, SessionMode } from './answers'
 import type { CloudMode } from './cloud'
@@ -105,6 +106,15 @@ export interface AppSettings {
   bannedPhrases: string[]
   /** Cost guard: warn when a session's LLM cost passes this many USD; 0 = off. */
   costWarnUsd: number
+  /** The user's playbooks (the presets are in code: src/shared/playbooks.ts). */
+  playbooks: Playbook[]
+  /** The playbook in use (a preset or one of `playbooks`), or null. */
+  activePlaybookId: string | null
+  /**
+   * Clipboard helper: copying a word or short phrase shows an "Explain?" chip in the overlay
+   * for 4 s. Off by default (the clipboard is only read while it's on).
+   */
+  clipboardHelper: boolean
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -154,5 +164,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   warmUpOnStart: true,
   preferredPhrases: [],
   bannedPhrases: [],
-  costWarnUsd: 2
+  costWarnUsd: 2,
+  playbooks: [],
+  activePlaybookId: null,
+  clipboardHelper: false
 }

@@ -7,6 +7,8 @@
  * Source buttons: the dot is red while capturing, amber while (re)connecting, grey when muted
  * or off; a click mutes / unmutes. Keycaps show the live shortcut bindings.
  */
+import { BUILTIN_ACTION_INFO, normalizeQuickActions } from '@shared/actions'
+import { allPlaybooks } from '@shared/playbooks'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AudioSource, AudioSourceStates, SourceState } from '@shared/audio'
 import { SESSION_MODE_LABELS, SESSION_MODES, type SessionMode } from '@shared/answers'
@@ -39,6 +41,8 @@ import { bridge } from '../lib/bridge'
 import { OVERLAY_FONT_SIZE, OVERLAY_WIDTHS } from '@shared/tokens'
 import { useOverlayModes } from '../stores/overlayModes'
 import { FOCUS_ASK_EVENT } from './chatEvents'
+import { PhoneIndicator, PhonePairView } from './PhonePairing'
+import { usePhoneStatus } from './usePhoneStatus'
 
 type WidthPreset = keyof typeof OVERLAY_WIDTHS
 /** The preset nearest to a width. */
@@ -273,17 +277,24 @@ function MoreMenu({
   shortcuts,
   listening,
   ended,
+  phoneDevices,
+  startInPhone,
   onClose
 }: {
   settings: AppSettings | null
   shortcuts: ShortcutsState | null
   listening: boolean
   ended: boolean
+  phoneDevices: number
+  /** Opened from Row 1's phone indicator: straight to Pair phone. */
+  startInPhone: boolean
   onClose: () => void
 }) {
   const [opacity, setOpacity] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const [help, setHelp] = useState(false)
+  const [actionsView, setActionsView] = useState(false)
+  const [phoneView, setPhoneView] = useState(startInPhone)
   const [widthPreset, setWidthPreset] = useState<WidthPreset>('normal')
   useEffect(() => {
     void bridge()
@@ -339,6 +350,53 @@ function MoreMenu({
     )
   }
 
+  if (phoneView) return <PhonePairView onBack={() => setPhoneView(false)} />
+
+  if (actionsView) {
+    const mode = settings?.sessionMode ?? 'general'
+    const actions = normalizeQuickActions(settings?.quickActions)
+    return (
+      <div role="menu" aria-label="Actions" className="flex flex-col gap-0.5 p-2">
+        <p className="px-3 pt-1 pb-0.5 text-label font-semibold text-fg">Actions</p>
+        {actions.map((action) => {
+          const modes = action.builtin ? BUILTIN_ACTION_INFO[action.builtin].modes : undefined
+          const offMode = modes && !modes.includes(mode)
+          return (
+            <MenuRow key={action.id} label={action.name}>
+              <span className="flex items-center gap-2">
+                {offMode && (
+                  <span className="text-caption text-subtle">
+                    {modes.map((m) => SESSION_MODE_LABELS[m]).join(', ')}
+                  </span>
+                )}
+                {action.shortcut && <KeyCap shortcut={action.shortcut} platform={PLATFORM} />}
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={`Run ${action.name}`}
+                  onClick={() => {
+                    onClose()
+                    if (action.builtin === 'ask') window.dispatchEvent(new Event(FOCUS_ASK_EVENT))
+                    else void bridge().invoke('assist:runAction', { id: action.id })
+                  }}
+                  className="cp-focus h-7 rounded-control px-2.5 text-label text-accent hover:bg-hover"
+                >
+                  Run
+                </button>
+              </span>
+            </MenuRow>
+          )
+        })}
+        <p className="px-3 pt-1 text-caption text-muted">
+          Shortcuts and the bar: Settings &gt; Playbooks.
+        </p>
+        <MenuItem label="Back" onClick={() => setActionsView(false)} />
+      </div>
+    )
+  }
+
+  const playbooks = allPlaybooks(settings?.playbooks ?? [])
+
   return (
     <div role="menu" className="flex flex-col gap-0.5 p-2">
       <MenuItem
@@ -349,7 +407,28 @@ function MoreMenu({
           void bridge().invoke('listening:set', { listening: !listening })
         }}
       />
+      <MenuItem label="Actions" hint="›" onClick={() => setActionsView(true)} />
       <div className="my-1 h-px bg-glass-border" />
+      <MenuRow label="Playbook">
+        <Select<string>
+          label="Playbook"
+          value={settings?.activePlaybookId ?? ''}
+          disabled={!settings}
+          onChange={(id) => {
+            setError(null)
+            bridge()
+              .invoke('playbooks:use', { id: id || null })
+              .catch((e: unknown) =>
+                setError(e instanceof Error ? e.message.replace(/^.*Error: /, '') : String(e))
+              )
+          }}
+          options={[
+            { value: '', label: 'None' },
+            ...playbooks.map((p) => ({ value: p.id, label: p.name }))
+          ]}
+          className="w-40"
+        />
+      </MenuRow>
       <MenuRow label="Mode">
         <Select<SessionMode>
           label="Mode"
@@ -460,7 +539,11 @@ function MoreMenu({
           void bridge().invoke('overlay:snapUnderWebcam')
         }}
       />
-      <MenuItem label="Pair phone" disabled hint="Coming soon" />
+      <MenuItem
+        label="Pair phone"
+        hint={phoneDevices > 0 ? `${phoneDevices} connected ›` : '›'}
+        onClick={() => setPhoneView(true)}
+      />
       <MenuItem
         label="Settings"
         onClick={() => {
@@ -515,6 +598,8 @@ export function TopBar({
   const session = useSession()
   const settings = useSettings()
   const [menuOpen, setMenuOpen] = useState(false)
+  const phone = usePhoneStatus()
+  const [menuPhone, setMenuPhone] = useState(false)
   const ended = !!session?.endedAt
   const [confirming, setConfirming] = useState(false)
   const barRef = useRef<HTMLDivElement>(null)
@@ -601,6 +686,14 @@ export function TopBar({
 
         <span className="flex-1" />
 
+        <PhoneIndicator
+          status={phone}
+          onClick={() => {
+            if (collapsed) onToggleCollapsed()
+            setMenuPhone(true)
+            setMenuOpen(true)
+          }}
+        />
         <span
           className="drag-region grid h-10 w-10 shrink-0 cursor-move place-items-center rounded-pill text-muted hover:bg-hover"
           title="Drag to move"
@@ -627,12 +720,16 @@ export function TopBar({
             onClick={() => {
               // The menu opens below the bar: expand first if collapsed.
               if (!menuOpen && collapsed) onToggleCollapsed()
+              setMenuPhone(false)
               setMenuOpen((o) => !o)
             }}
           />
           {menuOpen && (
             <div className="absolute top-12 right-0 w-72 rounded-pop border border-glass-border bg-glass-strong shadow-pop backdrop-blur-strong">
               <MoreMenu
+                key={menuPhone ? 'phone' : 'menu'}
+                startInPhone={menuPhone}
+                phoneDevices={phone?.devices ?? 0}
                 settings={settings}
                 shortcuts={shortcuts}
                 listening={listening}
