@@ -294,6 +294,7 @@ function MoreMenu({
   const [error, setError] = useState<string | null>(null)
   const [help, setHelp] = useState(false)
   const [actionsView, setActionsView] = useState(false)
+  const setPanelTab = useOverlayModes((s) => s.setPanelTab)
   const [phoneView, setPhoneView] = useState(startInPhone)
   const [widthPreset, setWidthPreset] = useState<WidthPreset>('normal')
   useEffect(() => {
@@ -444,6 +445,17 @@ function MoreMenu({
           checked={settings?.autoAnswer ?? false}
           disabled={!settings}
           onChange={(autoAnswer) => update({ autoAnswer })}
+        />
+      </MenuRow>
+      <MenuRow label="Context tab">
+        <Toggle
+          checked={settings?.contextTab ?? false}
+          disabled={!settings}
+          onChange={(contextTab) => {
+            update({ contextTab })
+            // Turned on: show it right away.
+            setPanelTab(contextTab ? 'context' : 'answer')
+          }}
         />
       </MenuRow>
       <MenuRow label="Coding mode">

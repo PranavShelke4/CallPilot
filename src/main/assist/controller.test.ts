@@ -702,3 +702,64 @@ describe('AssistController', () => {
     })
   })
 })
+
+describe('AssistController pinned story (Context tab)', () => {
+  const story = { id: 's2', title: 'Payments outage', text: 'Payments outage\nSituation: x' }
+
+  function withPin(script: (req: Req, call: number) => AsyncIterable<string>) {
+    const t = setup(script)
+    let pinned: typeof story | null = story
+    const used: string[] = []
+    t.deps.pinnedStory = () => pinned
+    t.deps.onPinnedStoryUsed = (id) => {
+      used.push(id)
+      if (pinned?.id === id) pinned = null
+    }
+    return { ...t, used, unpin: () => (pinned = null) }
+  }
+
+  it('goes into the next answer, and the pin clears when that answer finishes', async () => {
+    const t = withPin(() => chunks('Answer.'))
+    t.controller.run({})
+    await settle()
+    expect(t.requests[0]!.messages[0]!.content).toContain('<pinned_story>\nPayments outage')
+    expect(t.used).toEqual(['s2'])
+    // The next one doesn't have it.
+    t.controller.run({})
+    await settle()
+    expect(t.requests[1]!.messages[0]!.content).not.toContain('<pinned_story>')
+  })
+
+  it('quick actions skip it, and a draft thrown away does not use it up', async () => {
+    const t = withPin(() => chunks('Recap.'))
+    t.controller.runAction(ACTION_TEMPLATES.recap)
+    await settle()
+    expect(t.requests[0]!.messages[0]!.content).not.toContain('<pinned_story>')
+    expect(t.used).toEqual([])
+
+    const hang = withPin((req) =>
+      (async function* () {
+        yield 'Draft '
+        await new Promise<void>((_, reject) =>
+          req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'aborted')))
+        )
+      })()
+    )
+    const draft = hang.controller.answerQuestion({ question: 'Q?', lane: 'fast', kind: 'draft' })
+    await settle()
+    expect(hang.requests[0]!.messages[0]!.content).toContain('<pinned_story>')
+    hang.controller.discard(draft)
+    await settle()
+    expect(hang.used).toEqual([])
+  })
+
+  it('a Deeper part under an answer gets its parent’s story', async () => {
+    const t = withPin(() => chunks('Text.'))
+    const parent = t.controller.answerQuestion({ question: 'Q?', lane: 'fast', kind: 'draft' })
+    t.unpin() // e.g. used up meanwhile: the child still follows its parent
+    t.controller.answerQuestion({ question: 'Q?', lane: 'quality', kind: 'deep', parentId: parent })
+    await settle()
+    expect(t.requests).toHaveLength(2)
+    for (const r of t.requests) expect(r.messages[0]!.content).toContain('<pinned_story>')
+  })
+})

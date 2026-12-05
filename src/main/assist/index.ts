@@ -1,3 +1,4 @@
+import { contextStoryTitles, pinnedStory, pinnedStoryUsed } from '../context'
 /**
  * Assist (Ctrl+Enter / Ask box): answers from the last ~60 s of transcript with the
  * provider, model and answer settings chosen in Settings, streamed to the overlay.
@@ -369,8 +370,8 @@ const controller = new AssistController({
         .filter(Boolean)
         .join('\n\n'),
       voice: { preferred: s.preferredPhrases, banned: s.bannedPhrases, learned: sessionVoice },
-      // The prep pack's story bank (titles) when it exists.
-      stories: [],
+      // The Context tab's story bank (titles) once it's made.
+      stories: contextStoryTitles(),
       // Used when document search can't run (no embedding key): documents whole, capped.
       docs: wholeDocuments()
     }
@@ -386,7 +387,9 @@ const controller = new AssistController({
   },
   detectedQuestion: recentDetectedQuestion,
   retrieve: (query) => retrieve(query),
-  onBusyChange: (busy) => busyListener(busy)
+  onBusyChange: (busy) => busyListener(busy),
+  pinnedStory: () => pinnedStory(),
+  onPinnedStoryUsed: (id) => pinnedStoryUsed(id)
 })
 
 /** Starts an answer and makes sure the overlay is visible to show it. */

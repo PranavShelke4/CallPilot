@@ -590,3 +590,30 @@ describe('new quick action templates', () => {
     expect(ACTION_TEMPLATES.bridge.task).toContain('instead of inventing it')
   })
 })
+
+describe('pinned story', () => {
+  const base = {
+    mode: 'interview' as const,
+    answer: {
+      format: 'bullets' as const,
+      length: 'medium' as const,
+      tone: 'professional' as const
+    },
+    language: 'en',
+    transcript: 'Them: Tell me about a hard problem.'
+  }
+  const pinnedStory = { title: 'Outage', text: 'Outage\nSituation: payments down' }
+
+  it('goes in the message for answers and chat, not quick actions', () => {
+    const answer = buildMessages({
+      ...base,
+      question: 'Tell me about a hard problem.',
+      pinnedStory
+    })
+    expect(answer[0]!.content).toContain(
+      '<pinned_story>\nOutage\nSituation: payments down\n</pinned_story>'
+    )
+    const action = buildMessages({ ...base, action: ACTION_TEMPLATES.recap, pinnedStory })
+    expect(action[0]!.content).not.toContain('pinned_story')
+  })
+})

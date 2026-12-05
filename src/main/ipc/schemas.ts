@@ -236,6 +236,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     activePlaybookId: z.string().max(80).nullable().optional(),
     clipboardHelper: z.boolean().optional(),
     speakingCoach: z.boolean().optional(),
+    contextTab: z.boolean().optional(),
     teleprompterWpm: z
       .number()
       .int()
@@ -369,6 +370,9 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'playbooks:import': z.undefined(),
   'terms:get': z.undefined(),
   'phone:status': z.undefined(),
+  'context:get': z.undefined(),
+  'context:generate': z.strictObject({ force: z.boolean().optional() }),
+  'context:pinStory': z.strictObject({ id: z.string().max(20).nullable() }),
   'phone:pair': z.undefined(),
   'phone:cancelPairing': z.undefined(),
   'phone:disconnect': z.undefined(),

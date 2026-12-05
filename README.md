@@ -229,7 +229,7 @@ takes focus from the meeting app. Default size 760×560, minimum 560×64 (just t
     narrow for them.
   - Move handle (drag), Collapse (shrinks the window to the bar), and More (⋮): Pause/Resume
     listening, Mode, Auto Answer, Coding mode, Stealth, Opacity, Settings and Help (your
-    shortcuts), Actions, Playbook and Pair phone (below). A green phone pill appears before the
+    shortcuts), Actions, Playbook, Context tab and Pair phone (below). A green phone pill appears before the
     move handle while a phone is connected; click it to manage the phone link.
   - End asks inline ("End session? Yes / No"). It stops listening, writes the notes and leaves
     the session's answers on screen. Nothing new starts until you press **Start**.
@@ -853,6 +853,32 @@ relates, and experience is never invented). Click pins it; Esc or × closes it.
   on. It skips what CallPilot copied itself (Copy answer), long text, code, links, emails,
   numbers and things that look like passwords or keys, and nothing is sent anywhere unless you
   click. Nothing is offered while the overlay is hidden.
+
+## Context tab
+
+⋮ › Context tab (a toggle, remembered) adds **Answer · Context** tabs to the answer panel; turning
+it on opens Context, and a new answer switches back to Answer. The tab shows a pack made once per
+session by the quality model (JSON mode) from the session plan (company, role, round,
+interviewers, job description or deal, details), the session's resume (or the profile) and the
+documents. Refresh makes it again. It's kept in memory for the session.
+
+| Section (interview / sales)    | What's in it                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Company brief / Prospect brief | What it does and up to 5 useful points; materials first, then knowledge the model is confident of; no invented numbers or news |
+| Interviewer brief / Contacts   | Only what the plan says about each named person (never an invented background), plus tips for that round                       |
+| Role map / Needs map           | Requirement (or their need) ↔ your evidence, marked Strong / Partial / Gap; a gap gets an honest bridge                        |
+| Story bank / Proof stories     | 4–6 first-person STAR stories built only from your resume's real roles, projects and numbers                                   |
+| Questions to ask them          | 5–7 specific questions for this company, role, round and person                                                                |
+
+- Every row has Copy, and each section has Copy all.
+- **Click a story to pin it** to the next answer (📌; click again or × to unpin). The answer
+  prompt gets it as `<pinned_story>` ("tell it if it fits, STAR, only these facts"). Quick
+  actions skip it; a Deeper part gets its parent's story. The pin clears when an answer that used
+  it finishes, so a draft thrown away (the turn went on) doesn't use it up. "Next answer uses: …"
+  shows under the answer while a story is pinned.
+- The stories' titles also go into the answer prompt's story bank once the pack exists.
+- Code: `src/main/context/` (pack prompt and parser in `pack.ts`), `src/shared/context.ts`,
+  `src/renderer/src/overlay/ContextTab.tsx`.
 
 ## Speaking coach
 

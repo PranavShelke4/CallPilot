@@ -1,3 +1,4 @@
+import { generateContext, getContextState, pinStory } from '../context'
 import { cancelPairing, getPhoneStatus, startPairing, stopPhone } from '../phone'
 import { explainTerm, getTermChips, writeClipboardText } from '../terms'
 import { exportPlaybook, importPlaybook, usePlaybook } from '../playbooks'
@@ -355,6 +356,9 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.PlaybooksImport, () => importPlaybook())
   registerHandler(ch.TermsGet, () => ({ chips: getTermChips() }))
   registerHandler(ch.PhoneStatus, () => getPhoneStatus())
+  registerHandler(ch.ContextGet, () => getContextState())
+  registerHandler(ch.ContextGenerate, ({ force }) => generateContext(force ?? false))
+  registerHandler(ch.ContextPinStory, ({ id }) => pinStory(id))
   registerHandler(ch.PhonePair, () => startPairing())
   registerHandler(ch.PhoneCancelPairing, () => cancelPairing())
   registerHandler(ch.PhoneDisconnect, () => stopPhone())

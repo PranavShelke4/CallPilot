@@ -17,6 +17,7 @@
 import type { Playbook } from './playbooks'
 import type { TermChip, TermExplanation } from './terms'
 import type { PhoneStatus } from './phone'
+import type { ContextState } from './context'
 import type { VoicePreferences } from './voice'
 import type {
   AudioControl,
@@ -132,6 +133,9 @@ export const IpcChannels = {
     TermsGet: 'terms:get',
     TermsExplain: 'terms:explain',
     PhoneStatus: 'phone:status',
+    ContextGet: 'context:get',
+    ContextGenerate: 'context:generate',
+    ContextPinStory: 'context:pinStory',
     PhonePair: 'phone:pair',
     PhoneCancelPairing: 'phone:cancelPairing',
     PhoneDisconnect: 'phone:disconnect',
@@ -220,7 +224,8 @@ export const IpcChannels = {
     ProvidersHealthChanged: 'providers:healthChanged',
     TermsChanged: 'terms:changed',
     TermsClipboard: 'terms:clipboard',
-    PhoneChanged: 'phone:changed'
+    PhoneChanged: 'phone:changed',
+    ContextChanged: 'context:changed'
   }
 } as const
 
@@ -352,6 +357,12 @@ export interface IpcInvokeMap {
   'playbooks:import': { request: void; response: Playbook | null }
   /** The current term chips (the overlay asks once when it loads). */
   'terms:get': { request: void; response: { chips: TermChip[] } }
+  /** The Context tab's pack and the pinned story. */
+  'context:get': { request: void; response: ContextState }
+  /** Makes the pack (once per session; `force` makes it again). */
+  'context:generate': { request: { force?: boolean | undefined }; response: ContextState }
+  /** Pins a story to the next answer (null unpins). */
+  'context:pinStory': { request: { id: string | null }; response: ContextState }
   /** Phone link: devices connected, and the QR code while pairing. */
   'phone:status': { request: void; response: PhoneStatus }
   /** Starts the phone link (if needed) and makes a new one-time QR code. */
@@ -532,6 +543,8 @@ export interface IpcEventMap {
   'terms:clipboard': { text: string; at: number }
   /** Main -> windows: a phone connected / disconnected, or the QR code changed. */
   'phone:changed': PhoneStatus
+  /** Main -> windows: the Context pack is loading / ready / failed, or the pin changed. */
+  'context:changed': ContextState
 }
 
 export type IpcRequest<C extends IpcInvokeChannel> = IpcInvokeMap[C]['request']

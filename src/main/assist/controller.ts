@@ -1,3 +1,4 @@
+import type { PinnedStory } from '@shared/context'
 /**
  * Answers for the overlay's Answer tab.
  *
@@ -103,6 +104,10 @@ export interface AssistDeps {
   detectedQuestion?(): { question: string; detectedAt: number } | null
   /** Called when an answer starts or the last running one ends. */
   onBusyChange?(busy: boolean): void
+  /** A story the user pinned (Context tab) for the next answer, if any. */
+  pinnedStory?(): PinnedStory | null
+  /** An answer that used the pinned story finished (the pin clears). */
+  onPinnedStoryUsed?(id: string): void
   now?(): number
   newId?(): string
 }
@@ -131,6 +136,11 @@ interface Snapshot {
   chat?: PromptInput['chat']
   /** A coding question on both lanes: the fast lane's approach, or the quality lane's code. */
   codingPart?: 'approach' | 'full' | undefined
+  /**
+   * The story pinned for this answer (set when it starts; null: none). Copies of the snapshot
+   * (Regenerate, Expand, Shorter, Deeper) keep it.
+   */
+  pinnedStory?: PinnedStory | null | undefined
 }
 
 /** Added to the system prompt for Deeper (quality lane). */
@@ -527,6 +537,13 @@ export class AssistController {
     const lane = options.lane ?? 'quality'
     const { codingMode, ...settings } = this.deps.settings()
     const coding = this.codingFor(snapshot, { ...settings, codingMode })
+    // A pinned story goes with the next answer (not quick actions); a Deeper part under an
+    // answer gets its parent's.
+    if (snapshot.pinnedStory === undefined && !snapshot.action) {
+      snapshot.pinnedStory = options.parentId
+        ? (this.snapshots.get(options.parentId)?.pinnedStory ?? null)
+        : (this.deps.pinnedStory?.() ?? null)
+    }
     const entry: AnswerEntry = {
       id: this.deps.newId?.() ?? randomUUID(),
       question: snapshot.question,
@@ -602,6 +619,7 @@ export class AssistController {
       questionType: snapshot.questionType,
       action: snapshot.action,
       chat: snapshot.chat,
+      pinnedStory: snapshot.pinnedStory ?? undefined,
       coding,
       attachments: snapshot.attachments?.map((a) => ({
         kind: a.info.kind,
@@ -697,6 +715,8 @@ ${DEEPER_INSTRUCTION}`
     entry.state = state
     entry.error = error
     this.deps.emit({ type: 'state', id: entry.id, state, error })
+    const pinned = this.snapshots.get(entry.id)?.pinnedStory
+    if (state === 'done' && pinned && !entry.parentId) this.deps.onPinnedStoryUsed?.(pinned.id)
     this.updateBusy()
   }
 

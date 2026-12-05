@@ -120,6 +120,8 @@ export interface AppSettings {
    * pauses) and its gentle nudges.
    */
   speakingCoach: boolean
+  /** The Context tab in the answer panel (⋮ › Context tab). */
+  contextTab: boolean
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -173,5 +175,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   playbooks: [],
   activePlaybookId: null,
   clipboardHelper: false,
-  speakingCoach: true
+  speakingCoach: true,
+  contextTab: false
 }

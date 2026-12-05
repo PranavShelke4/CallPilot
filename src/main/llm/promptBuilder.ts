@@ -65,6 +65,8 @@ export interface PromptInput {
     | undefined
   /** Points the user already made earlier in the session (not repeated in the answer). */
   alreadySaid?: string[] | undefined
+  /** A story the user pinned (Context tab) for this answer. */
+  pinnedStory?: { title: string; text: string } | undefined
   /** The question's type; detected from the question when not given. */
   questionType?: QuestionType | undefined
   /**
@@ -779,6 +781,12 @@ export function buildMessages(input: PromptInput): ChatMsg[] {
   if (said.length && !action && !chat) {
     parts.push(
       `Already said (points I made earlier; don't repeat them, build on them):\n<already_said>\n${said.map((p) => `- ${neutralize(p)}`).join('\n')}\n</already_said>`
+    )
+  }
+  const pinned = input.pinnedStory?.text.trim()
+  if (pinned && !action) {
+    parts.push(
+      `A story I pinned for this answer (tell it if it fits the question, in the first person and STAR order, using only these facts; if it doesn't fit, use what does):\n<pinned_story>\n${neutralize(pinned)}\n</pinned_story>`
     )
   }
   const attached = attachmentsBlock(input.attachments ?? [])
