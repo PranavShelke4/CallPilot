@@ -47,7 +47,20 @@ const fakeProviders = (): Providers & { calls: string[] } => {
           }
         : null
     },
-    sttKey: (provider) => `server-key-${provider}`
+    sttKey: (provider) => `server-key-${provider}`,
+    async search(provider, query, maxSources) {
+      calls.push(`search:${provider}:${query}`)
+      return {
+        provider,
+        model: provider === 'gemini' ? 'gemini-3.8-flash' : 'gpt-6.1-terra',
+        answer: 'Acme raised $40M in 2026.',
+        sources: [
+          { title: 'TechNews', url: 'https://t.news/acme' },
+          { title: 'Acme blog', url: 'https://acme.com/blog' }
+        ].slice(0, maxSources),
+        tokens: 900
+      }
+    }
   }
 }
 
@@ -277,7 +290,10 @@ describe('proxies', () => {
         })
       ).statusCode
     ).toBe(400)
+    // Changed outside the server's routes (as a webhook would): the cached entitlement may
+    // still be used until it's too old (maxStaleMs, 2 minutes), then the user is refused.
     await store.updateAccount(tokens.user.id, '', (a) => ({ ...a, trialSessionsUsed: 5 }))
+    clock = new Date(clock.getTime() + 3 * 60_000)
     expect(
       (
         await app.inject({
@@ -392,6 +408,124 @@ describe('proxies', () => {
     })
     ws.close()
     upstream.close()
+  })
+})
+
+describe('web search', () => {
+  const search = (tokens: AuthTokens, payload: Record<string, unknown>) =>
+    app.inject({ method: 'POST', url: '/search', headers: auth(tokens), payload })
+
+  it('answers with sources and meters each search', async () => {
+    const tokens = await signIn()
+    const res = await search(tokens, { query: 'Acme funding', maxSources: 1 })
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({
+      provider: 'openai',
+      model: 'gpt-6.1-terra',
+      answer: 'Acme raised $40M in 2026.',
+      sources: [{ title: 'TechNews', url: 'https://t.news/acme' }]
+    })
+    expect(res.headers['server-timing']).toMatch(/^proxy;dur=[\d.]+, upstream;dur=[\d.]+$/)
+    expect(creditsOf(res).plan).toBe('trial')
+    await search(tokens, { query: 'Acme CEO', provider: 'gemini' })
+    expect(providers.calls).toEqual(['search:openai:Acme funding', 'search:gemini:Acme CEO'])
+    expect(await store.usageSince(tokens.user.id, 'search_requests', new Date(0))).toBe(2)
+    // The tokens count towards the daily answer limit too, but not as listening time.
+    expect(await store.usageSince(tokens.user.id, 'llm_tokens', new Date(0))).toBe(1800)
+  })
+
+  it('validates the request and applies the daily search limit', async () => {
+    const tokens = await signIn()
+    for (let i = 0; i < 50; i++) await store.addUsage(tokens.user.id, 'search_requests', 1)
+    expect((await search(tokens, { query: '  ' })).statusCode).toBe(400)
+    expect((await search(tokens, { query: 'x', provider: 'bing' })).statusCode).toBe(400)
+    const res = await search(tokens, { query: 'one more' })
+    expect(res.statusCode).toBe(429)
+    expect(res.json().error).toContain('search limit')
+  })
+
+  it('needs an account with credits', async () => {
+    const tokens = await signIn()
+    await store.updateAccount(tokens.user.id, '', (a) => ({ ...a, trialSessionsUsed: 5 }))
+    expect((await search(tokens, { query: 'x' })).statusCode).toBe(402)
+  })
+})
+
+describe('proxy overhead', () => {
+  it('a warm request reaches the provider in < 30 ms even when the database is slow', async () => {
+    // Every store call takes 40 ms (a far-away database): only the first request may wait.
+    const slow = new MemoryStore()
+    slow.now = () => clock
+    const delay = () => new Promise((r) => setTimeout(r, 40))
+    for (const name of ['getAccount', 'activeSession', 'usageSince', 'addUsage'] as const) {
+      const original = slow[name].bind(slow) as (...a: unknown[]) => Promise<unknown>
+      ;(slow as unknown as Record<string, unknown>)[name] = async (...a: unknown[]) => {
+        await delay()
+        return original(...a)
+      }
+    }
+    let reachedProvider = 0
+    let release: () => void = () => {}
+    const fast: Providers = {
+      ...fakeProviders(),
+      async *streamLlm() {
+        reachedProvider = performance.now()
+        yield { text: 'first' }
+        await new Promise<void>((r) => (release = r)) // the model is still thinking
+        yield { text: ' second' }
+        yield { usage: { inputTokens: 10, outputTokens: 2 } }
+      }
+    }
+    const fastApp = await buildApp({ config, store: slow, providers: fast, now: () => clock })
+    await fastApp.listen({ port: 0, host: '127.0.0.1' })
+    try {
+      const url = `http://127.0.0.1:${(fastApp.server.address() as AddressInfo).port}`
+      const dev = await fetch(`${url}/auth/dev-login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'fast@example.com' })
+      })
+      const { accessToken } = (await dev.json()) as AuthTokens
+      const ask = async () => {
+        const started = performance.now()
+        const res = await fetch(`${url}/llm/stream`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            provider: 'anthropic',
+            model: 'claude-haiku-5-5',
+            system: '',
+            messages: [{ role: 'user', content: 'Hi' }],
+            temperature: 0,
+            maxTokens: 50
+          })
+        })
+        const reader = res.body!.getReader()
+        const first = new TextDecoder().decode((await reader.read()).value)
+        const firstAt = performance.now()
+        release()
+        while (!(await reader.read()).done) {
+          // drain
+        }
+        return {
+          overhead: reachedProvider - started,
+          toFirstDelta: firstAt - started,
+          first,
+          timing: res.headers.get('server-timing') ?? ''
+        }
+      }
+      const cold = await ask()
+      expect(cold.overhead).toBeGreaterThan(40) // one parallel round trip to the slow store
+      const warm = await ask()
+      // The first delta arrives on its own, before the model has finished (no buffering).
+      expect(warm.first).toContain('"text":"first"')
+      expect(warm.first).not.toContain('second')
+      expect(warm.overhead).toBeLessThan(30)
+      expect(warm.toFirstDelta).toBeLessThan(30)
+      expect(Number(/proxy;dur=([\d.]+)/.exec(warm.timing)?.[1])).toBeLessThan(30)
+    } finally {
+      await fastApp.close()
+    }
   })
 })
 

@@ -18,6 +18,8 @@ import {
   type HeartbeatResponse,
   type LlmStreamBody,
   type LlmStreamEvents,
+  type SearchBody,
+  type SearchResponse,
   type SessionStartResponse,
   type SttTokenResponse
 } from '@shared/cloud'
@@ -336,6 +338,11 @@ export class CloudClient {
       purpose
     })
     return r.vectors.map(decodeVector)
+  }
+
+  /** A web search with sources, run by the server with its keys (results arrive whole). */
+  async search(body: SearchBody): Promise<SearchResponse> {
+    return this.json<SearchResponse>('POST', '/search', body)
   }
 
   /** Streams an answer (server-sent events). */

@@ -27,6 +27,14 @@ export const LIMITS = {
     yearly: 3_000_000,
     credits: 2_000_000
   } as Record<PlanId, number>,
+  /** Web searches per user per UTC day. */
+  dailySearches: {
+    none: 0,
+    trial: 50,
+    monthly: 500,
+    yearly: 500,
+    credits: 300
+  } as Record<PlanId, number>,
   /** The app warns when a block has this many minutes left. */
   lowMinutes: 5,
   /** A heartbeat never counts more than this many minutes (gaps aren't charged). */

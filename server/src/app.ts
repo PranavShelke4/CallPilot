@@ -1,8 +1,15 @@
 /**
  * The CallPilot cloud API. buildApp() takes its dependencies (store, providers, billing,
  * clock) so tests run it against memory stores and fake providers.
+ *
+ * Proxy overhead: a signed-in proxy request checks the token locally (JWKS cached), reads the
+ * user's entitlement from the in-memory Gate (no database round trip once warm), and calls
+ * the provider over an already-open connection. Answers are relayed chunk by chunk as they
+ * arrive; usage is written after the response, off the request's path. Each proxy response
+ * carries `server-timing: proxy;dur=<ms>`, the time spent here before the provider call.
  */
 import { randomUUID } from 'node:crypto'
+import { performance } from 'node:perf_hooks'
 import websocket from '@fastify/websocket'
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import WebSocket from 'ws'
@@ -17,9 +24,11 @@ import {
   type HeartbeatResponse,
   type LlmStreamEvents,
   type PriceInfo,
+  type SearchResponse,
   type SessionStartResponse,
   type SttTokenResponse
 } from './contract.js'
+import { Gate, type GateEntry } from './gate.js'
 import {
   creditsView,
   extendSession,
@@ -58,6 +67,8 @@ export interface AppDeps {
   now?: () => Date
   /** Tests: where the speech-to-text proxy connects (default: the real provider). */
   sttUpstream?: (provider: CloudSttProvider) => string
+  /** Tests: the entitlement cache's timings. */
+  gate?: Gate
 }
 
 const STT_PROVIDERS = ['deepgram', 'assemblyai', 'speechmatics', 'openai'] as const
@@ -87,8 +98,14 @@ const llmBody = z.strictObject({
   maxTokens: z.number().int().min(1).max(8000)
 })
 
-const startOfDay = (d: Date) =>
-  new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+const searchBody = z.strictObject({
+  query: z.string().trim().min(1).max(2000),
+  provider: z.enum(['openai', 'gemini', 'perplexity']).optional(),
+  maxSources: z.number().int().min(1).max(10).optional()
+})
+
+/** `server-timing` value for the time spent here before calling the provider. */
+const proxyTiming = (ms: number) => `proxy;dur=${ms.toFixed(1)}`
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { config, store } = deps
@@ -97,6 +114,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const billing = deps.billing ?? createBilling(config, store, { now })
   const verify = deps.verify ?? createVerifier(config)
   const limiter = new RateLimiter(() => now().getTime())
+  const gate = deps.gate ?? new Gate(store, now)
+  const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+  /** Usage is written after the response; a failed write is logged, not shown to the user. */
+  const recordUsage = (...args: Parameters<Store['addUsage']>) =>
+    void store.addUsage(...args).catch((error: unknown) => {
+      app.log.error(`Couldn't record ${args[1]} usage for ${args[0]}: ${errorText(error)}`)
+    })
 
   const app = Fastify({
     logger: config.NODE_ENV !== 'test',
@@ -147,14 +171,25 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         .send({ error: 'Too many requests' })
   }
 
-  /** Remaining credits on every signed-in response. */
+  /** Remaining credits on every signed-in response (from the Gate: usually no round trip). */
   async function creditsFor(user: AuthUser) {
-    const [account, session] = await Promise.all([
-      store.getAccount(user.id, user.email),
-      store.activeSession(user.id)
-    ])
-    return creditsView(account, session, now())
+    const entry = await gate.get(user.id, user.email)
+    return creditsView(entry.account, entry.active, now())
   }
+  /** After a route changed the account or session: reload, then report. */
+  async function freshCredits(user: AuthUser) {
+    const entry = await gate.refresh(user.id, user.email)
+    return creditsView(entry.account, entry.active, now())
+  }
+  const canAnswer = (e: GateEntry) =>
+    hasEntitlement(e.account, e.active, now()) && e.tokensToday < LIMITS.dailyTokens[e.account.plan]
+  /** Why `canAnswer` refused. */
+  const refusal = (e: GateEntry, reply: FastifyReply) =>
+    hasEntitlement(e.account, e.active, now())
+      ? reply
+          .code(429)
+          .send({ error: "You've reached today's answer limit; it resets at midnight UTC." })
+      : reply.code(402).send({ error: 'Out of credits: upgrade or buy credits.' })
   app.addHook('onSend', async (req, reply, payload) => {
     if (req.user && !reply.hasHeader(CREDITS_HEADER) && reply.statusCode < 500) {
       reply.header(CREDITS_HEADER, JSON.stringify(await creditsFor(req.user)))
@@ -189,7 +224,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const user = userOf(req)
     return {
       user,
-      credits: await creditsFor(user),
+      credits: await freshCredits(user),
       usage: await store.usageByDay(user.id, 30),
       prices: prices()
     }
@@ -199,6 +234,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const { enabled } = z.strictObject({ enabled: z.boolean() }).parse(req.body)
     const user = userOf(req)
     await store.updateAccount(user.id, user.email, (a) => ({ ...a, autoExtend: enabled }))
+    await gate.refresh(user.id, user.email)
     return { ok: true }
   })
 
@@ -209,7 +245,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     async (req, reply): Promise<SessionStartResponse | void> => {
       const user = userOf(req)
       const existing = await store.activeSession(user.id)
-      if (existing) return { sessionId: existing.id, credits: await creditsFor(user) }
+      if (existing) return { sessionId: existing.id, credits: await freshCredits(user) }
       let started: ReturnType<typeof startSession> | null = null
       await store.updateAccount(user.id, user.email, (a) => {
         started = startSession(a, randomUUID(), now())
@@ -217,14 +253,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       })
       const result = started as ReturnType<typeof startSession> | null
       if (!result?.ok)
-        return reply
-          .code(402)
-          .send({
-            error: 'Out of credits: upgrade or buy credits to keep listening.',
-            credits: await creditsFor(user)
-          })
+        return reply.code(402).send({
+          error: 'Out of credits: upgrade or buy credits to keep listening.',
+          credits: await freshCredits(user)
+        })
       await store.saveSession(result.session)
-      return { sessionId: result.session.id, credits: await creditsFor(user) }
+      return { sessionId: result.session.id, credits: await freshCredits(user) }
     }
   )
 
@@ -252,7 +286,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         sessionId: session.id,
         source: session.source
       })
-    return { status: r.status, credits: await creditsFor(user) }
+    return { status: r.status, credits: await freshCredits(user) }
   })
 
   app.post(
@@ -269,13 +303,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       const e = extended as ReturnType<typeof extendSession> | null
       if (!e?.ok) return reply.code(402).send({ error: 'No credits left to extend the session.' })
       await store.saveSession(e.session)
-      return { status: 'extended', credits: await creditsFor(user) }
+      return { status: 'extended', credits: await freshCredits(user) }
     }
   )
 
   app.post('/usage/session/end', signedIn, async (req) => {
     const session = await ownSession(req)
     await store.saveSession({ ...session, ended: true })
+    await gate.refresh(userOf(req).id, userOf(req).email)
     return { ok: true }
   })
 
@@ -285,46 +320,52 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const body = llmBody.parse(req.body)
     if (!ALLOWED_MODELS[body.provider].includes(body.model))
       return reply.code(400).send({ error: `Model ${body.model} isn't available in the cloud` })
-    const [account, active] = await Promise.all([
-      store.getAccount(user.id, user.email),
-      store.activeSession(user.id)
-    ])
-    if (!hasEntitlement(account, active, now()))
-      return reply.code(402).send({ error: 'Out of credits: upgrade or buy credits.' })
-    const usedToday = await store.usageSince(user.id, 'llm_tokens', startOfDay(now()))
-    if (usedToday >= LIMITS.dailyTokens[account.plan])
-      return reply
-        .code(429)
-        .send({ error: "You've reached today's answer limit; it resets at midnight UTC." })
+    const { entry, ok } = await gate.check(user.id, user.email, canAnswer)
+    if (!ok) return refusal(entry, reply)
 
+    // Stop the provider call if the app goes away. (The request's own 'close' fires once its
+    // body has been read, so it's the response that tells.)
     const abort = new AbortController()
-    req.raw.on('close', () => abort.abort())
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableFinished) abort.abort()
+    })
     reply.hijack()
+    // Each delta goes out at once. (Optional calls: tests' injected responses have no socket.)
+    reply.raw.socket?.setNoDelay?.(true)
+    const overhead = reply.elapsedTime
     reply.raw.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
-      [CREDITS_HEADER]: JSON.stringify(creditsView(account, active, now()))
+      'server-timing': proxyTiming(overhead),
+      [CREDITS_HEADER]: JSON.stringify(creditsView(entry.account, entry.active, now()))
     })
+    reply.raw.flushHeaders?.()
     const send = <K extends keyof LlmStreamEvents>(event: K, data: LlmStreamEvents[K]) => {
       if (!reply.raw.writableEnded)
         reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
     }
+    // Comments keep proxies and the app's connection from timing out while a model thinks.
+    const ping = setInterval(() => {
+      if (!reply.raw.writableEnded) reply.raw.write(': ping\n\n')
+    }, 15_000)
+    const upstreamStarted = performance.now()
+    let firstByteMs: number | null = null
     let tokens = 0
     try {
       for await (const chunk of providers.streamLlm(body, abort.signal)) {
+        firstByteMs ??= performance.now() - upstreamStarted
         if (chunk.text) send('delta', { text: chunk.text })
         if (chunk.usage) {
           tokens = chunk.usage.inputTokens + chunk.usage.outputTokens
           send('usage', chunk.usage)
         }
       }
-      if (tokens)
-        await store.addUsage(user.id, 'llm_tokens', tokens, {
-          provider: body.provider,
-          model: body.model
-        })
+      if (tokens) {
+        gate.addTokens(user.id, tokens)
+        recordUsage(user.id, 'llm_tokens', tokens, { provider: body.provider, model: body.model })
+      }
       send('credits', await creditsFor(user))
       send('done', {})
     } catch (error) {
@@ -337,7 +378,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         })
       }
     } finally {
+      clearInterval(ping)
       reply.raw.end()
+      req.log.info(
+        {
+          overheadMs: Math.round(overhead * 10) / 10,
+          upstreamFirstByteMs: firstByteMs && Math.round(firstByteMs)
+        },
+        `llm ${body.provider}/${body.model}`
+      )
     }
   })
 
@@ -354,14 +403,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       .parse(req.body)
     if (!ALLOWED_EMBEDDING_MODELS[body.provider].includes(body.model))
       return reply.code(400).send({ error: `Model ${body.model} isn't available` })
-    const [account, active] = await Promise.all([
-      store.getAccount(user.id, user.email),
-      store.activeSession(user.id)
-    ])
-    if (!hasEntitlement(account, active, now()))
-      return reply.code(402).send({ error: 'Out of credits: upgrade or buy credits.' })
+    const { ok } = await gate.check(user.id, user.email, (e) =>
+      hasEntitlement(e.account, e.active, now())
+    )
+    if (!ok) return reply.code(402).send({ error: 'Out of credits: upgrade or buy credits.' })
+    reply.header('server-timing', proxyTiming(reply.elapsedTime))
     const vectors = await providers.embed(body.provider, body.model, body.texts, body.purpose)
-    await store.addUsage(user.id, 'embedding_tokens', Math.ceil(body.texts.join('').length / 4), {
+    recordUsage(user.id, 'embedding_tokens', Math.ceil(body.texts.join('').length / 4), {
       model: body.model
     })
     return {
@@ -372,14 +420,64 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }
   })
 
+  // --- web search ------------------------------------------------------------------------
+  app.post('/search', signedIn, async (req, reply): Promise<SearchResponse | void> => {
+    const user = userOf(req)
+    const body = searchBody.parse(req.body)
+    const search = providers.search
+    if (!search) return reply.code(503).send({ error: "Web search isn't available" })
+    const { entry, ok } = await gate.check(
+      user.id,
+      user.email,
+      (e) =>
+        hasEntitlement(e.account, e.active, now()) &&
+        e.searchesToday < LIMITS.dailySearches[e.account.plan]
+    )
+    if (!ok)
+      return hasEntitlement(entry.account, entry.active, now())
+        ? reply
+            .code(429)
+            .send({ error: "You've reached today's search limit; it resets at midnight UTC." })
+        : reply.code(402).send({ error: 'Out of credits: upgrade or buy credits.' })
+    const provider = body.provider ?? 'openai'
+    const abort = new AbortController()
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableFinished) abort.abort()
+    })
+    const overhead = reply.elapsedTime
+    const started = performance.now()
+    const result = await search(provider, body.query, body.maxSources ?? 5, abort.signal)
+    reply.header(
+      'server-timing',
+      `${proxyTiming(overhead)}, upstream;dur=${(performance.now() - started).toFixed(1)}`
+    )
+    gate.addSearch(user.id)
+    recordUsage(user.id, 'search_requests', 1, { provider, model: result.model })
+    if (result.tokens) {
+      gate.addTokens(user.id, result.tokens)
+      recordUsage(user.id, 'llm_tokens', result.tokens, {
+        provider,
+        model: result.model,
+        search: true
+      })
+    }
+    return {
+      provider: result.provider,
+      model: result.model,
+      answer: result.answer,
+      sources: result.sources
+    }
+  })
+
   // --- speech-to-text --------------------------------------------------------------------
   const proxyUrl = (provider: CloudSttProvider) =>
     `${config.PUBLIC_URL.replace(/^http/, 'ws')}/stt/proxy/${provider}`
+  const listening = (e: GateEntry) => !!e.active && !e.active.ended
 
   app.post('/stt/token', signedIn, async (req, reply): Promise<SttTokenResponse | void> => {
     const user = userOf(req)
     const { provider } = z.strictObject({ provider: z.enum(STT_PROVIDERS) }).parse(req.body)
-    if (!(await store.activeSession(user.id)))
+    if (!(await gate.check(user.id, user.email, listening)).ok)
       return reply
         .code(402)
         .send({ error: 'Start a listening session first (POST /usage/session/start).' })
@@ -404,7 +502,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         if (!req.user) return reply.code(401).send({ error: 'Invalid or expired token' })
         if (!(STT_PROVIDERS as readonly string[]).includes(req.params.provider))
           return reply.code(404).send({ error: 'Unknown provider' })
-        if (!(await store.activeSession(req.user.id)))
+        if (!(await gate.check(req.user.id, req.user.email, listening)).ok)
           return reply.code(402).send({ error: 'No active listening session' })
       }
     },
@@ -456,13 +554,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       socket.on('close', () => {
         clearInterval(watch)
         upstream.close()
+        // Listening time is billed by the heartbeat; this records the audio actually relayed.
         if (audioBytes)
-          void store
-            .addUsage(user.id, 'audio_minutes', 0, {
-              provider,
-              audioSeconds: Math.round(audioBytes / 32_000)
-            })
-            .catch(() => {})
+          recordUsage(user.id, 'stt_audio_seconds', Math.round(audioBytes / 32_000), { provider })
       })
     }
   )
@@ -510,6 +604,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       )
     }))
   })
+
+  // --- warm provider connections ---------------------------------------------------------
+  const warm = providers.warm
+  if (warm && config.WARM_INTERVAL_S > 0 && config.NODE_ENV !== 'test') {
+    const run = () =>
+      void warm().catch((error: unknown) => app.log.warn(`Warm-up failed: ${errorText(error)}`))
+    run()
+    const timer = setInterval(run, config.WARM_INTERVAL_S * 1000)
+    timer.unref()
+    app.addHook('onClose', async () => clearInterval(timer))
+  }
 
   return app
 }

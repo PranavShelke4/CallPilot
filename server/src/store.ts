@@ -4,7 +4,16 @@
  */
 import { newAccount, type Account, type CloudSession } from './plans.js'
 
-export type UsageKind = 'audio_minutes' | 'llm_tokens' | 'embedding_tokens'
+export type UsageKind =
+  | 'audio_minutes'
+  | 'llm_tokens'
+  | 'embedding_tokens'
+  | 'search_requests'
+  /** Audio relayed by the speech-to-text proxy (cost tracking; minutes are billed by heartbeat). */
+  | 'stt_audio_seconds'
+
+/** Kinds shown as tokens in the account's daily usage. */
+export const TOKEN_KINDS: readonly UsageKind[] = ['llm_tokens', 'embedding_tokens']
 
 export interface PaymentRecord {
   /** Gateway event id: recording the same event twice is refused (idempotent webhooks). */
@@ -118,7 +127,7 @@ export class MemoryStore implements Store {
       const day = u.at.toISOString().slice(0, 10)
       const row = byDay.get(day) ?? { day, audioMinutes: 0, tokens: 0 }
       if (u.kind === 'audio_minutes') row.audioMinutes += u.amount
-      else row.tokens += u.amount
+      else if (TOKEN_KINDS.includes(u.kind)) row.tokens += u.amount
       byDay.set(day, row)
     }
     return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day))

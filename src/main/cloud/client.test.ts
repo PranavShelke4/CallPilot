@@ -33,7 +33,16 @@ const providers: Providers = {
         }
       : null
   },
-  sttKey: () => 'server-key'
+  sttKey: () => 'server-key',
+  async search(provider, query) {
+    return {
+      provider,
+      model: 'gpt-6.1-terra',
+      answer: `Results for ${query}`,
+      sources: [{ title: 'Source', url: 'https://example.com/a' }],
+      tokens: 10
+    }
+  }
 }
 
 let server: Awaited<ReturnType<typeof buildApp>>
@@ -175,6 +184,12 @@ describe('CloudClient against the server', () => {
     expect(
       Array.from((await client.embed('openai', 'text-embedding-3-small', ['a'], 'query'))[0]!)
     ).toEqual([0.25, -2, 8])
+    expect(await client.search({ query: 'Acme funding' })).toEqual({
+      provider: 'openai',
+      model: 'gpt-6.1-terra',
+      answer: 'Results for Acme funding',
+      sources: [{ title: 'Source', url: 'https://example.com/a' }]
+    })
 
     saved = { ...saved!, expiresAt: Math.floor(Date.now() / 1000) - 10 }
     const fresh = new CloudClient({

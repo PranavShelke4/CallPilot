@@ -2,7 +2,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Account, CloudSession } from './plans.js'
 import { newAccount } from './plans.js'
-import type { PaymentRecord, Store, UsageKind } from './store.js'
+import { TOKEN_KINDS, type PaymentRecord, type Store, type UsageKind } from './store.js'
 
 type Row = Record<string, unknown>
 
@@ -192,7 +192,7 @@ export class SupabaseStore implements Store {
       const day = String(r.created_at).slice(0, 10)
       const row = byDay.get(day) ?? { day, audioMinutes: 0, tokens: 0 }
       if (r.kind === 'audio_minutes') row.audioMinutes += Number(r.amount)
-      else row.tokens += Number(r.amount)
+      else if (TOKEN_KINDS.includes(r.kind as UsageKind)) row.tokens += Number(r.amount)
       byDay.set(day, row)
     }
     return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day))

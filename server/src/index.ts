@@ -1,10 +1,13 @@
 /** Starts the CallPilot cloud server. */
 import { buildApp } from './app.js'
 import { loadConfig } from './config.js'
+import { useKeepAliveAgent } from './providers.js'
 import { MemoryStore, type Store } from './store.js'
 import { SupabaseStore } from './supabaseStore.js'
 
 const config = loadConfig()
+// Provider connections stay open between requests (see providers.ts).
+useKeepAliveAgent()
 
 let store: Store
 if (config.SUPABASE_URL && config.SUPABASE_SERVICE_ROLE_KEY) {

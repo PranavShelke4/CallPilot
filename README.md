@@ -550,7 +550,9 @@ Settings → **Account** chooses how CallPilot connects:
   back to the app with `callpilot://auth?token=<one-time code>` (registered with
   `app.setAsDefaultProtocolClient`; on Windows the link arrives as a second launch). Answers,
   transcription (short-lived provider tokens, or the server's WebSocket proxy) and document
-  search then go through the server, which holds the API keys and meters usage. Sign-in tokens
+  search then go through the server, which holds the API keys and meters usage. Web search
+  with sources is available too (`cloud.search()` → `POST /search`). The server is built to add under 30 ms to each request
+  (see [Proxy speed](server/README.md#proxy-speed-target--30-ms-added)). Sign-in tokens
   are encrypted with safeStorage in `cloud-session.bin` and never reach a window.
 - **Account tab:** plan, credits, trial sessions or monthly minutes left, 30-day usage,
   Auto-extend, and **Upgrade** (Monthly, Yearly or credits; Razorpay for India, Stripe

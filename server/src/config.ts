@@ -30,9 +30,13 @@ const schema = z.object({
   DEEPGRAM_API_KEY: optional,
   ASSEMBLYAI_API_KEY: optional,
   SPEECHMATICS_API_KEY: optional,
+  PERPLEXITY_API_KEY: optional,
   /** Tests only: point the provider SDKs at a local server. */
   ANTHROPIC_BASE_URL: z.string().url().optional(),
   OPENAI_BASE_URL: z.string().url().optional(),
+  PERPLEXITY_BASE_URL: z.string().url().optional(),
+  /** Seconds between warm-up requests to the providers (0 = off). */
+  WARM_INTERVAL_S: z.coerce.number().int().min(0).default(20),
 
   STRIPE_SECRET_KEY: optional,
   STRIPE_WEBHOOK_SECRET: optional,

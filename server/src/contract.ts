@@ -76,6 +76,25 @@ export interface EmbeddingsResponse {
   vectors: string[]
 }
 
+export type CloudSearchProvider = 'openai' | 'gemini' | 'perplexity'
+
+/** POST /search: a web search answered with sources (results arrive whole, not streamed). */
+export interface SearchBody {
+  query: string
+  /** Default: openai. */
+  provider?: CloudSearchProvider | undefined
+  /** Most sources to return (default 5). */
+  maxSources?: number | undefined
+}
+
+export interface SearchResponse {
+  provider: CloudSearchProvider
+  model: string
+  /** A short answer written from the results. */
+  answer: string
+  sources: { title: string; url: string }[]
+}
+
 export type CloudSttProvider = 'deepgram' | 'assemblyai' | 'speechmatics' | 'openai'
 
 /**
