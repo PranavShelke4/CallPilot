@@ -76,6 +76,15 @@ export function onTurn(listener: (event: TurnEvent) => void): () => void {
   return manager.onTurn(listener)
 }
 
+/**
+ * A finished line that didn't come from speech-to-text (Practice: the AI interviewer's
+ * question, as "Them"). It's saved and shown like any line, and its end of turn reaches the
+ * answer pipeline, so live suggestions work while practising.
+ */
+export function addSpokenLine(speaker: Speaker, text: string, start: number, end: number): void {
+  manager.handleFinal(speaker, { text, start, end, confidence: 1, endOfUtterance: true })
+}
+
 /** The rolling LLM context window: the last ~6 turns, in order. */
 export function getRecentTurns(count = CONTEXT_TURNS): Turn[] {
   return manager.getRecentTurns(count)

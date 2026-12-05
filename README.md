@@ -571,8 +571,8 @@ until a session starts:
 - **Opening Home:** use the tray ("Open CallPilot") or launch CallPilot again. The overlay can
   still be shown any time with Ctrl+\ or the tray.
 
-- **Sidebar:** Sessions, Resumes, Prep packs, Practice and Settings. Resumes, Prep packs and
-  Practice are placeholders for now.
+- **Sidebar:** Sessions, Resumes, Prep packs, Practice (below) and Settings. Prep packs is a
+  placeholder for now.
 - **Sessions:**
   - Tabs All / Interview / Regular / Mock, and a search over company, role and round.
   - An **Active / Ready to start** section (live first, then by scheduled time) and a **Past
@@ -589,6 +589,57 @@ until a session starts:
   - An ended session opens its **Session Report** (below).
 - **Privacy:** logos are fetched from Google's favicon service with just the company's domain.
   No other data is sent.
+
+## Practice (mock interviews)
+
+Home › **Practice** runs a spoken mock interview.
+
+1. **Set it up:**
+   - Pick an interview session (company, role, round, job description and resume come from it).
+   - Pick a mode and how many questions (3, 5, 8 or 12).
+   - Pick the interviewer's voice (**Test voice** plays a sample).
+   - Choose whether to keep **Live suggestions** on.
+2. **The interviewer** (the fast-lane model, JSON mode, `src/main/practice/interviewer.ts`) greets
+   you and asks question 1. The Practice page says it out loud. Then it's your turn: answer out
+   loud.
+3. **Your answer** goes through the normal microphone → speech-to-text path. It's finished after a
+   short silence (3 s; 1.5 s in Rapid-fire) or when you click **Done answering**. Speaking again
+   before then keeps the answer open. "What I'm hearing" shows it as you speak.
+4. **Next**, the interviewer asks a follow-up about your answer or the next question, up to the
+   number you chose. **Repeat question** and **Skip** are there too.
+5. **The end:** after the last question the interviewer says goodbye. The session ends and the
+   **Session Report** opens with the same debrief as a real session (scores, tips, readiness,
+   what to practise). **End practice** stops it at any time and still makes the report.
+
+| Mode       | Questions                                                                 | Follow-ups per question |
+| ---------- | ------------------------------------------------------------------------- | ----------------------- |
+| Behavioral | Experience and judgement, answered with STAR stories                      | 1                       |
+| Technical  | Concepts, trade-offs, debugging and design, answerable out loud (no code) | 2                       |
+| Mixed      | Both, alternating                                                         | 1                       |
+| Rapid-fire | One-sentence questions, quick answers                                     | 0                       |
+
+- **It's a real session:** a new session of type **Mock** is created from the picked one, which
+  stays ready to start. The mock session is listed under Sessions › Mock.
+  - The interviewer's lines go into its transcript as **Them** (`addSpokenLine` in
+    `src/main/stt/index.ts`), so they're saved and reach the answer pipeline like a question
+    someone asked.
+  - System audio is muted during practice so the interviewer's voice doesn't come back in twice.
+  - The microphone is turned on.
+  - Live suggestions on: the overlay stays up with Auto Answer on, so you rehearse with
+    suggestions. Off: the overlay is hidden and Auto Answer is off.
+  - Afterwards, Auto Answer, the microphone setting and system audio go back to how they were.
+    Ending the session from the overlay or tray stops the practice too.
+- **Voices** (setting `practiceVoice`):
+  - **Automatic** uses OpenAI's "alloy" when an OpenAI key is saved, otherwise the system's
+    default voice.
+  - **OpenAI** voices (`gpt-4o-mini-tts`): main fetches the MP3 with the key, and the page plays
+    it.
+  - **System** voices use the OS's speech synthesis, offline.
+  - If an OpenAI voice fails, the system voice says the line and a note says why.
+- **Echo:** speech-to-text speech that starts while the interviewer is talking, and stops shortly
+  after, is treated as the speakers' echo and ignored. Headphones are still best.
+- Code: `src/main/practice/` (engine, interviewer prompt), `src/shared/practice.ts`,
+  `src/renderer/src/practice/`.
 
 ## Session wizard
 

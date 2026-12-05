@@ -97,6 +97,13 @@ import { cloud } from '../cloud'
 import { saveMarkdownFile, savePdfFile } from '../sessions/export'
 import { deleteSession, editAnswer, getSessionDetail, listSessions } from '../sessions/history'
 import {
+  endPractice,
+  getPracticeState,
+  practiceStep,
+  startPractice,
+  synthesizeSpeech
+} from '../practice'
+import {
   bankAnswerEdited,
   generateReport,
   getReportBundle,
@@ -368,6 +375,13 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.ContextGenerate, ({ force }) => generateContext(force ?? false))
   registerHandler(ch.ContextPinStory, ({ id }) => pinStory(id))
   registerHandler(ch.ReportGet, ({ id }) => getReportBundle(id))
+  registerHandler(ch.PracticeGet, () => getPracticeState())
+  registerHandler(ch.PracticeStart, (input) => startPractice(input))
+  registerHandler(ch.PracticeStep, ({ step, id, startedAt }) =>
+    practiceStep(step, id !== undefined ? { id, startedAt: startedAt ?? Date.now() } : undefined)
+  )
+  registerHandler(ch.PracticeEnd, () => endPractice())
+  registerHandler(ch.PracticeSpeak, ({ text, voice }) => synthesizeSpeech(text, voice))
   registerHandler(ch.ReportGenerate, ({ id }) => {
     void generateReport(id)
   })

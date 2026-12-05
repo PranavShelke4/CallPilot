@@ -1,4 +1,5 @@
 import { MAX_EXPLAIN_TEXT } from '@shared/terms'
+import { OPENAI_VOICES, PRACTICE_MODES } from '@shared/practice'
 import { MAX_PLAYBOOKS, playbookSchema } from '@shared/playbooks'
 import { z } from 'zod'
 import type { IpcInvokeChannel, IpcRequest } from '@shared/ipc'
@@ -237,6 +238,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     clipboardHelper: z.boolean().optional(),
     speakingCoach: z.boolean().optional(),
     contextTab: z.boolean().optional(),
+    practiceVoice: z.string().max(200).optional(),
     teleprompterWpm: z
       .number()
       .int()
@@ -374,6 +376,23 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
   'context:generate': z.strictObject({ force: z.boolean().optional() }),
   'context:pinStory': z.strictObject({ id: z.string().max(20).nullable() }),
   'report:get': z.strictObject({ id: z.uuid() }),
+  'practice:get': z.undefined(),
+  'practice:start': z.strictObject({
+    sessionId: z.uuid(),
+    mode: z.enum(PRACTICE_MODES),
+    questions: z.number().int().min(1).max(20),
+    liveSuggestions: z.boolean()
+  }),
+  'practice:step': z.strictObject({
+    step: z.enum(['spoken', 'done', 'repeat', 'skip', 'retry']),
+    id: z.string().max(100).optional(),
+    startedAt: z.number().finite().optional()
+  }),
+  'practice:end': z.undefined(),
+  'practice:speak': z.strictObject({
+    text: z.string().trim().min(1).max(1000),
+    voice: z.enum(OPENAI_VOICES)
+  }),
   'report:generate': z.strictObject({ id: z.uuid() }),
   'report:saveToBank': z.strictObject({ answerId: z.string().min(1).max(100) }),
   'report:removeFromBank': z.strictObject({ answerId: z.string().min(1).max(100) }),

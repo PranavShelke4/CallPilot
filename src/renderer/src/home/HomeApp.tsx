@@ -10,6 +10,7 @@ import { PillButton, Segmented, SidebarNav, Spinner, useAppearance } from '@ui'
 import { bridge } from '../lib/bridge'
 import { SessionRow } from './SessionRow'
 import { ResumesPage } from '../resumes/ResumesPage'
+import { PracticePage } from '../practice/PracticePage'
 
 type Section = 'sessions' | 'resumes' | 'prep' | 'practice' | 'settings'
 
@@ -200,12 +201,11 @@ function SessionsView() {
   )
 }
 
-const COMING: Record<'prep' | 'practice', { title: string; body: string }> = {
+const COMING: Record<'prep', { title: string; body: string }> = {
   prep: {
     title: 'Prep packs',
     body: 'Briefs, likely questions and drafted answers for each session. Coming next.'
-  },
-  practice: { title: 'Practice', body: 'Mock interviews with feedback. Coming next.' }
+  }
 }
 
 export function HomeApp() {
@@ -232,6 +232,8 @@ export function HomeApp() {
           <SessionsView />
         ) : section === 'resumes' ? (
           <ResumesPage />
+        ) : section === 'practice' ? (
+          <PracticePage />
         ) : section === 'settings' ? null : (
           <div className="flex flex-1 flex-col px-8 py-6">
             <h1 className="text-heading font-semibold">{COMING[section].title}</h1>

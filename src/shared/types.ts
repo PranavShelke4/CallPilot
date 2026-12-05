@@ -122,6 +122,11 @@ export interface AppSettings {
   speakingCoach: boolean
   /** The Context tab in the answer panel (⋮ › Context tab). */
   contextTab: boolean
+  /**
+   * Practice interviewer's voice: '' (auto), "openai:<voice>" or "system:<voice name>"
+   * (src/shared/practice.ts).
+   */
+  practiceVoice: string
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -176,5 +181,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   activePlaybookId: null,
   clipboardHelper: false,
   speakingCoach: true,
-  contextTab: false
+  contextTab: false,
+  practiceVoice: ''
 }

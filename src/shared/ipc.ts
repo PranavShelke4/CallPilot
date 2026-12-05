@@ -19,6 +19,7 @@ import type { TermChip, TermExplanation } from './terms'
 import type { PhoneStatus } from './phone'
 import type { ContextState } from './context'
 import type { HubSpotSyncInfo, ReportBundle } from './report'
+import type { OpenAiVoice, PracticeStartInput, PracticeState } from './practice'
 import type { VoicePreferences } from './voice'
 import type {
   AudioControl,
@@ -142,6 +143,11 @@ export const IpcChannels = {
     ReportSaveToBank: 'report:saveToBank',
     ReportRemoveFromBank: 'report:removeFromBank',
     ReportHubSpotSync: 'report:hubspotSync',
+    PracticeGet: 'practice:get',
+    PracticeStart: 'practice:start',
+    PracticeStep: 'practice:step',
+    PracticeEnd: 'practice:end',
+    PracticeSpeak: 'practice:speak',
     PhonePair: 'phone:pair',
     PhoneCancelPairing: 'phone:cancelPairing',
     PhoneDisconnect: 'phone:disconnect',
@@ -232,7 +238,8 @@ export const IpcChannels = {
     TermsClipboard: 'terms:clipboard',
     PhoneChanged: 'phone:changed',
     ContextChanged: 'context:changed',
-    ReportChanged: 'report:changed'
+    ReportChanged: 'report:changed',
+    PracticeChanged: 'practice:changed'
   }
 } as const
 
@@ -377,6 +384,26 @@ export interface IpcInvokeMap {
   /** Saves a saved answer into the answer bank (matched in later sessions). */
   'report:saveToBank': { request: { answerId: string }; response: { bankId: string } }
   'report:removeFromBank': { request: { answerId: string }; response: void }
+  /** Practice (Home): the running mock interview, or idle. */
+  'practice:get': { request: void; response: PracticeState }
+  /** Starts a mock interview from a session's company, role and job description. */
+  'practice:start': { request: PracticeStartInput; response: PracticeState }
+  /**
+   * The Practice page's part: a line was spoken (`id`, when it started), Done answering, Repeat,
+   * Skip, or Try again after an error.
+   */
+  'practice:step': {
+    request: {
+      step: 'spoken' | 'done' | 'repeat' | 'skip' | 'retry'
+      id?: string | undefined
+      startedAt?: number | undefined
+    }
+    response: void
+  }
+  /** Ends the practice: the session ends and its report opens. */
+  'practice:end': { request: void; response: void }
+  /** OpenAI text-to-speech for the interviewer: MP3 bytes. */
+  'practice:speak': { request: { text: string; voice: OpenAiVoice }; response: Uint8Array }
   /** Sales sessions: a note and tasks on the HubSpot contact and/or deal. */
   'report:hubspotSync': {
     request: { id: string; email: string; dealId: string; force?: boolean | undefined }
@@ -566,6 +593,8 @@ export interface IpcEventMap {
   'context:changed': ContextState
   /** Main -> windows: a session's report started, finished or failed, or was synced. */
   'report:changed': { sessionId: string }
+  /** Main -> windows: the practice interview's state changed. */
+  'practice:changed': PracticeState
 }
 
 export type IpcRequest<C extends IpcInvokeChannel> = IpcInvokeMap[C]['request']
