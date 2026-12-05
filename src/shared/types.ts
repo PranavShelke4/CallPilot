@@ -115,6 +115,11 @@ export interface AppSettings {
    * for 4 s. Off by default (the clipboard is only read while it's on).
    */
   clipboardHelper: boolean
+  /**
+   * Speaking coach: the strip at the bottom of the panel (talk share, pace, fillers, long
+   * pauses) and its gentle nudges.
+   */
+  speakingCoach: boolean
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -167,5 +172,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   costWarnUsd: 2,
   playbooks: [],
   activePlaybookId: null,
-  clipboardHelper: false
+  clipboardHelper: false,
+  speakingCoach: true
 }

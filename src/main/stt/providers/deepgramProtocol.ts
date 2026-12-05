@@ -17,6 +17,11 @@ export interface ListenParams {
   language: string
   keyterms: string[]
   sampleRate: number
+  /**
+   * Keep "um" / "uh" (English only; the speaking coach counts them). Used for the mic, so
+   * Them's transcript (and the prompts) stay clean.
+   */
+  fillerWords?: boolean | undefined
 }
 
 /** Cleans vocabulary into valid keyterms: trimmed, no commas/semicolons, unique, capped. */
@@ -53,6 +58,7 @@ export function buildListenUrl(params: ListenParams, base = DEEPGRAM_LISTEN_URL)
   q.set('channels', '1')
   q.set('interim_results', 'true')
   q.set('smart_format', 'true')
+  if (params.fillerWords && !multi) q.set('filler_words', 'true')
   // ms of silence that ends an utterance (speech_final); Deepgram recommends 100 for
   // code-switching. Turns are decided by our TurnDetector either way.
   q.set('endpointing', multi ? '100' : '300')

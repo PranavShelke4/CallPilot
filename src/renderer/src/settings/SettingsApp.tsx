@@ -468,6 +468,20 @@ const ROWS: Row[] = [
     )
   },
   {
+    id: 'speakingCoach',
+    section: 'ai',
+    label: 'Speaking coach',
+    description:
+      'A thin strip under the answer: your share of the talking, pace, fillers per minute and long pauses after questions, with an occasional gentle nudge (“Slow down”).',
+    keywords: 'talk time pace wpm filler um uh pause coach nudge',
+    render: ({ s, save }) => (
+      <Toggle
+        checked={s.speakingCoach}
+        onChange={(speakingCoach) => void save({ speakingCoach })}
+      />
+    )
+  },
+  {
     id: 'sample',
     section: 'ai',
     label: 'Sample answer',

@@ -23,7 +23,12 @@ export class DeepgramAdapter implements SttAdapter {
 
   url(opts: SttStartOptions, baseUrl?: string): string {
     return buildListenUrl(
-      { language: opts.language, keyterms: opts.keywords, sampleRate: 16_000 },
+      {
+        language: opts.language,
+        keyterms: opts.keywords,
+        sampleRate: 16_000,
+        fillerWords: opts.source === 'mic' && /^en(-|$)/.test(opts.language)
+      },
       baseUrl
     )
   }

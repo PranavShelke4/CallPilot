@@ -51,6 +51,14 @@ describe('Deepgram protocol', () => {
     })
     expect(q.getAll('keyterm')).toEqual(['CallPilot', 'Acme Corp']) // repeated parameter
     expect(q.has('keywords')).toBe(false) // Nova-2 parameter, not used with Nova-3
+    expect(q.has('filler_words')).toBe(false)
+  })
+
+  it('keeps filler words when asked (the mic, English), not for multilingual', () => {
+    const url = (language: string) =>
+      new URL(buildListenUrl({ language, keyterms: [], sampleRate: 16_000, fillerWords: true }))
+    expect(url('en').searchParams.get('filler_words')).toBe('true')
+    expect(url('multi').searchParams.has('filler_words')).toBe(false)
   })
 
   it('cleans vocabulary into keyterms', () => {

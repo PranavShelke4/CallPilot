@@ -28,23 +28,23 @@ settings of every section and highlights the matches. Every setting has a one-li
 saves as soon as you change it (a small "Saved" toast confirms), and nothing opens a dialog:
 destructive actions (Delete all data, Reset settings) confirm in place.
 
-| Section          | What's there                                                                                                                                              |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Account          | Sign-in, plan, credits, or your own keys                                                                                                                  |
-| General          | Launch at startup, app language, version, screenshot region                                                                                               |
-| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                                                       |
-| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                                                  |
-| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                                                          |
-| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                                                   |
-| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, cost warning, max length, coding mode, clipboard helper, a sample answer |
-| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                                                           |
-| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                                                              |
-| Profiles & Voice | Voice profile (learned from 👍 / 👎, Shorter / Expand, Report edits), preferred and banned phrases, documents                                             |
-| Playbooks        | Playbooks (presets, your own, Use, Duplicate, Edit, Export / Import JSON) and quick actions                                                               |
-| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                                                             |
-| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                                                 |
-| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                                                 |
-| About            | Version and build                                                                                                                                         |
+| Section          | What's there                                                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account          | Sign-in, plan, credits, or your own keys                                                                                                                                  |
+| General          | Launch at startup, app language, version, screenshot region                                                                                                               |
+| Appearance       | Theme, text size, opacity, width preset, and a live overlay preview                                                                                                       |
+| Shortcuts        | Shortcut table with a key recorder, conflict warnings, reset to defaults                                                                                                  |
+| Audio            | Devices, live Them / Me meters, a 10 s test record with playback                                                                                                          |
+| Transcription    | Provider, language, vocabulary, turn sensitivity (Flux end-of-turn threshold and pause)                                                                                   |
+| AI & Answers     | Quality lane and Fast lane (provider + model), format, depth, tone, Auto Answer, cost warning, max length, coding mode, clipboard helper, speaking coach, a sample answer |
+| Speed            | Warm-up on session start, speculative drafts and answer bank (coming), p50 / p95 latency charts                                                                           |
+| Providers & Keys | Masked keys, Test (health and round-trip ms)                                                                                                                              |
+| Profiles & Voice | Voice profile (learned from 👍 / 👎, Shorter / Expand, Report edits), preferred and banned phrases, documents                                                             |
+| Playbooks        | Playbooks (presets, your own, Use, Duplicate, Edit, Export / Import JSON) and quick actions                                                                               |
+| Privacy          | Save transcripts, auto-delete after N days, save screenshots, saved sessions, delete all data                                                                             |
+| Stealth          | Stealth mode, lock during sessions, the capture self-test                                                                                                                 |
+| Advanced         | Logs folder, export settings (JSON to Downloads, no keys), reset settings                                                                                                 |
+| About            | Version and build                                                                                                                                                         |
 
 If `npm install` finishes but `node_modules/electron/dist` is missing, Electron's binary
 download did not run. Fix it with:
@@ -853,6 +853,29 @@ relates, and experience is never invented). Click pins it; Esc or × closes it.
   on. It skips what CallPilot copied itself (Copy answer), long text, code, links, emails,
   numbers and things that look like passwords or keys, and nothing is sent anywhere unless you
   click. Nothing is offered while the overlay is hidden.
+
+## Speaking coach
+
+A thin strip at the bottom of the panel, from the Me / Them transcript, e.g.
+`You 62% · 168 wpm · 3 fillers/min · 1 long pause` (hover it for the breakdown), and one gentle
+nudge at a time on the right. Settings → AI & Answers → Speaking coach (on by default) hides it.
+Code: `src/shared/speech.ts` (pure, tested), `src/renderer/src/overlay/SpeechStrip.tsx`
+(recomputed once a second).
+
+- **You %:** your share of the speaking time this session (segment durations).
+- **wpm and fillers/min:** over your speech in the last 2 minutes, once you've spoken 15 s. Fillers
+  are um / uh (and umm, uhh, erm, hmm), basically, actually, and "like" used as a filler (set off
+  by commas, after so / and / but / was, or before um), not "I like" or "looks like". Deepgram
+  Nova-3 drops um / uh unless asked, so CallPilot sets `filler_words=true` on the mic stream for
+  English (Them's transcript and the prompts stay clean). Other providers may not report um / uh;
+  the other fillers still count.
+- **Long pauses:** your reply started 4 s or more after Them's question (a question mark or a
+  question opening; not when Them went on talking first).
+- **Nudges** (each shown 6 s, the same one at most every 90 s): Slow down (over 170 wpm), Pause,
+  then answer (you started within 0.3 s of a question, or over it), Fewer fillers (6+/min), Let
+  them talk (after 3 minutes, over 80% in interviews, 60% on sales calls, 70% in client meetings,
+  75% otherwise), and Take a breath, then start with the headline (5 s after a question with no
+  reply).
 
 ## Phone link (Pair phone)
 

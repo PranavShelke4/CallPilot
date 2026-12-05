@@ -235,6 +235,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
       .optional(),
     activePlaybookId: z.string().max(80).nullable().optional(),
     clipboardHelper: z.boolean().optional(),
+    speakingCoach: z.boolean().optional(),
     teleprompterWpm: z
       .number()
       .int()

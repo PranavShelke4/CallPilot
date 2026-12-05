@@ -19,6 +19,7 @@ import { OverlayTabs } from './OverlayTabs'
 import { LiveQuestionRow } from './LiveQuestionRow'
 import { QuickActionBar } from './QuickActionBar'
 import { TermChips } from './TermChips'
+import { SpeechStrip } from './SpeechStrip'
 
 export function OverlayApp() {
   const clickThrough = useOverlayStore((s) => s.clickThrough)
@@ -110,6 +111,8 @@ export function OverlayApp() {
               <QuickActionBar />
               {/* Files attached while the chat is closed (e.g. queued screenshots). */}
               {!chat.open && <AttachmentTray />}
+              {/* Speaking coach: talk share, pace, fillers, pauses, gentle nudges. */}
+              <SpeechStrip />
             </GlassPanel>
           </DropZone>
         </>
