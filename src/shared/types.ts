@@ -127,6 +127,11 @@ export interface AppSettings {
    * (src/shared/practice.ts).
    */
   practiceVoice: string
+  /**
+   * Meeting detection: window titles are checked every 5 s for Zoom, Teams, Webex and Google
+   * Meet, offering to start (and end) a session.
+   */
+  meetingDetection: boolean
 }
 
 /** Partial update to AppSettings. Keys left out (or undefined) are unchanged. */
@@ -182,5 +187,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   clipboardHelper: false,
   speakingCoach: true,
   contextTab: false,
-  practiceVoice: ''
+  practiceVoice: '',
+  meetingDetection: false
 }

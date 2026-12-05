@@ -590,6 +590,51 @@ until a session starts:
 - **Privacy:** logos are fetched from Google's favicon service with just the company's domain.
   No other data is sent.
 
+## Meeting detection
+
+Settings › General › **Detect meetings** (off by default).
+
+- **What's checked:** every 5 s, the open windows' titles (and process names) are listed and
+  matched
+  (`src/shared/meetings.ts`):
+
+| App             | Window title that counts as a meeting                                               |
+| --------------- | ----------------------------------------------------------------------------------- |
+| Zoom            | "Zoom Meeting", "Zoom Webinar" (not "Zoom Workplace")                               |
+| Microsoft Teams | "… meeting / call … \| Microsoft Teams" (not Chat, Calendar, …)                     |
+| Webex           | "Webex Meeting", "… Personal Room \| Webex" (not the "Webex Meetings" home window)  |
+| Google Meet     | A Chrome / Edge / Chromium / Brave window whose active tab is "Meet - abc-defg-hij" |
+
+- **When a meeting starts** and CallPilot isn't listening, a small prompt appears at the bottom
+  right: "Meeting detected: start CallPilot?". It's always on top, doesn't take focus, and is kept
+  out of screen shares.
+  - It preselects a **Ready to start** session: the one whose company is in the meeting's title,
+    otherwise the one scheduled closest to now (30 min ahead to 90 min ago).
+  - **No planned session** is also an option.
+  - **Start** starts it, like Home's Start. **Not now** closes the prompt until the next meeting.
+- **When the meeting ends** (its window is gone for 6 checks, about 30 s, so minimising doesn't
+  count) while a session is running, the prompt offers **End and open report** or **Keep going**.
+- **CPU:**
+  - On Windows, one long-lived helper (PowerShell with a small Add-Type class) calls user32
+    `EnumWindows` when asked and replies with each visible window's title and process name
+    (`src/main/meetings/windowList.ts`).
+  - Measured here: about 6 ms of CPU per check, roughly 0.1% at one check every 5 s. Starting the
+    helper once takes about half a second. A live test checks the 50 ms budget, and the helper
+    stops when detection is turned off or the app quits.
+  - `desktopCapturer.getSources` was measured at about 55 ms of CPU per call (1.1% at 5 s), so it's
+    only the fallback on other systems, checking every 20 s.
+  - Each check's cost is smoothed over a few checks. If it goes over 1% of the interval, the
+    interval doubles (up to 20 s), and it comes back down when checks are cheap again.
+  - Process names also confirm that a Meet tab really comes from Chrome, Edge, Brave or Chromium,
+    and CallPilot's own windows are skipped.
+- **Privacy:** titles are only compared on this computer. Nothing is stored or sent.
+- **Limits:**
+  - A Meet tab is only seen while it's the browser window's active tab.
+  - Teams meetings are recognised by "meeting" or "call" in the window title.
+  - Minimised windows may not be listed by the OS. That's why the end waits about 30 s and only
+    asks.
+- Code: `src/main/meetings/index.ts`, the prompt page `src/renderer/src/meeting/`.
+
 ## Practice (mock interviews)
 
 Home › **Practice** runs a spoken mock interview.

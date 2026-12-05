@@ -239,6 +239,7 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     speakingCoach: z.boolean().optional(),
     contextTab: z.boolean().optional(),
     practiceVoice: z.string().max(200).optional(),
+    meetingDetection: z.boolean().optional(),
     teleprompterWpm: z
       .number()
       .int()
@@ -389,6 +390,11 @@ export const requestSchemas: { [C in IpcInvokeChannel]: z.ZodType<IpcRequest<C>>
     startedAt: z.number().finite().optional()
   }),
   'practice:end': z.undefined(),
+  'meeting:prompt': z.undefined(),
+  'meeting:respond': z.strictObject({
+    action: z.enum(['start', 'dismiss', 'end', 'keep']),
+    sessionId: z.uuid().optional()
+  }),
   'practice:speak': z.strictObject({
     text: z.string().trim().min(1).max(1000),
     voice: z.enum(OPENAI_VOICES)

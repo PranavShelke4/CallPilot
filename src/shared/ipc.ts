@@ -20,6 +20,7 @@ import type { PhoneStatus } from './phone'
 import type { ContextState } from './context'
 import type { HubSpotSyncInfo, ReportBundle } from './report'
 import type { OpenAiVoice, PracticeStartInput, PracticeState } from './practice'
+import type { MeetingPrompt } from './meetings'
 import type { VoicePreferences } from './voice'
 import type {
   AudioControl,
@@ -148,6 +149,8 @@ export const IpcChannels = {
     PracticeStep: 'practice:step',
     PracticeEnd: 'practice:end',
     PracticeSpeak: 'practice:speak',
+    MeetingPrompt: 'meeting:prompt',
+    MeetingRespond: 'meeting:respond',
     PhonePair: 'phone:pair',
     PhoneCancelPairing: 'phone:cancelPairing',
     PhoneDisconnect: 'phone:disconnect',
@@ -239,7 +242,8 @@ export const IpcChannels = {
     PhoneChanged: 'phone:changed',
     ContextChanged: 'context:changed',
     ReportChanged: 'report:changed',
-    PracticeChanged: 'practice:changed'
+    PracticeChanged: 'practice:changed',
+    MeetingPromptChanged: 'meeting:promptChanged'
   }
 } as const
 
@@ -404,6 +408,13 @@ export interface IpcInvokeMap {
   'practice:end': { request: void; response: void }
   /** OpenAI text-to-speech for the interviewer: MP3 bytes. */
   'practice:speak': { request: { text: string; voice: OpenAiVoice }; response: Uint8Array }
+  /** Meeting detection: what the meeting prompt shows (null: nothing). */
+  'meeting:prompt': { request: void; response: MeetingPrompt | null }
+  /** The prompt's buttons: start (with a ready session, or none), not now, end session, keep going. */
+  'meeting:respond': {
+    request: { action: 'start' | 'dismiss' | 'end' | 'keep'; sessionId?: string | undefined }
+    response: void
+  }
   /** Sales sessions: a note and tasks on the HubSpot contact and/or deal. */
   'report:hubspotSync': {
     request: { id: string; email: string; dealId: string; force?: boolean | undefined }
@@ -595,6 +606,8 @@ export interface IpcEventMap {
   'report:changed': { sessionId: string }
   /** Main -> windows: the practice interview's state changed. */
   'practice:changed': PracticeState
+  /** Main -> meeting prompt: a new prompt (another meeting started or ended). */
+  'meeting:promptChanged': MeetingPrompt
 }
 
 export type IpcRequest<C extends IpcInvokeChannel> = IpcInvokeMap[C]['request']

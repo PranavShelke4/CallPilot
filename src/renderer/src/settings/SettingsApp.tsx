@@ -163,6 +163,20 @@ const ROWS: Row[] = [
     )
   },
   {
+    id: 'meetingDetection',
+    section: 'general',
+    label: 'Detect meetings',
+    description:
+      'Every 5 s, CallPilot checks window titles for a Zoom, Teams or Webex meeting, or a Google Meet tab in Chrome or Edge, and offers to start a session (and to end it afterwards). Titles are checked on this computer; nothing is sent.',
+    keywords: 'zoom teams webex google meet auto detect call start prompt',
+    render: ({ s, save }) => (
+      <Toggle
+        checked={s.meetingDetection}
+        onChange={(meetingDetection) => void save({ meetingDetection })}
+      />
+    )
+  },
+  {
     id: 'screenshotSelectRegion',
     section: 'general',
     label: 'Screenshots: drag a region first',

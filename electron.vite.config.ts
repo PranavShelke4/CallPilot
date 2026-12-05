@@ -48,7 +48,8 @@ export default defineConfig({
           select: resolve(__dirname, 'src/renderer/select.html'),
           home: resolve(__dirname, 'src/renderer/home.html'),
           wizard: resolve(__dirname, 'src/renderer/wizard.html'),
-          report: resolve(__dirname, 'src/renderer/report.html')
+          report: resolve(__dirname, 'src/renderer/report.html'),
+          meeting: resolve(__dirname, 'src/renderer/meeting.html')
         }
       }
     }

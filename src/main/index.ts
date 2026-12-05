@@ -21,6 +21,7 @@ import { installDisplayMediaHandler } from './displayMedia'
 import { createOverlayWindow, openHomeWindow } from './windows'
 import { installPerfHooks } from './perf'
 import { initTerms } from './terms'
+import { initMeetingDetection } from './meetings'
 
 initLogger()
 
@@ -68,6 +69,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!launchedAtStartup() && !harness) openHomeWindow()
     initShortcuts()
     initTerms() // the clipboard helper, when it's on
+    initMeetingDetection() // when it's on (Settings › General)
     createTray()
     initSession()
     registerDeepLinkProtocol()

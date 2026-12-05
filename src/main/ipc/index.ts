@@ -96,6 +96,7 @@ import {
 import { cloud } from '../cloud'
 import { saveMarkdownFile, savePdfFile } from '../sessions/export'
 import { deleteSession, editAnswer, getSessionDetail, listSessions } from '../sessions/history'
+import { getMeetingPrompt, respondToMeeting } from '../meetings'
 import {
   endPractice,
   getPracticeState,
@@ -376,6 +377,8 @@ export function registerIpcHandlers(): void {
   registerHandler(ch.ContextPinStory, ({ id }) => pinStory(id))
   registerHandler(ch.ReportGet, ({ id }) => getReportBundle(id))
   registerHandler(ch.PracticeGet, () => getPracticeState())
+  registerHandler(ch.MeetingPrompt, () => getMeetingPrompt())
+  registerHandler(ch.MeetingRespond, ({ action, sessionId }) => respondToMeeting(action, sessionId))
   registerHandler(ch.PracticeStart, (input) => startPractice(input))
   registerHandler(ch.PracticeStep, ({ step, id, startedAt }) =>
     practiceStep(step, id !== undefined ? { id, startedAt: startedAt ?? Date.now() } : undefined)
